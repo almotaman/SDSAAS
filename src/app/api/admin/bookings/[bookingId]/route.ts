@@ -1,0 +1,48 @@
+import { NextResponse } from 'next/server';
+import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } from '@/lib/adminAuth';
+import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import type { Booking, BookingStatus, DepositStatus } from '@/types/booking';
+import type { Models } from 'node-appwrite';
+
+const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
+const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
+
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ bookingId: string }> },
+) {
+  try {
+    const context = await requireAdminProvider(request);
+    const { bookingId } = await params;
+    await requireOwnedProviderRow<Booking & Models.Row>(context, 'bookings', bookingId);
+    const body = (await request.json()) as Record<string, unknown>;
+    const data: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>> = {};
+
+    if (body.depositStatus !== undefined) {
+      if (!DEPOSIT_STATUSES.includes(body.depositStatus as DepositStatus)) {
+        return NextResponse.json({ error: 'Choose a valid deposit status.' }, { status: 400 });
+      }
+      data.depositStatus = body.depositStatus as DepositStatus;
+    }
+    if (body.bookingStatus !== undefined) {
+      if (!BOOKING_STATUSES.includes(body.bookingStatus as BookingStatus)) {
+        return NextResponse.json({ error: 'Choose a valid booking status.' }, { status: 400 });
+      }
+      data.bookingStatus = body.bookingStatus as BookingStatus;
+    }
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json({ error: 'Choose a status to update.' }, { status: 400 });
+    }
+
+    const { tablesDB, databaseId } = getAppwriteServerServices();
+    const booking = await tablesDB.updateRow<Booking & Models.Row>({
+      databaseId,
+      tableId: 'bookings',
+      rowId: bookingId,
+      data,
+    });
+    return NextResponse.json({ booking });
+  } catch (error) {
+    return adminErrorResponse(error);
+  }
+}

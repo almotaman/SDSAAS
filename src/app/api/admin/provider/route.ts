@@ -1,0 +1,79 @@
+import { NextResponse } from 'next/server';
+import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
+import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import type { Provider } from '@/types/booking';
+import type { Models } from 'node-appwrite';
+
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+
+export async function GET(request: Request) {
+  try {
+    const { provider } = await requireAdminProvider(request);
+    return NextResponse.json({ provider });
+  } catch (error) {
+    return adminErrorResponse(error);
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const { provider } = await requireAdminProvider(request);
+    const body = (await request.json()) as Record<string, unknown>;
+    const data: Partial<Provider> = {};
+
+    if (body.whatsappNumber !== undefined) {
+      if (typeof body.whatsappNumber !== 'string' || body.whatsappNumber.trim().length > 32) {
+        return NextResponse.json({ error: 'Enter a valid WhatsApp number.' }, { status: 400 });
+      }
+      data.whatsappNumber = body.whatsappNumber.trim();
+    }
+    if (body.studioAddress !== undefined) {
+      if (typeof body.studioAddress !== 'string' || body.studioAddress.length > 512) {
+        return NextResponse.json({ error: 'The studio address is too long.' }, { status: 400 });
+      }
+      data.studioAddress = body.studioAddress.trim();
+    }
+    if (body.offersHomeService !== undefined) {
+      if (typeof body.offersHomeService !== 'boolean') {
+        return NextResponse.json({ error: 'Choose whether home service is offered.' }, { status: 400 });
+      }
+      data.offersHomeService = body.offersHomeService;
+    }
+    if (body.workingDays !== undefined) {
+      if (
+        !Array.isArray(body.workingDays) ||
+        body.workingDays.length === 0 ||
+        body.workingDays.some((day) => typeof day !== 'string' || !DAYS.includes(day))
+      ) {
+        return NextResponse.json({ error: 'Choose at least one valid working day.' }, { status: 400 });
+      }
+      data.workingDays = [...new Set(body.workingDays as string[])];
+    }
+    if (body.slotIntervalMinutes !== undefined) {
+      if (!Number.isInteger(body.slotIntervalMinutes) || (body.slotIntervalMinutes as number) < 5 || (body.slotIntervalMinutes as number) > 240) {
+        return NextResponse.json({ error: 'Slot intervals must be between 5 and 240 minutes.' }, { status: 400 });
+      }
+      data.slotIntervalMinutes = body.slotIntervalMinutes as number;
+    }
+    if (body.depositPercent !== undefined) {
+      if (typeof body.depositPercent !== 'number' || !Number.isFinite(body.depositPercent) || body.depositPercent < 0 || body.depositPercent > 100) {
+        return NextResponse.json({ error: 'Deposit percentage must be from 0 to 100.' }, { status: 400 });
+      }
+      data.depositPercent = body.depositPercent;
+    }
+    if (Object.keys(data).length === 0) {
+      return NextResponse.json({ error: 'No business settings were provided.' }, { status: 400 });
+    }
+
+    const { tablesDB, databaseId } = getAppwriteServerServices();
+    const updatedProvider = await tablesDB.updateRow<Provider & Models.Row>({
+      databaseId,
+      tableId: 'providers',
+      rowId: provider.$id,
+      data,
+    });
+    return NextResponse.json({ provider: updatedProvider });
+  } catch (error) {
+    return adminErrorResponse(error);
+  }
+}

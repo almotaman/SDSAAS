@@ -5,6 +5,7 @@ import type { Booking, PortfolioItem, Provider, Service } from '@/types/booking'
 const EXPECTED_PROJECT_ID = '6aeb7def003ccdb081d0';
 const EXPECTED_DATABASE_ID = 'BookingsDB';
 const EXPECTED_RECEIPTS_BUCKET_ID = 'booking-receipts';
+const EXPECTED_PORTFOLIO_BUCKET_ID = 'portfolio-images';
 
 export interface AppwriteServerServices {
   client: Client;
@@ -14,6 +15,7 @@ export interface AppwriteServerServices {
   projectId: string;
   databaseId: string;
   receiptsBucketId: string;
+  portfolioBucketId: string;
 }
 
 export interface ProviderCatalog {
@@ -57,6 +59,7 @@ export function getAppwriteServerServices(): AppwriteServerServices {
     projectId,
     databaseId,
     receiptsBucketId,
+    portfolioBucketId: EXPECTED_PORTFOLIO_BUCKET_ID,
   };
   return services;
 }
@@ -91,7 +94,9 @@ export async function findProviderBySlug(slug: string): Promise<Provider | null>
     [Query.equal('slug', slug), Query.limit(1)],
   );
   const provider = result.rows.find((row) => row.isActive);
-  return provider ?? null;
+  if (!provider) return null;
+  const { ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, ...publicProvider } = provider;
+  return publicProvider;
 }
 
 export async function getProviderCatalog(provider: Provider): Promise<ProviderCatalog> {
@@ -105,8 +110,9 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
     ]),
   ]);
 
+  const { ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, ...publicProvider } = provider;
   return {
-    provider,
+    provider: publicProvider,
     services: serviceRows.filter((service) => service.isActive),
     portfolio: portfolioRows
       .filter((item) => item.imageUrl)
@@ -136,7 +142,9 @@ export async function listActiveProviders(): Promise<Provider[]> {
     'providers',
     [Query.equal('isActive', true)],
   );
-  return providers.filter((provider) => provider.isActive);
+  return providers
+    .filter((provider) => provider.isActive)
+    .map(({ ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, ...provider }) => provider);
 }
 
 export function getReceiptViewUrl(fileId: string): string {

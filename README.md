@@ -9,7 +9,13 @@ npm install
 npm run dev
 ```
 
-Copy `.env.local.example` to `.env.local`, set the Appwrite endpoint and IDs, and add an Appwrite API key to `APPWRITE_API_KEY` before using the provider directory and booking flow. The key must remain server-only (never use a `NEXT_PUBLIC_` prefix) and have only the required database/table read and booking/table write plus storage upload/delete scopes. The project ID is restricted in the app to `6aeb7def003ccdb081d0`, with database `BookingsDB` and bucket `booking-receipts`.
+Copy `.env.local.example` to `.env.local`, set the Appwrite endpoint and IDs, and add an Appwrite API key to `APPWRITE_API_KEY` before using the provider directory and booking flow. The key must remain server-only (never use a `NEXT_PUBLIC_` prefix) and have only the required database/table read-write and storage read-upload-delete scopes. The project ID is restricted in the app to `6aeb7def003ccdb081d0`, with database `BookingsDB`, receipt bucket `booking-receipts`, and private portfolio image bucket `portfolio-images`.
+
+## Provider admin access
+
+Create provider accounts in Appwrite Auth using Email/Password, then set the matching `ownerEmail` on that provider row in `BookingsDB.providers`. The first successful admin sign-in binds the row's `ownerUserId`; subsequent dashboard requests verify the Appwrite Auth JWT and enforce ownership server-side. The app does not configure social OAuth or public sign-up. The dashboard is available at `/admin/login`.
+
+The admin API supports the provider's bookings, services, portfolio, and settings only. Deposit receipts are streamed through an authenticated owner-checked endpoint. Portfolio images use a separate private bucket and a public read-only image proxy, keeping portfolio uploads separate from receipt proofs.
 
 Provider pages are available at `/<provider-slug>`. The booking picker currently uses 09:00–18:00 as the daily working-hours window because the provider schema stores working days but not opening and closing times; update `WORKING_HOURS` in `src/lib/bookingSchedule.ts` to match the studio schedule.
 

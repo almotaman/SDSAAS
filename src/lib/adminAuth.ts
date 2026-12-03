@@ -1,0 +1,106 @@
+import 'server-only';
+import { Account, Client, Query, type Models } from 'node-appwrite';
+import {
+  getAppwriteServerServices,
+  listAllRows,
+} from '@/lib/appwriteServer';
+import type { Provider } from '@/types/booking';
+
+export class AdminAccessError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'AdminAccessError';
+  }
+}
+
+export interface AdminContext {
+  user: Models.User<Models.Preferences>;
+  provider: Provider & Models.Row;
+}
+
+export function adminErrorResponse(error: unknown): Response {
+  if (error instanceof AdminAccessError) {
+    return Response.json({ error: error.message }, { status: error.status });
+  }
+
+  const message = error instanceof Error ? error.message : 'The admin request failed.';
+  return Response.json({ error: message }, { status: 500 });
+}
+
+export async function requireAdminProvider(request: Request): Promise<AdminContext> {
+  const authorization = request.headers.get('authorization') ?? '';
+  const jwt = /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
+  if (!jwt) {
+    throw new AdminAccessError('Sign in to access the business dashboard.', 401);
+  }
+
+  const services = getAppwriteServerServices();
+  const sessionClient = new Client()
+    .setEndpoint(services.endpoint)
+    .setProject(services.projectId)
+    .setJWT(jwt);
+
+  let user: Models.User<Models.Preferences>;
+  try {
+    user = await new Account(sessionClient).get();
+  } catch {
+    throw new AdminAccessError('Your sign-in has expired. Please sign in again.', 401);
+  }
+
+  const ownedProviders = await listAllRows<Provider & Models.Row>(
+    services.tablesDB,
+    services.databaseId,
+    'providers',
+    [Query.equal('ownerUserId', user.$id)],
+  );
+  if (ownedProviders.length > 1) {
+    throw new AdminAccessError('More than one business is linked to this account.', 409);
+  }
+  if (ownedProviders.length === 1) {
+    return { user, provider: ownedProviders[0] };
+  }
+
+  const emailMatches = await listAllRows<Provider & Models.Row>(
+    services.tablesDB,
+    services.databaseId,
+    'providers',
+    [Query.equal('ownerEmail', user.email)],
+  );
+  const matchingProviders = emailMatches.filter(
+    (candidate) => candidate.ownerEmail?.trim().toLowerCase() === user.email.toLowerCase(),
+  );
+  if (matchingProviders.length > 1) {
+    throw new AdminAccessError('More than one business uses this owner email.', 409);
+  }
+  const provider = matchingProviders[0];
+  if (!provider) {
+    throw new AdminAccessError('Unauthorized: no business is linked to this account.', 403);
+  }
+  if (provider.ownerUserId && provider.ownerUserId !== user.$id) {
+    throw new AdminAccessError('Unauthorized: this business is linked to another account.', 403);
+  }
+
+  const linkedProvider = await services.tablesDB.updateRow<Provider & Models.Row>({
+    databaseId: services.databaseId,
+    tableId: 'providers',
+    rowId: provider.$id,
+    data: { ownerUserId: user.$id },
+  });
+  return { user, provider: linkedProvider };
+}
+
+export async function requireOwnedProviderRow<Row extends Models.Row & { providerId: string }>(
+  context: AdminContext,
+  tableId: 'services' | 'portfolio_items' | 'bookings',
+  rowId: string,
+): Promise<Row> {
+  const { tablesDB, databaseId } = getAppwriteServerServices();
+  const row = await tablesDB.getRow<Row>(databaseId, tableId, rowId);
+  if (row.providerId !== context.provider.$id) {
+    throw new AdminAccessError('This record does not belong to your business.', 404);
+  }
+  return row;
+}

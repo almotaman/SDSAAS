@@ -18,6 +18,8 @@ export interface AppwriteRecord {
 
 export interface Provider extends AppwriteRecord {
   slug: string;
+  ownerUserId?: string;
+  ownerEmail?: string;
   name: string;
   tagline: string;
   accentColor: string;
