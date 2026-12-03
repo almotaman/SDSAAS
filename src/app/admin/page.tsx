@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, MessageCircle, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
-import type { Booking, BookingStatus, PortfolioItem, Provider, Service, ServiceCategory, DepositStatus } from '@/types/booking';
+import type { Booking, PortfolioItem, Provider, Service, ServiceCategory, DepositStatus } from '@/types/booking';
 
 type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings';
 interface AdminUser { $id: string; email: string; name: string }
@@ -41,7 +42,6 @@ const CATEGORIES: { value: ServiceCategory; label: string }[] = [
   { value: 'thobe_rental', label: 'Thobe rental' },
 ];
 const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
-const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong.';
@@ -49,6 +49,49 @@ function messageOf(error: unknown): string {
 
 function formatPrice(value: number): string {
   return `${new Intl.NumberFormat('en').format(value)} SDG`;
+}
+
+function dateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function localDate(date: string): Date {
+  return new Date(`${date}T12:00:00`);
+}
+
+function shiftDate(date: string, days: number): string {
+  const shifted = localDate(date);
+  shifted.setDate(shifted.getDate() + days);
+  return dateString(shifted);
+}
+
+function weekStart(date: string): string {
+  const start = localDate(date);
+  start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  return dateString(start);
+}
+
+function dateLabel(date: string, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('en', options).format(localDate(date));
+}
+
+function isTerminalBooking(booking: Booking): boolean {
+  return booking.bookingStatus === 'completed' || booking.bookingStatus === 'cancelled';
+}
+
+function bookingColors(booking: Booking): string {
+  if (booking.bookingStatus === 'confirmed') return 'border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100';
+  if (booking.depositStatus === 'pending_review') return 'border-blue-300 bg-blue-50 text-blue-950 hover:bg-blue-100';
+  return 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100';
+}
+
+function bookingStatusLabel(booking: Booking): string {
+  if (booking.bookingStatus === 'confirmed') return 'Confirmed';
+  if (booking.depositStatus === 'pending_review') return 'Pending · receipt under review';
+  return 'Pending · unpaid deposit';
 }
 
 async function loadAdminData(): Promise<DashboardState> {
@@ -71,10 +114,14 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<DashboardState | null>(null);
   const [tab, setTab] = useState<AdminTab>('bookings');
+  const [calendarView, setCalendarView] = useState<'day' | 'week'>('week');
+  const [calendarDate, setCalendarDate] = useState(() => dateString(new Date()));
+  const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
+  const [updatingBookingId, setUpdatingBookingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [receiptPreview, setReceiptPreview] = useState<{ url: string; label: string } | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{ url: string; label: string; isImage: boolean } | null>(null);
 
   const refresh = useCallback(async () => {
     setError('');
@@ -121,7 +168,12 @@ export default function AdminDashboardPage() {
         throw new Error(result.error ?? 'Could not open this receipt.');
       }
       if (receiptPreview) URL.revokeObjectURL(receiptPreview.url);
-      setReceiptPreview({ url: URL.createObjectURL(await response.blob()), label: `${booking.clientName} deposit receipt` });
+      const blob = await response.blob();
+      setReceiptPreview({
+        url: URL.createObjectURL(blob),
+        label: `${booking.clientName} deposit receipt`,
+        isImage: blob.type.startsWith('image/'),
+      });
     } catch (previewError) {
       setError(messageOf(previewError));
     }
@@ -129,15 +181,25 @@ export default function AdminDashboardPage() {
 
   async function updateBooking(bookingId: string, patch: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>>) {
     setError('');
+    setUpdatingBookingId(bookingId);
     try {
-      await adminFetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/`, {
+      const { booking } = await adminFetch<{ booking: Booking }>(`/api/admin/bookings/${encodeURIComponent(bookingId)}/`, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
+      setData((current) => current
+        ? { ...current, bookings: current.bookings.map((item) => item.$id === bookingId ? booking : item) }
+        : current);
+      if (isTerminalBooking(booking)) {
+        setSelectedBooking(null);
+      } else {
+        setSelectedBooking((current) => current?.$id === bookingId ? booking : current);
+      }
       setNotice('Booking status updated.');
-      await refresh();
     } catch (updateError) {
       setError(messageOf(updateError));
+    } finally {
+      setUpdatingBookingId('');
     }
   }
 
@@ -243,6 +305,10 @@ export default function AdminDashboardPage() {
     { value: 'portfolio', label: 'Portfolio' },
     { value: 'settings', label: 'Business settings' },
   ];
+  const activeBookings = data.bookings.filter((booking) => !isTerminalBooking(booking));
+  const selectedService = selectedBooking
+    ? data.services.find((service) => service.$id === selectedBooking.serviceId)
+    : undefined;
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': data.provider.accentColor } as React.CSSProperties}>
@@ -274,53 +340,46 @@ export default function AdminDashboardPage() {
 
         {tab === 'bookings' && (
           <section>
-            <div className="mb-5">
+            <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+              <div>
               <p className="eyebrow">Appointments & rental requests</p>
-              <h2 className="section-title">Bookings queue</h2>
-            </div>
-            {data.bookings.length === 0 ? (
-              <p className="rounded-2xl bg-white p-6 text-sm text-stone-600">No booking requests yet.</p>
-            ) : (
-              <div className="space-y-4">
-                {data.bookings.map((booking) => {
-                  const service = data.services.find((item) => item.$id === booking.serviceId);
-                  return (
-                    <article key={booking.$id} className="rounded-2xl bg-white p-5 shadow-sm">
-                      <div className="flex flex-col justify-between gap-4 lg:flex-row">
-                        <div>
-                          <p className="eyebrow">{booking.bookingDate} · {booking.startTime}–{booking.endTime}</p>
-                          <h3 className="mt-2 font-display text-2xl">{booking.clientName}</h3>
-                          <p className="mt-1 text-sm text-stone-600">{service?.title ?? 'Service'} · {booking.locationMode === 'home' ? 'Home visit' : 'Studio'}</p>
-                          <p className="mt-1 text-sm text-stone-600">{booking.clientWhatsapp}</p>
-                          {booking.clientAddress && <p className="mt-1 text-sm text-stone-600">{booking.clientAddress}</p>}
-                          {booking.notes && <p className="mt-3 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">{booking.notes}</p>}
-                          <p className="mt-3 text-sm font-semibold">{formatPrice(booking.totalPrice)} · deposit {formatPrice(booking.depositRequired)}</p>
-                        </div>
-                        <div className="grid gap-3 sm:grid-cols-2 lg:min-w-72 lg:grid-cols-1">
-                          <label className="text-xs font-semibold text-stone-600">
-                            Booking status
-                            <select className="field-input mt-1" value={booking.bookingStatus} onChange={(event) => void updateBooking(booking.$id, { bookingStatus: event.target.value as BookingStatus })}>
-                              {BOOKING_STATUSES.map((status) => <option key={status} value={status}>{status.replace('_', ' ')}</option>)}
-                            </select>
-                          </label>
-                          <label className="text-xs font-semibold text-stone-600">
-                            Deposit status
-                            <select className="field-input mt-1" value={booking.depositStatus} onChange={(event) => void updateBooking(booking.$id, { depositStatus: event.target.value as DepositStatus })}>
-                              {DEPOSIT_STATUSES.map((status) => <option key={status} value={status}>{status.replace('_', ' ')}</option>)}
-                            </select>
-                          </label>
-                          {booking.depositReceiptUrl && (
-                            <button type="button" onClick={() => void showReceipt(booking)} className="rounded-xl border border-stone-200 px-4 py-3 text-xs font-semibold sm:col-span-2 lg:col-span-1">
-                              View deposit receipt
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
+                <h2 className="section-title">Booking schedule</h2>
+                <p className="mt-2 text-sm text-stone-600">{activeBookings.length} active booking{activeBookings.length === 1 ? '' : 's'} · completed and cancelled requests stay in your records but leave this schedule.</p>
               </div>
-            )}
+              <div className="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
+                {(['day', 'week'] as const).map((view) => (
+                  <button key={view} type="button" onClick={() => setCalendarView(view)} aria-pressed={calendarView === view}
+                    className={`rounded-full px-4 py-2 text-xs font-semibold capitalize ${calendarView === view ? 'bg-ink text-white' : 'text-stone-600'}`}>
+                    {view}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3">
+              <div className="flex items-center gap-2">
+                <button type="button" aria-label="Previous date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? -1 : -7))} className="icon-button h-9 w-9"><ChevronLeft size={17} /></button>
+                <button type="button" onClick={() => setCalendarDate(dateString(new Date()))} className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">Today</button>
+                <button type="button" aria-label="Next date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? 1 : 7))} className="icon-button h-9 w-9"><ChevronRight size={17} /></button>
+              </div>
+              <p className="flex items-center gap-2 text-sm font-semibold text-stone-700"><CalendarDays size={16} />{calendarView === 'day'
+                ? dateLabel(calendarDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+                : `${dateLabel(weekStart(calendarDate), { month: 'short', day: 'numeric' })} – ${dateLabel(shiftDate(weekStart(calendarDate), 6), { month: 'short', day: 'numeric', year: 'numeric' })}`}
+              </p>
+            </div>
+            <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-white px-4 py-3 text-xs font-medium text-stone-700" aria-label="Booking status legend">
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-100" />Pending — unpaid deposit</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-blue-400 bg-blue-100" />Pending — receipt under review</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-emerald-400 bg-emerald-100" />Confirmed</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-stone-300 bg-stone-100" />Studio</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-violet-300 bg-violet-100" />Home</span>
+            </div>
+            <BookingCalendar
+              bookings={activeBookings}
+              services={data.services}
+              view={calendarView}
+              date={calendarDate}
+              onSelect={setSelectedBooking}
+            />
           </section>
         )}
 
@@ -417,15 +476,27 @@ export default function AdminDashboardPage() {
       </div>
 
       {receiptPreview && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/70 p-4" role="dialog" aria-modal="true" aria-label={receiptPreview.label}>
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/70 p-4" role="dialog" aria-modal="true" aria-label={receiptPreview.label}>
           <div className="flex h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-3">
             <div className="flex items-center justify-between px-2 pb-3">
               <h2 className="font-semibold">{receiptPreview.label}</h2>
               <button type="button" onClick={() => { URL.revokeObjectURL(receiptPreview.url); setReceiptPreview(null); }} className="rounded-full border border-stone-200 px-3 py-1.5 text-xs font-semibold">Close</button>
             </div>
-            <iframe title={receiptPreview.label} src={receiptPreview.url} className="min-h-0 flex-1 rounded-xl border border-stone-200" />
+            {receiptPreview.isImage
+              ? <img src={receiptPreview.url} alt={receiptPreview.label} className="min-h-0 flex-1 rounded-xl object-contain" />
+              : <iframe title={receiptPreview.label} src={receiptPreview.url} className="min-h-0 flex-1 rounded-xl border border-stone-200" />}
           </div>
         </div>
+      )}
+      {selectedBooking && (
+        <BookingDetails
+          booking={selectedBooking}
+          service={selectedService}
+          busy={updatingBookingId === selectedBooking.$id}
+          onClose={() => setSelectedBooking(null)}
+          onShowReceipt={() => void showReceipt(selectedBooking)}
+          onAction={(patch) => void updateBooking(selectedBooking.$id, patch)}
+        />
       )}
     </main>
   );
@@ -444,5 +515,180 @@ function ServiceForm({ service, onSave }: { service?: Service; onSave: (formData
       <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Description<textarea name="description" rows={2} maxLength={4096} defaultValue={service?.description ?? ''} className="field-input mt-1" /></label>
       <button type="submit" className="primary-button bg-ink sm:col-span-2">{service ? 'Save changes' : 'Add service or rental'}</button>
     </form>
+  );
+}
+
+function BookingCalendar({
+  bookings,
+  services,
+  view,
+  date,
+  onSelect,
+}: {
+  bookings: Booking[];
+  services: Service[];
+  view: 'day' | 'week';
+  date: string;
+  onSelect: (booking: Booking) => void;
+}) {
+  const firstDate = view === 'day' ? date : weekStart(date);
+  const dates = Array.from({ length: view === 'day' ? 1 : 7 }, (_, index) => shiftDate(firstDate, index));
+  const visibleBookings = bookings.filter((booking) => booking.bookingDate >= firstDate && booking.bookingDate <= dates[dates.length - 1]);
+
+  function dayContent(day: string) {
+    const dayBookings = visibleBookings
+      .filter((booking) => booking.bookingDate === day)
+      .sort((left, right) => left.startTime.localeCompare(right.startTime));
+    return (
+      <div className="space-y-2">
+        {dayBookings.length ? dayBookings.map((booking) => (
+          <button key={booking.$id} type="button" onClick={() => onSelect(booking)}
+            className={`block w-full rounded-xl border p-3 text-left transition ${bookingColors(booking)}`}>
+            <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1"><Clock3 size={12} />{booking.startTime}–{booking.endTime}</span>
+              <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
+                {booking.locationMode === 'home' ? 'Home' : 'Studio'}
+              </span>
+            </span>
+            <span className="mt-2 block truncate text-sm font-semibold">{booking.clientName}</span>
+            <span className="mt-0.5 block truncate text-[11px] opacity-80">
+              {services.find((service) => service.$id === booking.serviceId)?.title ?? 'Service'}
+            </span>
+            <span className="mt-2 inline-flex rounded-full bg-white/70 px-2 py-1 text-[9px] font-semibold">
+              {bookingStatusLabel(booking)}
+            </span>
+          </button>
+        )) : (
+          <p className="rounded-xl bg-white/70 px-3 py-5 text-center text-xs text-stone-400">No active bookings</p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {visibleBookings.length === 0 && (
+        <p className="mb-4 rounded-2xl bg-white p-4 text-sm text-stone-600">No active bookings in this {view === 'day' ? 'day' : 'week'}. Completed and cancelled bookings are kept in Appwrite but hidden from this schedule.</p>
+      )}
+      {view === 'day' ? (
+        <section className="rounded-2xl bg-stone-100 p-4 sm:p-5">
+          <header className="mb-4 flex items-baseline justify-between gap-3">
+            <h3 className="font-display text-xl">{dateLabel(date, { weekday: 'long' })}</h3>
+            <time className="text-xs text-stone-500">{dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' })}</time>
+          </header>
+          {dayContent(date)}
+        </section>
+      ) : (
+        <>
+          <div className="hidden overflow-x-auto rounded-2xl bg-stone-100 p-3 md:block">
+            <div className="grid min-w-[980px] grid-cols-7 gap-2">
+              {dates.map((day) => (
+                <section key={day} className="min-h-48 rounded-xl bg-white/60 p-2">
+                  <header className="mb-2 border-b border-stone-200 px-1 pb-2">
+                    <h3 className="text-xs font-bold">{dateLabel(day, { weekday: 'short' })}</h3>
+                    <time className="text-[10px] text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                  </header>
+                  {dayContent(day)}
+                </section>
+              ))}
+            </div>
+          </div>
+          <div className="space-y-3 md:hidden">
+            {dates.map((day) => (
+              <section key={day} className="rounded-2xl bg-stone-100 p-3">
+                <header className="mb-2 flex items-center justify-between px-1">
+                  <h3 className="text-sm font-bold">{dateLabel(day, { weekday: 'long' })}</h3>
+                  <time className="text-xs text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                </header>
+                {dayContent(day)}
+              </section>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function BookingDetails({
+  booking,
+  service,
+  busy,
+  onClose,
+  onShowReceipt,
+  onAction,
+}: {
+  booking: Booking;
+  service?: Service;
+  busy: boolean;
+  onClose: () => void;
+  onShowReceipt: () => void;
+  onAction: (patch: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>>) => void;
+}) {
+  const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
+  const whatsapp = booking.clientWhatsapp.replace(/\D/g, '');
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <button type="button" onClick={onClose} aria-label="Close booking details" className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]" />
+      <aside role="dialog" aria-modal="true" aria-labelledby="booking-detail-title" className="absolute bottom-0 right-0 flex max-h-[94dvh] w-full flex-col overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-2xl sm:top-0 sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-none sm:p-7">
+        <header className="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <p className="eyebrow">{bookingStatusLabel(booking)}</p>
+            <h2 id="booking-detail-title" className="mt-1 font-display text-3xl">{booking.clientName}</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close" className="icon-button"><X size={18} /></button>
+        </header>
+
+        <div className={`rounded-2xl border p-4 ${bookingColors(booking)}`}>
+          <p className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} />{dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+          <p className="mt-2 flex items-center gap-2 text-sm font-semibold"><Clock3 size={16} />{booking.startTime}–{booking.endTime}</p>
+          <p className="mt-2 font-display text-xl">{service?.title ?? 'Service or rental'}</p>
+          <span className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
+            {booking.locationMode === 'home' ? 'Home' : 'Studio'}
+          </span>
+        </div>
+
+        <div className="mt-4 space-y-4 rounded-2xl bg-white p-4">
+          <div>
+            <p className="eyebrow">Client contact</p>
+            <p className="mt-2 text-sm font-semibold">{booking.clientWhatsapp}</p>
+            <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 underline underline-offset-2">
+              <MessageCircle size={14} /> Open WhatsApp
+            </a>
+          </div>
+          <div>
+            <p className="eyebrow flex items-center gap-1"><MapPin size={12} /> Location</p>
+            <p className="mt-2 text-sm">{booking.locationMode === 'home' ? booking.clientAddress || 'Home address not provided' : 'Studio appointment'}</p>
+          </div>
+          <div className="border-t border-stone-100 pt-3 text-sm">
+            <p className="flex justify-between gap-3"><span className="text-stone-500">Total</span><span>{formatPrice(booking.totalPrice)}</span></p>
+            <p className="mt-2 flex justify-between gap-3"><span className="text-stone-500">Deposit required</span><span>{formatPrice(booking.depositRequired)}</span></p>
+            <p className="mt-2 flex justify-between gap-3 font-semibold"><span>Remaining balance</span><span>{formatPrice(remainingBalance)}</span></p>
+          </div>
+          {booking.notes && <p className="rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-600">{booking.notes}</p>}
+        </div>
+
+        {booking.depositReceiptUrl && (
+          <button type="button" onClick={onShowReceipt} className="mt-4 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold">
+            View uploaded deposit receipt
+          </button>
+        )}
+
+        <div className="mt-5 grid gap-2 border-t border-stone-200 pt-4">
+          <button type="button" onClick={() => onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' })}
+            disabled={busy || (booking.bookingStatus === 'confirmed' && booking.depositStatus === 'verified')}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-emerald-800 disabled:opacity-50">
+            <Check size={15} /> {busy ? 'Saving…' : 'Verify Deposit & Confirm'}
+          </button>
+          <button type="button" onClick={() => onAction({ bookingStatus: 'completed' })} disabled={busy} className="min-h-11 rounded-full border border-stone-300 bg-white px-5 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
+            Mark Completed
+          </button>
+          <button type="button" onClick={() => onAction({ bookingStatus: 'cancelled' })} disabled={busy} className="min-h-11 rounded-full border border-rose-200 bg-rose-50 px-5 text-xs font-semibold uppercase tracking-wide text-rose-800 hover:bg-rose-100 disabled:opacity-50">
+            Cancel Booking
+          </button>
+        </div>
+      </aside>
+    </div>
   );
 }
