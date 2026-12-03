@@ -625,8 +625,16 @@ function BookingDetails({
   onShowReceipt: () => void;
   onAction: (patch: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>>) => void;
 }) {
+  const [pendingAction, setPendingAction] = useState<'completed' | 'cancelled' | null>(null);
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
   const whatsapp = booking.clientWhatsapp.replace(/\D/g, '');
+  const actionService = service?.title ?? 'Service or rental';
+  const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+  function confirmAction() {
+    if (!pendingAction) return;
+    onAction({ bookingStatus: pendingAction });
+  }
 
   return (
     <div className="fixed inset-0 z-50">
@@ -681,14 +689,55 @@ function BookingDetails({
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-emerald-800 disabled:opacity-50">
             <Check size={15} /> {busy ? 'Saving…' : 'Verify Deposit & Confirm'}
           </button>
-          <button type="button" onClick={() => onAction({ bookingStatus: 'completed' })} disabled={busy} className="min-h-11 rounded-full border border-stone-300 bg-white px-5 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
+          <button type="button" onClick={() => setPendingAction('completed')} disabled={busy} className="min-h-11 rounded-full border border-stone-300 bg-white px-5 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
             Mark Completed
           </button>
-          <button type="button" onClick={() => onAction({ bookingStatus: 'cancelled' })} disabled={busy} className="min-h-11 rounded-full border border-rose-200 bg-rose-50 px-5 text-xs font-semibold uppercase tracking-wide text-rose-800 hover:bg-rose-100 disabled:opacity-50">
+          <button type="button" onClick={() => setPendingAction('cancelled')} disabled={busy} className="min-h-11 rounded-full border border-rose-200 bg-rose-50 px-5 text-xs font-semibold uppercase tracking-wide text-rose-800 hover:bg-rose-100 disabled:opacity-50">
             Cancel Booking
           </button>
         </div>
       </aside>
+      {pendingAction && (
+        <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="booking-action-title" aria-describedby="booking-action-description">
+          <section className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-7">
+            <p className={`eyebrow ${pendingAction === 'cancelled' ? 'text-rose-700' : 'text-emerald-700'}`}>
+              {pendingAction === 'completed' ? 'Complete booking' : 'Cancel booking'}
+            </p>
+            <h3 id="booking-action-title" className="mt-2 font-display text-3xl">
+              {pendingAction === 'completed' ? 'Mark this booking completed?' : 'Cancel this booking?'}
+            </h3>
+            <p id="booking-action-description" className="mt-3 text-sm leading-6 text-stone-600">
+              {pendingAction === 'completed'
+                ? 'Confirm that this appointment or rental has been completed.'
+                : 'Please confirm that you want to cancel this booking.'}
+            </p>
+            <div className="mt-4 rounded-2xl bg-stone-50 p-4 text-sm">
+              <p className="font-semibold">{booking.clientName}</p>
+              <p className="mt-1 text-stone-600">{actionService}</p>
+              <p className="mt-2 text-xs text-stone-500">{actionDate} · {booking.startTime}–{booking.endTime}</p>
+            </div>
+            <p className={`mt-4 text-xs leading-5 ${pendingAction === 'cancelled' ? 'text-rose-800' : 'text-stone-600'}`}>
+              {pendingAction === 'completed'
+                ? 'This booking will be removed from the active calendar. Its record will remain in your booking history.'
+                : 'This booking will be removed from the active calendar, and its time slot will become available again. Its record will remain in your booking history.'}
+            </p>
+            <div className="mt-6 grid gap-2 sm:grid-cols-2">
+              <button type="button" onClick={() => setPendingAction(null)} disabled={busy}
+                className="min-h-11 rounded-full border border-stone-300 bg-white px-4 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
+                {pendingAction === 'completed' ? 'Keep Booking' : 'Go Back'}
+              </button>
+              <button type="button" onClick={confirmAction} disabled={busy}
+                className={`min-h-11 rounded-full px-4 text-xs font-semibold uppercase tracking-wide text-white disabled:cursor-wait disabled:opacity-60 ${pendingAction === 'cancelled' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
+                {busy
+                  ? 'Updating…'
+                  : pendingAction === 'completed'
+                    ? 'Confirm Completed'
+                    : 'Confirm Cancellation'}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
