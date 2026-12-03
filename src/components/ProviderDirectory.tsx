@@ -1,0 +1,66 @@
+'use client';
+
+import { ArrowUpRight, LoaderCircle } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { Provider } from '@/types/booking';
+
+export default function ProviderDirectory() {
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadProviders() {
+      try {
+        const response = await fetch('/api/providers/');
+        const result = (await response.json()) as { providers?: Provider[]; error?: string };
+        if (!response.ok) throw new Error(result.error ?? 'Could not load providers.');
+        if (!cancelled) setProviders(result.providers ?? []);
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(loadError instanceof Error ? loadError.message : 'Could not load providers.');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadProviders();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  return (
+    <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
+      <div className="mb-6">
+        <p className="eyebrow">Find your next appointment</p>
+        <h2 className="section-title">Local beauty, styling & rental providers.</h2>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-stone-600">
+          Explore each provider’s portfolio and services, then choose an available date and appointment or pickup slot.
+        </p>
+      </div>
+      {loading ? (
+        <p className="flex items-center gap-2 py-5 text-sm text-stone-500"><LoaderCircle className="animate-spin" size={16} /> Finding providers…</p>
+      ) : error ? (
+        <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">{error}</p>
+      ) : providers.length === 0 ? (
+        <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">No providers are available right now. Please check back soon.</p>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {providers.map((provider) => (
+            <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
+              <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{provider.offersHomeService ? 'Studio + home appointments' : 'Studio appointments'}</p>
+              <h3 className="mt-3 font-display text-2xl">{provider.name}</h3>
+              <p className="mt-2 line-clamp-2 text-sm leading-6 text-stone-600">{provider.tagline}</p>
+              <span className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent)]" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+                View services & available slots <ArrowUpRight size={14} />
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}

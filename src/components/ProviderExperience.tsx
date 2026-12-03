@@ -1,0 +1,267 @@
+'use client';
+
+import { ArrowDown, ArrowUpRight, CalendarDays, Instagram, LoaderCircle, MessageCircle } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import BookingDrawer from '@/components/BookingDrawer';
+import {
+  calculateDepositAmount,
+  type PortfolioItem,
+  type Provider,
+  type Service,
+  type ServiceCategory,
+} from '@/types/booking';
+
+interface ProviderExperienceProps {
+  providerSlug: string;
+}
+
+const CATEGORY_LABELS: Record<ServiceCategory, string> = {
+  makeup: 'Makeup',
+  hair: 'Hair',
+  bridal: 'Bridal',
+  dress_rental: 'Dress rental',
+  thobe_rental: 'Thobe rental',
+};
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Unable to load this provider right now.';
+}
+
+function formatPrice(value: number): string {
+  return new Intl.NumberFormat('en').format(value);
+}
+
+function getDeposit(service: Service, provider: Provider): number {
+  return Math.min(
+    service.fullPrice,
+    service.depositAmount > 0
+      ? service.depositAmount
+      : calculateDepositAmount(service.fullPrice, provider.depositPercent),
+  );
+}
+
+export default function ProviderExperience({ providerSlug }: ProviderExperienceProps) {
+  const [provider, setProvider] = useState<Provider | null>(null);
+  const [services, setServices] = useState<Service[]>([]);
+  const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
+  const [category, setCategory] = useState('All work');
+  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProvider() {
+      setLoading(true);
+      setError('');
+      setNotFound(false);
+      try {
+        const response = await fetch(`/api/providers/${encodeURIComponent(providerSlug)}/`);
+        if (response.status === 404) {
+          if (!cancelled) setNotFound(true);
+          return;
+        }
+        const result = (await response.json()) as {
+          provider?: Provider;
+          services?: Service[];
+          portfolio?: PortfolioItem[];
+          error?: string;
+        };
+        if (!response.ok) throw new Error(result.error ?? 'Could not load this provider.');
+        if (!result.provider) throw new Error('The provider response was incomplete.');
+
+        if (cancelled) return;
+        setProvider(result.provider);
+        setServices(result.services ?? []);
+        setPortfolio(
+          (result.portfolio ?? [])
+            .filter((item) => item.imageUrl)
+            .sort((left, right) => Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder),
+        );
+      } catch (loadError) {
+        if (!cancelled) setError(getErrorMessage(loadError));
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadProvider();
+    return () => {
+      cancelled = true;
+    };
+  }, [providerSlug]);
+
+  const portfolioCategories = useMemo(
+    () => ['All work', ...new Set(portfolio.map((item) => CATEGORY_LABELS[item.category]))],
+    [portfolio],
+  );
+  const visiblePortfolio = useMemo(
+    () =>
+      category === 'All work'
+        ? portfolio
+        : portfolio.filter((item) => CATEGORY_LABELS[item.category] === category),
+    [category, portfolio],
+  );
+
+  if (loading) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
+        <p className="flex items-center gap-3 text-sm text-stone-600"><LoaderCircle className="animate-spin" size={18} /> Opening the studio…</p>
+      </main>
+    );
+  }
+
+  if (error || notFound || !provider) {
+    return (
+      <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
+        <div className="max-w-lg rounded-3xl bg-white p-8 text-center">
+          <p className="eyebrow">{error ? 'Connection issue' : 'Studio not found'}</p>
+          <h1 className="mt-3 font-display text-3xl">{error ? 'We could not load this page.' : 'This studio is not available.'}</h1>
+          <p className="mt-3 text-sm leading-6 text-stone-600">
+            {error || 'Check the link and try again. Only active providers appear here.'}
+          </p>
+          {error && (
+            <p className="mt-4 rounded-xl bg-stone-50 p-3 text-left text-xs leading-5 text-stone-600">
+              If this is an Appwrite permission error, allow the required public reads on providers, services, and portfolio_items. Booking submissions also need create access to bookings and upload access to the receipts bucket.
+            </p>
+          )}
+          <a href="/" className="primary-button mt-6">Back to Saha Studio</a>
+        </div>
+      </main>
+    );
+  }
+
+  const featuredImage = portfolio[0]?.imageUrl ?? services[0]?.imageUrl;
+
+  return (
+    <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+      <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
+          <a href={`/${provider.slug}/`} className="min-w-0">
+            <span className="block truncate font-display text-xl">{provider.name}</span>
+            <span className="block truncate text-[10px] text-stone-500">{provider.tagline}</span>
+          </a>
+          <div className="flex items-center gap-2">
+            {provider.instagramHandle && (
+              <a className="icon-button h-9 w-9" href={`https://instagram.com/${provider.instagramHandle.replace(/^@/, '')}`} target="_blank" rel="noreferrer" aria-label="Instagram">
+                <Instagram size={16} />
+              </a>
+            )}
+            <a className="icon-button h-9 w-9" href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" aria-label="WhatsApp">
+              <MessageCircle size={16} />
+            </a>
+            <a className="primary-button min-h-10 px-4" href="#services">Book appointment</a>
+          </div>
+        </div>
+      </header>
+
+      <section className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-8 sm:py-14 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:gap-14">
+        <div className="order-2 max-w-xl lg:order-1">
+          <p className="eyebrow flex items-center gap-2"><CalendarDays size={13} /> Women’s beauty, styling & rentals</p>
+          <h1 className="mt-5 font-display text-5xl leading-[.98] tracking-[-.04em] sm:text-7xl">{provider.name}</h1>
+          <p className="mt-5 text-base leading-7 text-stone-600">{provider.tagline}</p>
+          <p className="mt-4 text-sm leading-6 text-stone-500">
+            {provider.offersHomeService ? 'Studio and home appointments available.' : 'Studio appointments available.'}
+            {provider.studioAddress ? ` ${provider.studioAddress}` : ''}
+          </p>
+          <a className="primary-button mt-7" href="#services">Choose a service or rental <ArrowDown className="ml-2" size={15} /></a>
+          <p className="mt-5 text-xs text-stone-500">The deposit amount to hold your slot is shown with each service.</p>
+        </div>
+        {featuredImage ? (
+          <div className="order-1 relative h-[22rem] overflow-hidden rounded-[1.7rem] bg-stone-200 sm:h-[34rem] lg:order-2">
+            <img src={featuredImage} alt={`${provider.name} portfolio`} className="h-full w-full object-cover" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
+            {portfolio[0]?.title && <p className="absolute bottom-5 left-5 font-display text-xl text-white">{portfolio[0].title}</p>}
+          </div>
+        ) : (
+          <div className="order-1 grid h-[22rem] place-items-center rounded-[1.7rem] bg-white text-stone-400 sm:h-[34rem] lg:order-2">
+            Add portfolio images to introduce your work.
+          </div>
+        )}
+      </section>
+
+      {portfolio.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-14 pt-8 sm:px-8 sm:pb-20">
+          <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <p className="eyebrow">Portfolio</p>
+              <h2 className="section-title">Work & styles.</h2>
+            </div>
+            <div className="flex flex-wrap gap-2" aria-label="Filter portfolio">
+              {portfolioCategories.map((entry) => (
+                <button key={entry} type="button" onClick={() => setCategory(entry)} className={`filter-pill ${category === entry ? 'filter-pill-active' : ''}`}>
+                  {entry}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+            {visiblePortfolio.map((item, index) => (
+              <article key={item.$id} className={`group relative overflow-hidden rounded-2xl bg-stone-200 ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}>
+                <img src={item.imageUrl} alt={item.title} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
+                <div className="absolute bottom-4 left-4 text-white">
+                  <p className="text-[10px] uppercase tracking-[.15em] text-white/75">{CATEGORY_LABELS[item.category]}</p>
+                  <h3 className="mt-1 font-display text-lg">{item.title}</h3>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <section id="services" className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-8">
+        <div className="mb-8">
+          <p className="eyebrow">Appointments & rentals</p>
+          <h2 className="section-title">Choose your service or rental slot.</h2>
+        </div>
+        {services.length === 0 ? (
+          <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">There are no active appointments or rentals available right now.</div>
+        ) : (
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {services.map((service) => (
+              <article key={service.$id} className="overflow-hidden rounded-3xl bg-white">
+                <div className="aspect-[1.2/1] bg-stone-100">
+                  {service.imageUrl ? <img src={service.imageUrl} alt={service.title} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-400">{CATEGORY_LABELS[service.category]}</div>}
+                </div>
+                <div className="p-5">
+                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{CATEGORY_LABELS[service.category]}</p>
+                  <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
+                  <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
+                  <div className="mt-4 space-y-1 text-xs text-stone-600">
+                    <p>{service.durationMinutes} min slot{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}</p>
+                    <p>Deposit to hold slot: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
+                  </div>
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-stone-100 pt-4">
+                    <span className="text-sm font-semibold">{formatPrice(service.fullPrice)} <span className="font-normal text-stone-500">SDG total</span></span>
+                    <button type="button" onClick={() => setSelectedService(service)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-90">
+                      {service.category.endsWith('_rental') ? 'Reserve rental slot' : 'Book appointment'} <ArrowUpRight size={14} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <footer className="border-t border-stone-200 px-4 py-8 text-center text-xs text-stone-500">
+        <p className="font-display text-lg text-ink">{provider.name}</p>
+        <p className="mt-1">{provider.studioAddress}</p>
+        <p className="mt-3"><a href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Contact on WhatsApp <ArrowUpRight size={12} /></a></p>
+      </footer>
+
+      {selectedService && (
+        <BookingDrawer
+          key={selectedService.$id}
+          provider={provider}
+          service={selectedService}
+          open
+          onClose={() => setSelectedService(null)}
+        />
+      )}
+    </main>
+  );
+}

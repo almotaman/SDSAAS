@@ -1,0 +1,237 @@
+export type ServiceCategory =
+  | 'makeup'
+  | 'hair'
+  | 'bridal'
+  | 'dress_rental'
+  | 'thobe_rental';
+
+export type LocationMode = 'studio' | 'home';
+export type DepositStatus = 'unpaid' | 'pending_review' | 'verified';
+export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+
+export interface AppwriteRecord {
+  $id: string;
+  $createdAt?: string;
+  $updatedAt?: string;
+  $permissions?: string[];
+}
+
+export interface Provider extends AppwriteRecord {
+  slug: string;
+  name: string;
+  tagline: string;
+  accentColor: string;
+  whatsappNumber: string;
+  instagramHandle: string;
+  studioAddress: string;
+  offersHomeService: boolean;
+  depositPercent: number;
+  workingDays: string[];
+  slotIntervalMinutes: number;
+  isActive: boolean;
+}
+
+export interface Service extends AppwriteRecord {
+  providerId: string;
+  title: string;
+  category: ServiceCategory;
+  durationMinutes: number;
+  bufferMinutes: number;
+  fullPrice: number;
+  depositAmount: number;
+  imageUrl: string;
+  description: string;
+  isActive: boolean;
+}
+
+export interface PortfolioItem extends AppwriteRecord {
+  providerId: string;
+  serviceId?: string;
+  title: string;
+  category: ServiceCategory;
+  imageUrl: string;
+  featured: boolean;
+  sortOrder: number;
+}
+
+export interface Booking extends AppwriteRecord {
+  providerId: string;
+  serviceId: string;
+  clientName: string;
+  clientWhatsapp: string;
+  bookingDate: string;
+  startTime: string;
+  endTime: string;
+  locationMode: LocationMode;
+  clientAddress?: string;
+  totalPrice: number;
+  depositRequired: number;
+  depositReceiptUrl?: string;
+  depositStatus: DepositStatus;
+  bookingStatus: BookingStatus;
+  notes?: string;
+}
+
+export interface WorkingHours {
+  startTime: string;
+  endTime: string;
+}
+
+export interface AvailableTimeSlot {
+  startTime: string;
+  endTime: string;
+}
+
+export interface TimeSlotOption extends AvailableTimeSlot {
+  available: boolean;
+}
+
+export interface GenerateAvailableTimeSlotsOptions {
+  provider: Provider;
+  service: Service;
+  date: string;
+  workingHours: WorkingHours;
+  bookings: Booking[];
+  bookedServiceBuffers?: Record<string, number>;
+}
+
+const WEEKDAY_NAMES = [
+  'sunday',
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+] as const;
+
+function assertFiniteNonNegative(value: number, label: string): void {
+  if (!Number.isFinite(value) || value < 0) {
+    throw new RangeError(`${label} must be a finite, non-negative number.`);
+  }
+}
+
+function parseDate(date: string): Date {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    throw new RangeError('date must use the YYYY-MM-DD format.');
+  }
+
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
+    throw new RangeError('date must be a valid calendar date.');
+  }
+  return parsed;
+}
+
+function parseTime(time: string, label: string): number {
+  const match = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!match) {
+    throw new RangeError(`${label} must use the HH:mm format.`);
+  }
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+function formatTime(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  return `${String(hours).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`;
+}
+
+export function calculateDepositAmount(
+  fullPrice: number,
+  depositPercent: number,
+): number {
+  assertFiniteNonNegative(fullPrice, 'fullPrice');
+  assertFiniteNonNegative(depositPercent, 'depositPercent');
+  if (depositPercent > 100) {
+    throw new RangeError('depositPercent cannot be greater than 100.');
+  }
+
+  return Math.round((fullPrice * (depositPercent / 100) + Number.EPSILON) * 100) / 100;
+}
+
+export function generateTimeSlotOptions({
+  provider,
+  service,
+  date,
+  workingHours,
+  bookings,
+  bookedServiceBuffers = {},
+}: GenerateAvailableTimeSlotsOptions): TimeSlotOption[] {
+  const parsedDate = parseDate(date);
+  const weekday = parsedDate.getUTCDay();
+  const weekdayName = WEEKDAY_NAMES[weekday];
+  const weekdayShortName = weekdayName.slice(0, 3);
+  const isWorkingDay = provider.workingDays.some((day) => {
+    const normalizedDay = day.trim().toLowerCase();
+    return (
+      normalizedDay === weekdayName ||
+      normalizedDay === weekdayShortName ||
+      normalizedDay === String(weekday)
+    );
+  });
+
+  if (!provider.isActive || !service.isActive || !isWorkingDay) {
+    return [];
+  }
+
+  if (!Number.isInteger(provider.slotIntervalMinutes) || provider.slotIntervalMinutes <= 0) {
+    throw new RangeError('provider.slotIntervalMinutes must be a positive integer.');
+  }
+  if (!Number.isInteger(service.durationMinutes) || service.durationMinutes <= 0) {
+    throw new RangeError('service.durationMinutes must be a positive integer.');
+  }
+  if (!Number.isInteger(service.bufferMinutes) || service.bufferMinutes < 0) {
+    throw new RangeError('service.bufferMinutes must be a non-negative integer.');
+  }
+
+  const openingTime = parseTime(workingHours.startTime, 'workingHours.startTime');
+  const closingTime = parseTime(workingHours.endTime, 'workingHours.endTime');
+  if (closingTime <= openingTime) {
+    throw new RangeError('workingHours.endTime must be later than workingHours.startTime.');
+  }
+
+  const relevantBookings = bookings
+    .filter(
+      (booking) =>
+        booking.providerId === provider.$id &&
+        booking.bookingDate === date &&
+        booking.bookingStatus !== 'cancelled',
+    )
+    .map((booking) => ({
+      start: parseTime(booking.startTime, `booking ${booking.$id} startTime`),
+      end:
+        parseTime(booking.endTime, `booking ${booking.$id} endTime`) +
+        Math.max(0, bookedServiceBuffers[booking.serviceId] ?? 0),
+    }));
+
+  const slots: TimeSlotOption[] = [];
+  const occupiedDuration = service.durationMinutes + service.bufferMinutes;
+
+  for (
+    let start = openingTime;
+    start + occupiedDuration <= closingTime;
+    start += provider.slotIntervalMinutes
+  ) {
+    const end = start + service.durationMinutes;
+    const overlapsBooking = relevantBookings.some(
+      (booking) => start < booking.end && start + occupiedDuration > booking.start,
+    );
+
+    slots.push({
+      startTime: formatTime(start),
+      endTime: formatTime(end),
+      available: !overlapsBooking,
+    });
+  }
+
+  return slots;
+}
+
+export function generateAvailableTimeSlots(
+  options: GenerateAvailableTimeSlotsOptions,
+): AvailableTimeSlot[] {
+  return generateTimeSlotOptions(options)
+    .filter((slot) => slot.available)
+    .map(({ startTime, endTime }) => ({ startTime, endTime }));
+}

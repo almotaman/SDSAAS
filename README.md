@@ -1,6 +1,6 @@
-# Saha Studio storefronts
+# Saha Studio appointments & rentals
 
-A static, multi-brand storefront platform built with Next.js App Router, TypeScript, and Tailwind CSS. Each configured brand is exported as its own `/<brand-slug>/` path; no application server or database is required.
+A women’s beauty, styling, and rental booking app built with Next.js App Router, TypeScript, and Tailwind CSS. Provider profiles, services, portfolio items, availability, and bookings are loaded from Appwrite.
 
 ## Run locally
 
@@ -9,14 +9,12 @@ npm install
 npm run dev
 ```
 
-## Configure a brand
+Copy `.env.local.example` to `.env.local`, set the Appwrite endpoint and IDs, and add an Appwrite API key to `APPWRITE_API_KEY` before using the provider directory and booking flow. The key must remain server-only (never use a `NEXT_PUBLIC_` prefix) and have only the required database/table read and booking/table write plus storage upload/delete scopes. The project ID is restricted in the app to `6aeb7def003ccdb081d0`, with database `BookingsDB` and bucket `booking-receipts`.
 
-Add a `BrandConfig` in `src/config/brands/`, then register it in `src/config/index.ts`. The storefront is generated for every key in `BRANDS` during `npm run build`.
+Provider pages are available at `/<provider-slug>`. The booking picker currently uses 09:00–18:00 as the daily working-hours window because the provider schema stores working days but not opening and closing times; update `WORKING_HOURS` in `src/lib/bookingSchedule.ts` to match the studio schedule.
 
-Before deploying, replace the sample Google Forms `actionUrl` and `entries` values with the form's `formResponse` URL and field entry IDs. Set the brand's contact details and use production image URLs. Google Forms submissions use a browser `no-cors` request, so the static app cannot read a response or confirm form-side acceptance; users see a pending request and should be contacted by the brand.
+Appwrite reads, availability checks, uploads, and booking writes are proxied through server-only API routes so customer booking rows and the API key are not exposed in the browser. Add rate limiting or an authenticated/verified flow before opening anonymous booking submissions to the public.
 
-## Static deployment
-
-`npm run build` writes the export to `out/`. Deploy that directory to any static host that serves the generated trailing-slash paths.
+`npm run build` produces a Next.js server build. Provider slugs are resolved dynamically at runtime, so this app is no longer a static export; deploy it to a host that supports running Next.js.
 
 Leaflet map tiles require an internet connection and browser location access requires HTTPS (or localhost). Customers can always enter a manual address, and dropping a map pin is optional.

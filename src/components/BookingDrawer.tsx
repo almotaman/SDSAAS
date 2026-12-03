@@ -1,0 +1,394 @@
+'use client';
+
+import { CalendarDays, Check, Clock3, LoaderCircle, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { FormEvent } from 'react';
+import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import {
+  calculateDepositAmount,
+  type Provider,
+  type Service,
+  type TimeSlotOption,
+} from '@/types/booking';
+
+interface BookingDrawerProps {
+  provider: Provider;
+  service: Service;
+  open: boolean;
+  onClose: () => void;
+}
+
+interface BookingConfirmation {
+  date: string;
+  startTime: string;
+  endTime: string;
+  totalPrice: number;
+  depositRequired: number;
+  locationMode: 'studio' | 'home';
+}
+
+interface BookingResponse extends Omit<BookingConfirmation, 'date'> {
+  bookingId: string;
+  bookingDate: string;
+}
+
+const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
+const RECEIPT_EXTENSIONS = new Set([
+  'jpg',
+  'jpeg',
+  'png',
+  'gif',
+  'webp',
+  'avif',
+  'heic',
+  'bmp',
+  'tif',
+  'tiff',
+  'pdf',
+]);
+
+function getLocalDateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function formatPrice(value: number): string {
+  return `${new Intl.NumberFormat('en').format(value)} SDG`;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}
+
+export default function BookingDrawer({
+  provider,
+  service,
+  open,
+  onClose,
+}: BookingDrawerProps) {
+  const [date, setDate] = useState(() => getLocalDateString(new Date()));
+  const [slots, setSlots] = useState<TimeSlotOption[]>([]);
+  const [availabilityLoading, setAvailabilityLoading] = useState(false);
+  const [availabilityError, setAvailabilityError] = useState('');
+  const [selectedTime, setSelectedTime] = useState('');
+  const [locationMode, setLocationMode] = useState<'studio' | 'home'>('studio');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState('');
+  const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
+
+  const depositRequired = Math.min(
+    service.fullPrice,
+    service.depositAmount > 0
+      ? service.depositAmount
+      : calculateDepositAmount(service.fullPrice, provider.depositPercent),
+  );
+  const remainingBalance = Math.max(0, service.fullPrice - depositRequired);
+  const availableSlots = slots.filter((slot) => slot.available);
+
+  useEffect(() => {
+    if (!open) return;
+
+    let cancelled = false;
+    async function loadBookings() {
+      setAvailabilityLoading(true);
+      setAvailabilityError('');
+      setSelectedTime('');
+      setSlots([]);
+
+      try {
+        const query = new URLSearchParams({ date, serviceId: service.$id });
+        const response = await fetch(
+          `/api/providers/${encodeURIComponent(provider.$id)}/availability/?${query}`,
+        );
+        const result = (await response.json()) as {
+          slots?: TimeSlotOption[];
+          error?: string;
+        };
+        if (!response.ok) throw new Error(result.error ?? 'Could not check availability.');
+        if (!cancelled) setSlots(result.slots ?? []);
+      } catch (loadError) {
+        if (!cancelled) setAvailabilityError(getErrorMessage(loadError));
+      } finally {
+        if (!cancelled) setAvailabilityLoading(false);
+      }
+    }
+
+    void loadBookings();
+    return () => {
+      cancelled = true;
+    };
+  }, [date, open, provider.$id, service.$id]);
+
+  if (!open) return null;
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+
+    if (!selectedTime) {
+      setError('Choose an available time before continuing.');
+      return;
+    }
+
+    const formData = new FormData(event.currentTarget);
+    const clientName = String(formData.get('clientName') ?? '').trim();
+    const clientWhatsapp = String(formData.get('clientWhatsapp') ?? '').trim();
+    const clientAddress = String(formData.get('clientAddress') ?? '').trim();
+    const notes = String(formData.get('notes') ?? '').trim();
+    const receipt = formData.get('receipt');
+    const receiptFile = receipt instanceof File && receipt.size > 0 ? receipt : undefined;
+    const receiptExtension = receiptFile?.name.split('.').pop()?.toLowerCase();
+
+    if (locationMode === 'home' && !clientAddress) {
+      setError('Add the address for your home appointment.');
+      return;
+    }
+    if (
+      receiptFile &&
+      (!receiptExtension ||
+        !RECEIPT_EXTENSIONS.has(receiptExtension) ||
+        (receiptFile.type !== 'application/pdf' && !receiptFile.type.startsWith('image/')))
+    ) {
+      setError('Upload a supported image format or PDF receipt.');
+      return;
+    }
+    if (receiptFile && receiptFile.size > MAX_RECEIPT_SIZE) {
+      setError('The receipt must be 20 MB or smaller.');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const requestData = new FormData();
+      requestData.set('providerId', provider.$id);
+      requestData.set('serviceId', service.$id);
+      requestData.set('bookingDate', date);
+      requestData.set('startTime', selectedTime);
+      requestData.set('clientName', clientName);
+      requestData.set('clientWhatsapp', clientWhatsapp);
+      requestData.set('locationMode', locationMode);
+      if (locationMode === 'home') requestData.set('clientAddress', clientAddress);
+      if (notes) requestData.set('notes', notes);
+      if (receiptFile) requestData.set('receipt', receiptFile);
+
+      const response = await fetch('/api/bookings/', { method: 'POST', body: requestData });
+      const result = (await response.json()) as BookingResponse & { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Could not create the booking.');
+      setConfirmation({
+        date: result.bookingDate,
+        startTime: result.startTime,
+        endTime: result.endTime,
+        totalPrice: result.totalPrice,
+        depositRequired: result.depositRequired,
+        locationMode: result.locationMode,
+      });
+    } catch (submitError) {
+      setError(getErrorMessage(submitError));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const whatsappText = confirmation
+    ? encodeURIComponent(
+        `Hello ${provider.name}, I submitted a booking request for ${service.title} on ${confirmation.date} at ${confirmation.startTime}. Total: ${formatPrice(confirmation.totalPrice)}; deposit: ${formatPrice(confirmation.depositRequired)}; remaining balance: ${formatPrice(Math.max(0, confirmation.totalPrice - confirmation.depositRequired))}.`,
+      )
+    : '';
+
+  return (
+    <div className="fixed inset-0 z-50">
+      <button
+        type="button"
+        aria-label="Close booking"
+        onClick={onClose}
+        className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]"
+      />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="booking-title"
+        className="absolute bottom-0 right-0 flex h-[96dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-w-xl sm:rounded-none"
+        style={{ '--accent': provider.accentColor } as React.CSSProperties}
+      >
+        <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 sm:px-7">
+          <div>
+            <p className="eyebrow">{provider.name}</p>
+            <h2 id="booking-title" className="font-display text-2xl">
+              {confirmation ? 'Request received' : 'Book an appointment or rental slot'}
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} className="icon-button" aria-label="Close">
+            <X size={19} />
+          </button>
+        </div>
+
+        {confirmation ? (
+          <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
+            <div className="grid h-16 w-16 place-items-center rounded-full bg-[var(--accent)] text-white">
+              <Check size={27} />
+            </div>
+            <p className="eyebrow mt-6">Pending confirmation</p>
+            <h3 className="mt-2 font-display text-3xl">{service.title}</h3>
+            <div className="my-7 w-full rounded-2xl bg-white p-5 text-left text-sm">
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Date</span><span>{confirmation.date}</span></p>
+              <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Time</span><span>{confirmation.startTime}–{confirmation.endTime}</span></p>
+              <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Location</span><span>{confirmation.locationMode === 'home' ? 'Home service' : 'Studio'}</span></p>
+              <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Total</span><span>{formatPrice(confirmation.totalPrice)}</span></p>
+              <p className="mt-2 flex justify-between gap-4"><span className="text-stone-500">Deposit</span><span>{formatPrice(confirmation.depositRequired)}</span></p>
+              <p className="mt-2 flex justify-between gap-4 font-semibold"><span>Remaining balance</span><span>{formatPrice(Math.max(0, confirmation.totalPrice - confirmation.depositRequired))}</span></p>
+            </div>
+            <a
+              className="primary-button w-full"
+              href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}?text=${whatsappText}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Message {provider.name} on WhatsApp
+            </a>
+            <button type="button" onClick={onClose} className="mt-4 text-sm text-stone-500 underline underline-offset-4">
+              Continue browsing
+            </button>
+          </div>
+        ) : (
+          <form id="booking-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
+            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
+              <section className="rounded-2xl border border-stone-200 bg-white p-4">
+                <p className="field-label flex items-center gap-2"><CalendarDays size={14} /> Select Date & Time Slot</p>
+                <label htmlFor="booking-date" className="sr-only">Appointment or pickup date</label>
+                <input
+                  id="booking-date"
+                  name="bookingDate"
+                  type="date"
+                  min={getLocalDateString(new Date())}
+                  value={date}
+                  onChange={(event) => setDate(event.target.value)}
+                  required
+                  className="field-input"
+                />
+
+                <fieldset className="mt-4">
+                  <legend className="field-label flex items-center gap-2">
+                    <Clock3 size={14} /> Available appointment / pickup slots
+                  </legend>
+                  {availabilityLoading ? (
+                    <p className="flex items-center gap-2 py-3 text-sm text-stone-500"><LoaderCircle className="animate-spin" size={16} /> Checking availability…</p>
+                  ) : availabilityError ? (
+                    <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{availabilityError}</p>
+                  ) : slots.length === 0 ? (
+                    <p className="rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
+                      No available slots for this date. Please choose another day or contact the provider.
+                    </p>
+                  ) : (
+                    <>
+                      {availableSlots.length === 0 && (
+                        <p className="mb-3 rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
+                          This date is full. Please choose another day or contact the provider.
+                        </p>
+                      )}
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                        {slots.map((slot) => (
+                          <button
+                            key={slot.startTime}
+                            type="button"
+                            disabled={!slot.available}
+                            aria-pressed={selectedTime === slot.startTime}
+                            onClick={() => setSelectedTime(slot.startTime)}
+                            className={`rounded-xl border px-2 py-3 text-xs transition disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400 disabled:line-through ${
+                              selectedTime === slot.startTime
+                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                : 'border-stone-200 bg-white hover:border-stone-400'
+                            }`}
+                          >
+                            {slot.startTime}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="mt-2 text-[10px] text-stone-500">Available between {WORKING_HOURS.startTime} and {WORKING_HOURS.endTime}.</p>
+                    </>
+                  )}
+                </fieldset>
+              </section>
+
+              <div className="rounded-2xl bg-white p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="font-display text-xl">{service.title}</p>
+                    <p className="mt-1 text-xs capitalize text-stone-500">
+                      {service.category.replace('_', ' ')} · {service.durationMinutes} min slot
+                      {service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-sm font-semibold">{formatPrice(service.fullPrice)}</p>
+                </div>
+                <div className="mt-4 space-y-2 border-t border-stone-100 pt-3 text-xs">
+                  <p className="flex justify-between"><span className="text-stone-500">Service / rental total</span><span>{formatPrice(service.fullPrice)}</span></p>
+                  <p className="flex justify-between"><span className="text-stone-500">Deposit to hold slot</span><span>{formatPrice(depositRequired)}</span></p>
+                  <p className="flex justify-between font-semibold"><span>Remaining balance</span><span>{formatPrice(remainingBalance)}</span></p>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label htmlFor="booking-client-name" className="field-label">Full name</label>
+                  <input id="booking-client-name" name="clientName" required autoComplete="name" className="field-input" placeholder="Your name" />
+                </div>
+                <div className="sm:col-span-2">
+                  <label htmlFor="booking-client-whatsapp" className="field-label">WhatsApp number</label>
+                  <input id="booking-client-whatsapp" name="clientWhatsapp" type="tel" required autoComplete="tel" className="field-input" placeholder="+249…" />
+                </div>
+              </div>
+
+              <fieldset>
+                <legend className="field-label">Appointment or rental location</legend>
+                <div className="grid grid-cols-2 gap-2">
+                  <button type="button" aria-pressed={locationMode === 'studio'} onClick={() => setLocationMode('studio')} className={`rounded-xl border px-3 py-3 text-sm ${locationMode === 'studio' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'}`}>
+                    Studio
+                  </button>
+                  {provider.offersHomeService && (
+                    <button type="button" aria-pressed={locationMode === 'home'} onClick={() => setLocationMode('home')} className={`rounded-xl border px-3 py-3 text-sm ${locationMode === 'home' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'}`}>
+                      Home service
+                    </button>
+                  )}
+                </div>
+                <p className="mt-2 text-xs leading-5 text-stone-500">
+                  {locationMode === 'studio' ? provider.studioAddress : 'The provider will travel to your address.'}
+                </p>
+                {locationMode === 'home' && (
+                  <div className="mt-3">
+                    <label htmlFor="booking-address" className="field-label">Home address</label>
+                    <textarea id="booking-address" name="clientAddress" required rows={2} className="field-input" placeholder="Street, area, and any directions" />
+                  </div>
+                )}
+              </fieldset>
+
+              <div>
+                <label htmlFor="booking-receipt" className="field-label flex items-center gap-2"><Upload size={14} /> Deposit receipt (optional)</label>
+                <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
+                <p className="mt-1.5 text-[10px] text-stone-500">Common image formats or PDF, up to 20 MB.</p>
+              </div>
+
+              <div>
+                <label htmlFor="booking-notes" className="field-label">Notes (optional)</label>
+                <textarea id="booking-notes" name="notes" rows={2} className="field-input" placeholder="Anything you would like the provider to know?" />
+              </div>
+            </div>
+
+            <div className="border-t border-stone-200 bg-paper px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
+              {error && <p role="alert" className="mb-3 text-xs text-rose-700">{error}</p>}
+              <button
+                type="submit"
+                disabled={submitting || availabilityLoading || Boolean(availabilityError) || !availableSlots.length}
+                className="primary-button w-full disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {submitting ? 'Sending booking request…' : 'Send booking request'}
+              </button>
+              <p className="mt-2 text-center text-[10px] text-stone-500">Your appointment or rental request stays pending until the provider confirms it.</p>
+            </div>
+          </form>
+        )}
+      </aside>
+    </div>
+  );
+}
