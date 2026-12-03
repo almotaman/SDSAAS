@@ -14,6 +14,15 @@ const IMAGE_TYPES: Record<string, string> = {
 };
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
 
+function validImageUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && value.length <= 2048;
+  } catch {
+    return false;
+  }
+}
+
 export async function GET(request: Request) {
   try {
     const { provider } = await requireAdminProvider(request);
@@ -41,6 +50,7 @@ export async function POST(request: Request) {
     const sortOrderValue = Number(formData.get('sortOrder') ?? 0);
     const serviceId = String(formData.get('serviceId') ?? '').trim();
     const imageEntry = formData.get('image');
+    const imageUrl = String(formData.get('imageUrl') ?? '').trim();
     if (!title || title.length > 128 || !CATEGORIES.includes(category)) {
       return NextResponse.json({ error: 'Enter a title and choose a valid portfolio category.' }, { status: 400 });
     }
@@ -50,10 +60,11 @@ export async function POST(request: Request) {
     if (!Number.isInteger(sortOrderValue) || sortOrderValue < 0 || sortOrderValue > 100000) {
       return NextResponse.json({ error: 'Sort order must be a non-negative whole number.' }, { status: 400 });
     }
-    if (!(imageEntry instanceof File) || imageEntry.size === 0) {
-      return NextResponse.json({ error: 'Choose a portfolio image to upload.' }, { status: 400 });
+    const hasUpload = imageEntry instanceof File && imageEntry.size > 0;
+    if (!hasUpload && !validImageUrl(imageUrl)) {
+      return NextResponse.json({ error: 'Upload an image or enter a valid HTTP(S) image URL.' }, { status: 400 });
     }
-    if (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES[imageEntry.type]) {
+    if (hasUpload && (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES[imageEntry.type])) {
       return NextResponse.json({ error: 'Upload a JPG, PNG, WebP, GIF, or AVIF image up to 10 MB.' }, { status: 400 });
     }
 
@@ -64,8 +75,12 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
       }
     }
-    const file = await storage.createFile(portfolioBucketId, ID.unique(), imageEntry);
-    uploadedFileId = file.$id;
+    let storedImageUrl = imageUrl;
+    if (hasUpload) {
+      const file = await storage.createFile(portfolioBucketId, ID.unique(), imageEntry);
+      uploadedFileId = file.$id;
+      storedImageUrl = `/api/portfolio-images/${encodeURIComponent(file.$id)}/`;
+    }
     const portfolioItem = await tablesDB.createRow<PortfolioItem & Models.Row>({
       databaseId,
       tableId: 'portfolio_items',
@@ -75,7 +90,7 @@ export async function POST(request: Request) {
         ...(serviceId ? { serviceId } : {}),
         title,
         category,
-        imageUrl: `/api/portfolio-images/${encodeURIComponent(file.$id)}/`,
+        imageUrl: storedImageUrl,
         featured: featuredValue === 'true',
         sortOrder: sortOrderValue,
       },

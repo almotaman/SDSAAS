@@ -20,6 +20,9 @@ export interface Provider extends AppwriteRecord {
   slug: string;
   ownerUserId?: string;
   ownerEmail?: string;
+  instapayHandle?: string;
+  vodafoneCashNumber?: string;
+  bankakAccount?: string;
   name: string;
   tagline: string;
   accentColor: string;

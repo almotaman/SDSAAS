@@ -7,6 +7,7 @@ import { Account } from 'appwrite';
 import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, MessageCircle, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import type { Booking, PortfolioItem, Provider, Service, ServiceCategory, DepositStatus } from '@/types/booking';
 
 type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings';
@@ -289,15 +290,26 @@ export default function AdminDashboardPage() {
     }
   }
 
-  async function updatePortfolioItem(itemId: string, patch: { featured: boolean } | null) {
+  async function updatePortfolioItem(itemId: string, formData: FormData) {
     try {
-      await adminFetch(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, patch
-        ? { method: 'PATCH', body: JSON.stringify(patch) }
-        : { method: 'DELETE' });
-      setNotice(patch ? 'Portfolio item updated.' : 'Portfolio item deleted.');
+      const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, {
+        method: 'PATCH',
+        body: formData,
+      });
+      setNotice(result.warning ?? 'Portfolio item updated.');
       await refresh();
     } catch (saveError) {
       setError(messageOf(saveError));
+    }
+  }
+
+  async function deletePortfolioItem(itemId: string) {
+    try {
+      const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, { method: 'DELETE' });
+      setNotice(result.warning ?? 'Portfolio item deleted.');
+      await refresh();
+    } catch (deleteError) {
+      setError(messageOf(deleteError));
     }
   }
 
@@ -311,6 +323,9 @@ export default function AdminDashboardPage() {
       workingDays: formData.getAll('workingDays').map(String),
       slotIntervalMinutes: Number(formData.get('slotIntervalMinutes')),
       depositPercent: Number(formData.get('depositPercent')),
+      instapayHandle: String(formData.get('instapayHandle') ?? '').trim(),
+      vodafoneCashNumber: String(formData.get('vodafoneCashNumber') ?? '').trim(),
+      bankakAccount: String(formData.get('bankakAccount') ?? '').trim(),
     };
     try {
       await adminFetch('/api/admin/provider/', { method: 'PATCH', body: JSON.stringify(body) });
@@ -458,25 +473,31 @@ export default function AdminDashboardPage() {
               <label className="text-xs font-semibold text-stone-600">Title<input name="title" required maxLength={128} className="field-input mt-1" /></label>
               <label className="text-xs font-semibold text-stone-600">Category<select name="category" className="field-input mt-1">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
               <label className="text-xs font-semibold text-stone-600">Related service (optional)<select name="serviceId" className="field-input mt-1"><option value="">Not linked</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
-              <label className="text-xs font-semibold text-stone-600">Image upload<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" required className="field-input mt-1 file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" /></label>
+              <label className="text-xs font-semibold text-stone-600">Image upload<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1 file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" /></label>
+              <label className="text-xs font-semibold text-stone-600">Or image URL<input name="imageUrl" type="url" maxLength={2048} placeholder="https://…" className="field-input mt-1" /></label>
               <label className="text-xs font-semibold text-stone-600">Sort order<input name="sortOrder" type="number" min="0" defaultValue="0" className="field-input mt-1" /></label>
-              <label className="flex items-center gap-2 self-end pb-3 text-xs font-semibold text-stone-600"><input name="featured" type="checkbox" className="accent-stone-900" /> Feature on profile</label>
-              <button type="submit" className="primary-button bg-ink sm:col-span-2 lg:col-span-3">Upload portfolio image</button>
+              <label className="flex items-center gap-2 self-end pb-3 text-xs font-semibold text-stone-600"><input name="featured" type="checkbox" value="true" className="accent-stone-900" /> Feature on profile</label>
+              <button type="submit" className="primary-button bg-ink sm:col-span-2 lg:col-span-3">Add portfolio item</button>
             </form>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.portfolio.map((item) => (
                 <article key={item.$id} className="overflow-hidden rounded-2xl bg-white">
                   <img src={item.imageUrl} alt={item.title} className="aspect-[1.2/1] w-full object-cover" />
                   <div className="p-4">
-                    <p className="eyebrow">{item.category.replace('_', ' ')}</p>
-                    <h3 className="mt-1 font-display text-xl">{item.title}</h3>
-                    <div className="mt-4 flex items-center justify-between gap-3">
-                      <label className="flex items-center gap-2 text-xs font-semibold">
-                        <input type="checkbox" checked={item.featured} onChange={(event) => void updatePortfolioItem(item.$id, { featured: event.target.checked })} />
-                        Featured
-                      </label>
-                      <button type="button" onClick={() => void updatePortfolioItem(item.$id, null)} className="text-xs font-semibold text-rose-700 underline underline-offset-2">Delete</button>
-                    </div>
+                    <form action={(form) => void updatePortfolioItem(item.$id, form)} className="grid gap-3">
+                      <label className="text-xs font-semibold text-stone-600">Title<input name="title" required maxLength={128} defaultValue={item.title} className="field-input mt-1" /></label>
+                      <label className="text-xs font-semibold text-stone-600">Category<select name="category" defaultValue={item.category} className="field-input mt-1">{CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
+                      <label className="text-xs font-semibold text-stone-600">Related service<select name="serviceId" defaultValue={item.serviceId ?? ''} className="field-input mt-1"><option value="">Not linked</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
+                      <label className="text-xs font-semibold text-stone-600">Replace image (optional)<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1 file:mr-2 file:rounded-full file:border-0 file:bg-stone-100 file:px-2 file:py-1.5 file:text-[10px]" /></label>
+                      <label className="text-xs font-semibold text-stone-600">Image URL (optional)<input name="imageUrl" type="url" maxLength={2048} defaultValue={item.imageUrl.startsWith('/api/portfolio-images/') ? '' : item.imageUrl} placeholder="Leave blank to keep current image" className="field-input mt-1" /></label>
+                      <label className="text-xs font-semibold text-stone-600">Sort order<input name="sortOrder" type="number" min="0" defaultValue={item.sortOrder} className="field-input mt-1" /></label>
+                      <input type="hidden" name="featured" value="false" />
+                      <label className="flex items-center gap-2 text-xs font-semibold"><input name="featured" type="checkbox" value="true" defaultChecked={item.featured} /> Featured</label>
+                      <div className="flex gap-2">
+                        <button type="submit" className="primary-button min-h-10 flex-1 bg-ink text-[10px]">Save changes</button>
+                        <button type="button" onClick={() => void deletePortfolioItem(item.$id)} className="min-h-10 rounded-full border border-rose-200 px-4 text-xs font-semibold text-rose-700">Delete</button>
+                      </div>
+                    </form>
                   </div>
                 </article>
               ))}
@@ -493,6 +514,11 @@ export default function AdminDashboardPage() {
             <form onSubmit={saveSettings} className="max-w-3xl space-y-5 rounded-2xl bg-white p-5 sm:p-7">
               <label className="block text-xs font-semibold text-stone-600">WhatsApp number<input name="whatsappNumber" defaultValue={data.provider.whatsappNumber} required className="field-input mt-1" /></label>
               <label className="block text-xs font-semibold text-stone-600">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} className="field-input mt-1" /></label>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="text-xs font-semibold text-stone-600">InstaPay handle<input name="instapayHandle" maxLength={128} defaultValue={data.provider.instapayHandle ?? ''} className="field-input mt-1" /></label>
+                <label className="text-xs font-semibold text-stone-600">Vodafone Cash number<input name="vodafoneCashNumber" maxLength={32} defaultValue={data.provider.vodafoneCashNumber ?? ''} className="field-input mt-1" /></label>
+                <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Bankak account details<input name="bankakAccount" maxLength={128} defaultValue={data.provider.bankakAccount ?? ''} className="field-input mt-1" /></label>
+              </div>
               <label className="flex items-center gap-2 text-sm"><input name="offersHomeService" type="checkbox" defaultChecked={data.provider.offersHomeService} /> Offer appointments at clients’ homes</label>
               <fieldset>
                 <legend className="field-label">Working days</legend>
@@ -517,6 +543,7 @@ export default function AdminDashboardPage() {
       {selectedBooking && (
         <BookingDetails
           booking={selectedBooking}
+          provider={data.provider}
           service={selectedService}
           busy={updatingBookingId === selectedBooking.$id}
           receiptPreview={receiptPreview?.bookingId === selectedBooking.$id ? receiptPreview : null}
@@ -640,6 +667,7 @@ function BookingCalendar({
 
 function BookingDetails({
   booking,
+  provider,
   service,
   busy,
   receiptPreview,
@@ -649,6 +677,7 @@ function BookingDetails({
   onAction,
 }: {
   booking: Booking;
+  provider: Provider;
   service?: Service;
   busy: boolean;
   receiptPreview: { url: string; label: string; isImage: boolean } | null;
@@ -661,9 +690,12 @@ function BookingDetails({
   const [receiptImageLoading, setReceiptImageLoading] = useState(true);
   const [receiptImageError, setReceiptImageError] = useState(false);
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
-  const whatsapp = booking.clientWhatsapp.replace(/\D/g, '');
   const actionService = service?.title ?? 'Service or rental';
   const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const whatsapp = bookingWhatsAppUrl(
+    booking.clientWhatsapp,
+    buildBookingWhatsAppMessage(booking, actionService, provider),
+  );
 
   useEffect(() => {
     setReceiptImageLoading(true);
@@ -700,8 +732,8 @@ function BookingDetails({
           <div>
             <p className="eyebrow">Client contact</p>
             <p className="mt-2 text-sm font-semibold">{booking.clientWhatsapp}</p>
-            <a href={`https://wa.me/${whatsapp}`} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 underline underline-offset-2">
-              <MessageCircle size={14} /> Open WhatsApp
+            <a href={whatsapp} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 underline underline-offset-2">
+              <MessageCircle size={14} /> Message Client on WhatsApp
             </a>
           </div>
           <div>

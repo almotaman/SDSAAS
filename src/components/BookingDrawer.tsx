@@ -10,6 +10,7 @@ import {
   type Service,
   type TimeSlotOption,
 } from '@/types/booking';
+import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 
 interface BookingDrawerProps {
   provider: Provider;
@@ -25,6 +26,9 @@ interface BookingConfirmation {
   totalPrice: number;
   depositRequired: number;
   locationMode: 'studio' | 'home';
+  clientAddress?: string;
+  clientName: string;
+  depositStatus: 'unpaid' | 'pending_review';
 }
 
 interface BookingResponse extends Omit<BookingConfirmation, 'date'> {
@@ -183,6 +187,9 @@ export default function BookingDrawer({
         totalPrice: result.totalPrice,
         depositRequired: result.depositRequired,
         locationMode: result.locationMode,
+        clientAddress: locationMode === 'home' ? clientAddress : undefined,
+        clientName,
+        depositStatus: receiptFile ? 'pending_review' : 'unpaid',
       });
     } catch (submitError) {
       setError(getErrorMessage(submitError));
@@ -191,9 +198,21 @@ export default function BookingDrawer({
     }
   }
 
-  const whatsappText = confirmation
-    ? encodeURIComponent(
-        `Hello ${provider.name}, I submitted a booking request for ${service.title} on ${confirmation.date} at ${confirmation.startTime}. Total: ${formatPrice(confirmation.totalPrice)}; deposit: ${formatPrice(confirmation.depositRequired)}; remaining balance: ${formatPrice(Math.max(0, confirmation.totalPrice - confirmation.depositRequired))}.`,
+  const whatsappUrl = confirmation
+    ? bookingWhatsAppUrl(
+        provider.whatsappNumber,
+        buildBookingWhatsAppMessage({
+          clientName: confirmation.clientName,
+          bookingDate: confirmation.date,
+          startTime: confirmation.startTime,
+          endTime: confirmation.endTime,
+          totalPrice: confirmation.totalPrice,
+          depositRequired: confirmation.depositRequired,
+          bookingStatus: 'pending',
+          depositStatus: confirmation.depositStatus,
+          locationMode: confirmation.locationMode,
+          clientAddress: confirmation.clientAddress,
+        }, service.title, provider, 'clientToProvider'),
       )
     : '';
 
@@ -241,7 +260,7 @@ export default function BookingDrawer({
             </div>
             <a
               className="primary-button w-full"
-              href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}?text=${whatsappText}`}
+              href={whatsappUrl}
               target="_blank"
               rel="noreferrer"
             >
@@ -327,6 +346,15 @@ export default function BookingDrawer({
                   <p className="flex justify-between"><span className="text-stone-500">Deposit to hold slot</span><span>{formatPrice(depositRequired)}</span></p>
                   <p className="flex justify-between font-semibold"><span>Remaining balance</span><span>{formatPrice(remainingBalance)}</span></p>
                 </div>
+                {(provider.instapayHandle || provider.vodafoneCashNumber || provider.bankakAccount) && (
+                  <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
+                    <p className="font-semibold">Deposit payment details</p>
+                    {provider.instapayHandle && <p className="mt-1">InstaPay: {provider.instapayHandle}</p>}
+                    {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: {provider.vodafoneCashNumber}</p>}
+                    {provider.bankakAccount && <p className="mt-1">Bankak: {provider.bankakAccount}</p>}
+                    <p className="mt-2 text-[10px] leading-4">Send the deposit and upload the receipt to request confirmation of your slot.</p>
+                  </div>
+                )}
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">

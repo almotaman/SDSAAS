@@ -1,6 +1,6 @@
 'use client';
 
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
 import { getAppwriteServices } from '@/lib/appwrite';
@@ -9,8 +9,47 @@ import { createAdminJwt, signOutAdmin } from '@/lib/adminClient';
 export default function AdminLoginPage() {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [activeEmail, setActiveEmail] = useState('');
   const [error, setError] = useState('');
   const [signedInUnauthorized, setSignedInUnauthorized] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function checkSession() {
+      try {
+        const user = await new Account(getAppwriteServices().client).get();
+        if (active) setActiveEmail(user.email);
+      } catch {
+        if (active) setActiveEmail('');
+      } finally {
+        if (active) setCheckingSession(false);
+      }
+    }
+    void checkSession();
+    return () => { active = false; };
+  }, []);
+
+  async function continueToDashboard() {
+    setBusy(true);
+    setError('');
+    try {
+      const jwt = await createAdminJwt();
+      const response = await fetch('/api/admin/session/', {
+        headers: { Authorization: `Bearer ${jwt}` },
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setSignedInUnauthorized(response.status === 403 || response.status === 409);
+        throw new Error(result.error ?? 'This account cannot access a business dashboard.');
+      }
+      router.replace('/admin/');
+    } catch (sessionError) {
+      setError(sessionError instanceof Error ? sessionError.message : 'Could not verify this session.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -23,17 +62,17 @@ export default function AdminLoginPage() {
 
     try {
       const account = new Account(getAppwriteServices().client);
-      await account.createEmailPasswordSession({ email, password });
-      const jwt = await createAdminJwt();
-      const response = await fetch('/api/admin/session/', {
-        headers: { Authorization: `Bearer ${jwt}` },
-      });
-      const result = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        setSignedInUnauthorized(response.status === 403 || response.status === 409);
-        throw new Error(result.error ?? 'This account cannot access a business dashboard.');
+      await account.deleteSession('current').catch(() => undefined);
+      try {
+        await account.createEmailPasswordSession({ email, password });
+      } catch (sessionError) {
+        const message = sessionError instanceof Error ? sessionError.message.toLowerCase() : '';
+        if (!message.includes('session') || !message.includes('active')) throw sessionError;
+        await account.deleteSession('current').catch(() => undefined);
+        await account.createEmailPasswordSession({ email, password });
       }
-      router.replace('/admin/');
+      setActiveEmail(email);
+      await continueToDashboard();
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : 'Could not sign in. Please try again.');
     } finally {
@@ -42,12 +81,16 @@ export default function AdminLoginPage() {
   }
 
   async function signOut() {
+    setBusy(true);
     try {
       await signOutAdmin();
+      setActiveEmail('');
       setSignedInUnauthorized(false);
       setError('');
     } catch (signOutError) {
       setError(signOutError instanceof Error ? signOutError.message : 'Could not sign out.');
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -59,6 +102,21 @@ export default function AdminLoginPage() {
         <p className="mt-3 text-sm leading-6 text-stone-600">
           Sign in with the email and password for your Appwrite account. Business access is granted only when your account is linked to a provider profile.
         </p>
+        {checkingSession ? (
+          <p className="mt-5 rounded-xl bg-stone-50 p-3 text-sm text-stone-600">Checking for an existing session…</p>
+        ) : activeEmail ? (
+          <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+            <p className="text-sm text-emerald-950">Already signed in as <strong>{activeEmail}</strong>.</p>
+            <div className="mt-3 flex flex-wrap gap-3">
+              <button type="button" disabled={busy} onClick={() => void continueToDashboard()} className="text-sm font-semibold text-emerald-900 underline underline-offset-2 disabled:opacity-60">
+                {busy ? 'Checking access…' : 'Continue to Dashboard'}
+              </button>
+              <button type="button" disabled={busy} onClick={() => void signOut()} className="text-sm font-semibold text-stone-700 underline underline-offset-2 disabled:opacity-60">
+                Sign Out / Switch Account
+              </button>
+            </div>
+          </div>
+        ) : null}
         <form className="mt-7 space-y-4" onSubmit={submit}>
           <div>
             <label htmlFor="admin-email" className="field-label">Email</label>
@@ -72,13 +130,13 @@ export default function AdminLoginPage() {
             <div role="alert" className="rounded-xl bg-rose-50 p-3 text-sm leading-6 text-rose-800">
               <p>{error}</p>
               {signedInUnauthorized && (
-                <button type="button" onClick={signOut} className="mt-2 font-semibold underline underline-offset-2">
+                <button type="button" onClick={() => void signOut()} className="mt-2 font-semibold underline underline-offset-2">
                   Sign out of this account
                 </button>
               )}
             </div>
           )}
-          <button type="submit" disabled={busy} className="primary-button w-full bg-ink disabled:opacity-60">
+          <button type="submit" disabled={busy || checkingSession} className="primary-button w-full bg-ink disabled:opacity-60">
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
         </form>

@@ -33,6 +33,18 @@ export async function PATCH(request: Request) {
       }
       data.studioAddress = body.studioAddress.trim();
     }
+    for (const [field, maximum] of [
+      ['instapayHandle', 128],
+      ['vodafoneCashNumber', 32],
+      ['bankakAccount', 128],
+    ] as const) {
+      const value = body[field];
+      if (value === undefined) continue;
+      if (typeof value !== 'string' || value.trim().length > maximum) {
+        return NextResponse.json({ error: `Enter a valid ${field} value.` }, { status: 400 });
+      }
+      data[field] = value.trim();
+    }
     if (body.offersHomeService !== undefined) {
       if (typeof body.offersHomeService !== 'boolean') {
         return NextResponse.json({ error: 'Choose whether home service is offered.' }, { status: 400 });
