@@ -4,6 +4,27 @@ import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import type { Booking } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
+function getReceiptFileId(reference: string, bucketId: string, projectId: string): string | null {
+  const value = reference.trim();
+  if (!value) return null;
+
+  if (!/^https?:\/\//i.test(value)) {
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(value) ? value : null;
+  }
+
+  try {
+    const url = new URL(value);
+    const match = /\/storage\/buckets\/([^/]+)\/files\/([^/]+)(?:\/(?:view|download|preview))?\/?$/.exec(url.pathname);
+    if (!match || decodeURIComponent(match[1]) !== bucketId) return null;
+    const linkedProject = url.searchParams.get('project');
+    if (linkedProject && linkedProject !== projectId) return null;
+    const fileId = decodeURIComponent(match[2]);
+    return /^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$/.test(fileId) ? fileId : null;
+  } catch {
+    return null;
+  }
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ bookingId: string }> },
@@ -16,18 +37,22 @@ export async function GET(
       return NextResponse.json({ error: 'No deposit receipt is attached.' }, { status: 404 });
     }
 
-    const fileId = /\/files\/([^/]+)\/view(?:\?|$)/.exec(booking.depositReceiptUrl)?.[1];
+    const { storage, receiptsBucketId, projectId } = getAppwriteServerServices();
+    const fileId = getReceiptFileId(booking.depositReceiptUrl, receiptsBucketId, projectId);
     if (!fileId) {
-      return NextResponse.json({ error: 'The saved receipt reference is invalid.' }, { status: 500 });
+      return NextResponse.json({ error: 'The saved receipt reference is invalid or does not belong to this project and bucket.' }, { status: 400 });
     }
-    const { storage, receiptsBucketId } = getAppwriteServerServices();
-    const [file, contents] = await Promise.all([
-      storage.getFile(receiptsBucketId, decodeURIComponent(fileId)),
-      storage.getFileView(receiptsBucketId, decodeURIComponent(fileId)),
-    ]);
+    const file = await storage.getFile(receiptsBucketId, fileId);
+    const mimeType = file.mimeType.toLowerCase();
+    if (!(mimeType.startsWith('image/') || mimeType === 'application/pdf')) {
+      return NextResponse.json({ error: 'The attached file is not a supported image or PDF receipt.' }, { status: 415 });
+    }
+    const contents = mimeType === 'application/pdf'
+      ? await storage.getFileDownload(receiptsBucketId, fileId)
+      : await storage.getFileView(receiptsBucketId, fileId);
     return new Response(contents, {
       headers: {
-        'Content-Type': file.mimeType || 'application/octet-stream',
+        'Content-Type': mimeType,
         'Content-Disposition': 'inline',
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',

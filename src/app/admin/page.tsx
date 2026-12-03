@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
@@ -121,7 +121,10 @@ export default function AdminDashboardPage() {
   const [updatingBookingId, setUpdatingBookingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [receiptPreview, setReceiptPreview] = useState<{ url: string; label: string; isImage: boolean } | null>(null);
+  const [receiptPreview, setReceiptPreview] = useState<{ bookingId: string; url: string; label: string; isImage: boolean } | null>(null);
+  const [receiptLoading, setReceiptLoading] = useState(false);
+  const [receiptError, setReceiptError] = useState('');
+  const receiptObjectUrl = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     setError('');
@@ -143,9 +146,68 @@ export default function AdminDashboardPage() {
     void refresh();
   }, [refresh]);
 
-  useEffect(() => () => {
-    if (receiptPreview) URL.revokeObjectURL(receiptPreview.url);
-  }, [receiptPreview]);
+  useEffect(() => {
+    const booking = selectedBooking;
+    if (!booking || !booking.depositReceiptUrl) {
+      setReceiptPreview(null);
+      setReceiptLoading(false);
+      setReceiptError('');
+      return;
+    }
+    const bookingId = booking.$id;
+    const clientName = booking.clientName;
+
+    let active = true;
+    setReceiptPreview(null);
+    setReceiptError('');
+    setReceiptLoading(true);
+
+    async function loadReceipt() {
+      try {
+        const jwt = await createAdminJwt();
+        const response = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/receipt/`, {
+          headers: { Authorization: `Bearer ${jwt}` },
+        });
+        if (!response.ok) {
+          const result = (await response.json()) as { error?: string };
+          throw new Error(result.error ?? 'Could not load this deposit receipt.');
+        }
+
+        const blob = await response.blob();
+        const isImage = blob.type.startsWith('image/');
+        if (!isImage && blob.type !== 'application/pdf') {
+          throw new Error('This receipt is not a supported image or PDF.');
+        }
+
+        const url = URL.createObjectURL(blob);
+        if (!active) {
+          URL.revokeObjectURL(url);
+          return;
+        }
+        if (receiptObjectUrl.current) URL.revokeObjectURL(receiptObjectUrl.current);
+        receiptObjectUrl.current = url;
+        setReceiptPreview({
+          bookingId,
+          url,
+          label: `${clientName} deposit receipt`,
+          isImage,
+        });
+      } catch (loadError) {
+        if (active) setReceiptError(messageOf(loadError));
+      } finally {
+        if (active) setReceiptLoading(false);
+      }
+    }
+
+    void loadReceipt();
+    return () => {
+      active = false;
+      if (receiptObjectUrl.current) {
+        URL.revokeObjectURL(receiptObjectUrl.current);
+        receiptObjectUrl.current = null;
+      }
+    };
+  }, [selectedBooking?.$id, selectedBooking?.depositReceiptUrl, selectedBooking?.clientName]);
 
   async function logout() {
     try {
@@ -153,29 +215,6 @@ export default function AdminDashboardPage() {
       router.replace('/admin/login/');
     } catch (signOutError) {
       setError(messageOf(signOutError));
-    }
-  }
-
-  async function showReceipt(booking: Booking) {
-    setError('');
-    try {
-      const jwt = await createAdminJwt();
-      const response = await fetch(`/api/admin/bookings/${encodeURIComponent(booking.$id)}/receipt/`, {
-        headers: { Authorization: `Bearer ${jwt}` },
-      });
-      if (!response.ok) {
-        const result = (await response.json()) as { error?: string };
-        throw new Error(result.error ?? 'Could not open this receipt.');
-      }
-      if (receiptPreview) URL.revokeObjectURL(receiptPreview.url);
-      const blob = await response.blob();
-      setReceiptPreview({
-        url: URL.createObjectURL(blob),
-        label: `${booking.clientName} deposit receipt`,
-        isImage: blob.type.startsWith('image/'),
-      });
-    } catch (previewError) {
-      setError(messageOf(previewError));
     }
   }
 
@@ -475,26 +514,15 @@ export default function AdminDashboardPage() {
         )}
       </div>
 
-      {receiptPreview && (
-        <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/70 p-4" role="dialog" aria-modal="true" aria-label={receiptPreview.label}>
-          <div className="flex h-[90vh] w-full max-w-4xl flex-col rounded-2xl bg-white p-3">
-            <div className="flex items-center justify-between px-2 pb-3">
-              <h2 className="font-semibold">{receiptPreview.label}</h2>
-              <button type="button" onClick={() => { URL.revokeObjectURL(receiptPreview.url); setReceiptPreview(null); }} className="rounded-full border border-stone-200 px-3 py-1.5 text-xs font-semibold">Close</button>
-            </div>
-            {receiptPreview.isImage
-              ? <img src={receiptPreview.url} alt={receiptPreview.label} className="min-h-0 flex-1 rounded-xl object-contain" />
-              : <iframe title={receiptPreview.label} src={receiptPreview.url} className="min-h-0 flex-1 rounded-xl border border-stone-200" />}
-          </div>
-        </div>
-      )}
       {selectedBooking && (
         <BookingDetails
           booking={selectedBooking}
           service={selectedService}
           busy={updatingBookingId === selectedBooking.$id}
+          receiptPreview={receiptPreview?.bookingId === selectedBooking.$id ? receiptPreview : null}
+          receiptLoading={receiptLoading}
+          receiptError={receiptError}
           onClose={() => setSelectedBooking(null)}
-          onShowReceipt={() => void showReceipt(selectedBooking)}
           onAction={(patch) => void updateBooking(selectedBooking.$id, patch)}
         />
       )}
@@ -614,22 +642,33 @@ function BookingDetails({
   booking,
   service,
   busy,
+  receiptPreview,
+  receiptLoading,
+  receiptError,
   onClose,
-  onShowReceipt,
   onAction,
 }: {
   booking: Booking;
   service?: Service;
   busy: boolean;
+  receiptPreview: { url: string; label: string; isImage: boolean } | null;
+  receiptLoading: boolean;
+  receiptError: string;
   onClose: () => void;
-  onShowReceipt: () => void;
   onAction: (patch: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>>) => void;
 }) {
   const [pendingAction, setPendingAction] = useState<'completed' | 'cancelled' | null>(null);
+  const [receiptImageLoading, setReceiptImageLoading] = useState(true);
+  const [receiptImageError, setReceiptImageError] = useState(false);
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
   const whatsapp = booking.clientWhatsapp.replace(/\D/g, '');
   const actionService = service?.title ?? 'Service or rental';
   const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+
+  useEffect(() => {
+    setReceiptImageLoading(true);
+    setReceiptImageError(false);
+  }, [booking.$id, receiptPreview?.url]);
 
   function confirmAction() {
     if (!pendingAction) return;
@@ -677,13 +716,64 @@ function BookingDetails({
           {booking.notes && <p className="rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-600">{booking.notes}</p>}
         </div>
 
-        {booking.depositReceiptUrl && (
-          <button type="button" onClick={onShowReceipt} className="mt-4 rounded-xl border border-stone-200 bg-white px-4 py-3 text-sm font-semibold">
-            View uploaded deposit receipt
-          </button>
-        )}
+        <section className="mt-4 rounded-2xl border border-stone-200 bg-white p-4" aria-labelledby="deposit-receipt-heading">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 id="deposit-receipt-heading" className="font-display text-xl">Deposit Receipt</h3>
+            {booking.depositReceiptUrl ? (
+              <span className="rounded-full bg-blue-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-blue-800">
+                {booking.depositStatus === 'verified' ? 'Verified' : 'Review deposit'}
+              </span>
+            ) : (
+              <span className="rounded-full bg-stone-100 px-3 py-1 text-[10px] font-semibold text-stone-600">No receipt uploaded yet</span>
+            )}
+          </div>
+          {booking.depositReceiptUrl && (
+            <div className="mt-3">
+              {receiptLoading ? (
+                <div className="grid min-h-40 place-items-center rounded-xl bg-stone-50 text-sm text-stone-500">Loading deposit receipt…</div>
+              ) : receiptError || !receiptPreview ? (
+                <div role="alert" className="rounded-xl bg-rose-50 p-4 text-sm leading-6 text-rose-800">
+                  {receiptError || 'The deposit receipt could not be displayed.'}
+                </div>
+              ) : receiptPreview.isImage ? (
+                <div className="relative grid min-h-40 place-items-center overflow-hidden rounded-xl bg-stone-100">
+                  {receiptImageLoading && !receiptImageError && (
+                    <p className="absolute z-10 text-sm text-stone-500">Loading image preview…</p>
+                  )}
+                  {receiptImageError ? (
+                    <p role="alert" className="p-5 text-center text-sm text-rose-800">This image preview could not be displayed. Open it at full size to try again.</p>
+                  ) : (
+                    <img
+                      src={receiptPreview.url}
+                      alt={receiptPreview.label}
+                      onLoad={() => setReceiptImageLoading(false)}
+                      onError={() => { setReceiptImageLoading(false); setReceiptImageError(true); }}
+                      className={`max-h-72 w-full object-contain transition-opacity ${receiptImageLoading ? 'opacity-0' : 'opacity-100'}`}
+                    />
+                  )}
+                </div>
+              ) : (
+                <iframe
+                  title={receiptPreview.label}
+                  src={receiptPreview.url}
+                  className="h-72 w-full rounded-xl border border-stone-200"
+                />
+              )}
+              {receiptPreview && (
+                <a
+                  href={receiptPreview.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="mt-3 inline-flex min-h-10 items-center justify-center rounded-full border border-stone-300 px-4 text-xs font-semibold transition hover:bg-stone-50"
+                >
+                  View Full Size / Open in New Tab
+                </a>
+              )}
+            </div>
+          )}
+        </section>
 
-        <div className="mt-5 grid gap-2 border-t border-stone-200 pt-4">
+        <div className="mt-3 grid gap-2 border-t border-stone-200 pt-4">
           <button type="button" onClick={() => onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' })}
             disabled={busy || (booking.bookingStatus === 'confirmed' && booking.depositStatus === 'verified')}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-emerald-800 disabled:opacity-50">
