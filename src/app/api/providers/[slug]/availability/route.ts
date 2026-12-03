@@ -7,12 +7,14 @@ import {
 import { Query, type Models } from 'node-appwrite';
 import { generateTimeSlotOptions, type Provider, type Service } from '@/types/booking';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import { cleanupExpiredBookings } from '@/lib/cleanupExpiredBookings';
 
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> },
 ) {
   try {
+    await cleanupExpiredBookings();
     const { slug: providerId } = await params;
     const { searchParams } = new URL(request.url);
     const date = searchParams.get('date') ?? '';

@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, MapPin, MessageCircle, X } from 'lucide-react';
+import { Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
-import type { Booking, PortfolioItem, Provider, Service, ServiceCategory, DepositStatus } from '@/types/booking';
+import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service, type ServiceCategory } from '@/types/booking';
 
 type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings';
 interface AdminUser { $id: string; email: string; name: string }
@@ -21,13 +21,13 @@ interface DashboardState {
 }
 
 const DAYS = [
-  ['sunday', 'Sunday'],
-  ['monday', 'Monday'],
-  ['tuesday', 'Tuesday'],
-  ['wednesday', 'Wednesday'],
-  ['thursday', 'Thursday'],
-  ['friday', 'Friday'],
-  ['saturday', 'Saturday'],
+  ['sunday', 'Sun'],
+  ['monday', 'Mon'],
+  ['tuesday', 'Tue'],
+  ['wednesday', 'Wed'],
+  ['thursday', 'Thu'],
+  ['friday', 'Fri'],
+  ['saturday', 'Sat'],
 ] as const;
 function isDaySelected(workingDays: string[], day: string, index: number): boolean {
   return workingDays.some((value) => {
@@ -38,14 +38,18 @@ function isDaySelected(workingDays: string[], day: string, index: number): boole
 const CATEGORIES: { value: ServiceCategory; label: string }[] = [
   { value: 'makeup', label: 'Makeup' },
   { value: 'hair', label: 'Hair' },
-  { value: 'bridal', label: 'Bridal' },
+  { value: 'bridal', label: 'Bridal Package' },
   { value: 'dress_rental', label: 'Dress rental' },
   { value: 'thobe_rental', label: 'Thobe rental' },
 ];
-const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
-
 function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : 'Something went wrong.';
+  if (!(error instanceof Error)) return 'We could not save that. Please try again.';
+  const message = error.message;
+  if (message.startsWith('Unauthorized:')) return 'This account is not linked to a business. Please use the right account or ask for help.';
+  if (message.includes('More than one business')) return 'This account has more than one business linked. Please ask for help.';
+  if (message.includes('does not belong') || message.includes('Choose one of your')) return 'Please choose one of your own items.';
+  if (message.includes('Choose') || message.includes('Enter') || message.includes('must be')) return message;
+  return 'We could not save that. Please try again.';
 }
 
 function formatPrice(value: number): string {
@@ -91,8 +95,17 @@ function bookingColors(booking: Booking): string {
 
 function bookingStatusLabel(booking: Booking): string {
   if (booking.bookingStatus === 'confirmed') return 'Confirmed';
-  if (booking.depositStatus === 'pending_review') return 'Pending · receipt under review';
-  return 'Pending · unpaid deposit';
+  if (booking.depositStatus === 'pending_review') return 'Check Receipt';
+  return 'Waiting for Deposit';
+}
+
+function durationLabel(minutes: number): string {
+  if (minutes >= 480) return 'Full Day (8 hours)';
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  if (hours && remainder) return `${hours} hr ${remainder} min`;
+  if (hours) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  return `${minutes} mins`;
 }
 
 async function loadAdminData(): Promise<DashboardState> {
@@ -115,6 +128,11 @@ export default function AdminDashboardPage() {
   const router = useRouter();
   const [data, setData] = useState<DashboardState | null>(null);
   const [tab, setTab] = useState<AdminTab>('bookings');
+  const [serviceEditorOpen, setServiceEditorOpen] = useState(false);
+  const [editingService, setEditingService] = useState<Service | null>(null);
+  const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
+  const [showImageLink, setShowImageLink] = useState(false);
+  const [workingDays, setWorkingDays] = useState<string[]>([]);
   const [calendarView, setCalendarView] = useState<'day' | 'week'>('week');
   const [calendarDate, setCalendarDate] = useState(() => dateString(new Date()));
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
@@ -133,9 +151,9 @@ export default function AdminDashboardPage() {
       await new Account(getAppwriteServices().client).get();
       setData(await loadAdminData());
     } catch (loadError) {
-      const message = messageOf(loadError);
-      setError(message);
-      if (!message.startsWith('Unauthorized:') && !message.includes('More than one business')) {
+      const rawMessage = loadError instanceof Error ? loadError.message : '';
+      setError(messageOf(loadError));
+      if (!rawMessage.startsWith('Unauthorized:') && !rawMessage.includes('More than one business')) {
         router.replace('/admin/login/');
       }
     } finally {
@@ -146,6 +164,10 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (data?.provider.workingDays) setWorkingDays(data.provider.workingDays);
+  }, [data?.provider.workingDays]);
 
   useEffect(() => {
     const booking = selectedBooking;
@@ -223,10 +245,20 @@ export default function AdminDashboardPage() {
     setError('');
     setUpdatingBookingId(bookingId);
     try {
-      const { booking } = await adminFetch<{ booking: Booking }>(`/api/admin/bookings/${encodeURIComponent(bookingId)}/`, {
+      const result = await adminFetch<{ booking?: Booking; deleted?: boolean }>(`/api/admin/bookings/${encodeURIComponent(bookingId)}/`, {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
+      if (result.deleted) {
+        setData((current) => current
+          ? { ...current, bookings: current.bookings.filter((item) => item.$id !== bookingId) }
+          : current);
+        setSelectedBooking(null);
+        setNotice('Saved!');
+        return;
+      }
+      const booking = result.booking;
+      if (!booking) throw new Error('We could not update that appointment. Please try again.');
       setData((current) => current
         ? { ...current, bookings: current.bookings.map((item) => item.$id === bookingId ? booking : item) }
         : current);
@@ -235,7 +267,7 @@ export default function AdminDashboardPage() {
       } else {
         setSelectedBooking((current) => current?.$id === bookingId ? booking : current);
       }
-      setNotice('Booking status updated.');
+      setNotice('Saved!');
     } catch (updateError) {
       setError(messageOf(updateError));
     } finally {
@@ -250,7 +282,7 @@ export default function AdminDashboardPage() {
         method: 'PATCH',
         body: JSON.stringify(patch),
       });
-      setNotice('Service or rental updated.');
+      setNotice('Saved!');
       await refresh();
     } catch (updateError) {
       setError(messageOf(updateError));
@@ -273,17 +305,31 @@ export default function AdminDashboardPage() {
         serviceId ? `/api/admin/services/${encodeURIComponent(serviceId)}/` : '/api/admin/services/',
         { method: serviceId ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
-      setNotice(serviceId ? 'Service or rental updated.' : 'Service or rental added.');
+      setNotice('Saved!');
+      setServiceEditorOpen(false);
+      setEditingService(null);
       await refresh();
     } catch (saveError) {
       setError(messageOf(saveError));
     }
   }
 
+  async function deleteService(serviceId: string) {
+    if (!window.confirm('Delete this service or rental? People will no longer be able to book it.')) return;
+    try {
+      await adminFetch(`/api/admin/services/${encodeURIComponent(serviceId)}/`, { method: 'DELETE' });
+      setNotice('Saved!');
+      await refresh();
+    } catch (deleteError) {
+      setError(messageOf(deleteError));
+    }
+  }
+
   async function addPortfolioItem(formData: FormData) {
     try {
       await adminFetch('/api/admin/portfolio/', { method: 'POST', body: formData });
-      setNotice('Portfolio image added.');
+      setNotice('Saved!');
+      setShowImageLink(false);
       await refresh();
     } catch (saveError) {
       setError(messageOf(saveError));
@@ -296,17 +342,25 @@ export default function AdminDashboardPage() {
         method: 'PATCH',
         body: formData,
       });
-      setNotice(result.warning ?? 'Portfolio item updated.');
+      setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
+      setEditingPortfolioId(null);
       await refresh();
     } catch (saveError) {
       setError(messageOf(saveError));
     }
   }
 
+  async function togglePortfolioFeatured(itemId: string, featured: boolean) {
+    const formData = new FormData();
+    formData.set('featured', String(featured));
+    await updatePortfolioItem(itemId, formData);
+  }
+
   async function deletePortfolioItem(itemId: string) {
+    if (!window.confirm('Delete this photo from your lookbook?')) return;
     try {
       const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, { method: 'DELETE' });
-      setNotice(result.warning ?? 'Portfolio item deleted.');
+      setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
       await refresh();
     } catch (deleteError) {
       setError(messageOf(deleteError));
@@ -317,10 +371,12 @@ export default function AdminDashboardPage() {
     event.preventDefault();
     const formData = new FormData(event.currentTarget);
     const body = {
+      name: String(formData.get('name') ?? '').trim(),
+      tagline: String(formData.get('tagline') ?? '').trim(),
       whatsappNumber: String(formData.get('whatsappNumber') ?? '').trim(),
       studioAddress: String(formData.get('studioAddress') ?? '').trim(),
       offersHomeService: formData.get('offersHomeService') === 'on',
-      workingDays: formData.getAll('workingDays').map(String),
+      workingDays,
       slotIntervalMinutes: Number(formData.get('slotIntervalMinutes')),
       depositPercent: Number(formData.get('depositPercent')),
       instapayHandle: String(formData.get('instapayHandle') ?? '').trim(),
@@ -329,7 +385,7 @@ export default function AdminDashboardPage() {
     };
     try {
       await adminFetch('/api/admin/provider/', { method: 'PATCH', body: JSON.stringify(body) });
-      setNotice('Business settings saved.');
+      setNotice('Saved!');
       await refresh();
     } catch (saveError) {
       setError(messageOf(saveError));
@@ -337,7 +393,7 @@ export default function AdminDashboardPage() {
   }
 
   if (loading) {
-    return <main className="grid min-h-screen place-items-center bg-paper text-sm text-stone-600">Verifying business access…</main>;
+    return <main className="grid min-h-screen place-items-center bg-paper text-sm text-stone-600">Checking your business…</main>;
   }
 
   if (!data) {
@@ -345,19 +401,19 @@ export default function AdminDashboardPage() {
       <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
         <section className="max-w-lg rounded-3xl bg-white p-8 text-center">
           <p className="eyebrow">Business dashboard</p>
-          <h1 className="mt-3 font-display text-3xl">Unauthorized / No business linked to this account</h1>
-          <p className="mt-3 text-sm leading-6 text-stone-600">{error || 'Sign in with an account linked to a provider profile.'}</p>
-          <button type="button" onClick={logout} className="primary-button mt-6 bg-ink">Sign out</button>
+          <h1 className="mt-3 font-display text-3xl">This account is not linked to a business yet</h1>
+          <p className="mt-3 text-sm leading-6 text-stone-600">{error || 'Please sign in with the account connected to your business.'}</p>
+          <button type="button" onClick={logout} className="primary-button mt-6 bg-ink">Sign Out</button>
         </section>
       </main>
     );
   }
 
-  const tabs: { value: AdminTab; label: string }[] = [
-    { value: 'bookings', label: 'Bookings queue' },
-    { value: 'services', label: 'Services & rentals' },
-    { value: 'portfolio', label: 'Portfolio' },
-    { value: 'settings', label: 'Business settings' },
+  const tabs: { value: AdminTab; label: string; icon: typeof CalendarDays }[] = [
+    { value: 'bookings', label: 'Schedule', icon: CalendarDays },
+    { value: 'services', label: 'Services & Rentals', icon: Scissors },
+    { value: 'portfolio', label: 'Photos / Lookbook', icon: Images },
+    { value: 'settings', label: 'Shop & Payments', icon: Store },
   ];
   const activeBookings = data.bookings.filter((booking) => !isTerminalBooking(booking));
   const selectedService = selectedBooking
@@ -369,42 +425,44 @@ export default function AdminDashboardPage() {
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
           <div className="min-w-0">
-            <p className="eyebrow">Provider dashboard</p>
+            <p className="eyebrow">Your business</p>
             <h1 className="truncate font-display text-2xl sm:text-3xl">{data.provider.name}</h1>
-            <p className="mt-1 truncate text-xs text-stone-500">{data.user.email}</p>
+            <p className="mt-1 truncate text-xs text-stone-500">A lovely space to manage your appointments</p>
           </div>
           <div className="flex items-center gap-2">
-            <a href={`/${data.provider.slug}/`} className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">View profile</a>
-            <button type="button" onClick={logout} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">Sign out</button>
+            <a href={`/${data.provider.slug}/`} target="_blank" rel="noreferrer" className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">View My Public Page</a>
+            <button type="button" onClick={logout} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">Sign Out</button>
           </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8">
-        <nav className="mb-6 flex gap-2 overflow-x-auto pb-2" aria-label="Business dashboard sections">
+        <nav className="mb-6 grid grid-cols-2 gap-2 md:grid-cols-4" aria-label="Business dashboard sections">
           {tabs.map((entry) => (
             <button key={entry.value} type="button" onClick={() => { setTab(entry.value); setError(''); setNotice(''); }}
-              className={`shrink-0 rounded-full border px-4 py-2.5 text-xs font-semibold ${tab === entry.value ? 'border-ink bg-ink text-white' : 'border-stone-200 bg-white text-stone-600'}`}>
-              {entry.label}
+              className={`flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center text-xs font-bold sm:min-h-20 sm:text-sm ${tab === entry.value ? 'border-ink bg-ink text-white shadow-md' : 'border-stone-200 bg-white text-stone-700'}`}>
+              <entry.icon size={18} />
+              <span>{entry.label}</span>
+              {entry.value === 'bookings' && activeBookings.length > 0 && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">{activeBookings.length}</span>}
             </button>
           ))}
         </nav>
-        {error && <p role="alert" className="mb-4 rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{error}</p>}
-        {notice && <p role="status" className="mb-4 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>}
+        {error && <p role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-base font-semibold text-rose-900">{error}</p>}
+        {notice && <p role="status" className="mb-4 rounded-2xl border border-emerald-300 bg-emerald-100 p-5 text-center text-xl font-bold text-emerald-950 shadow-sm">✓ Saved!</p>}
 
         {tab === 'bookings' && (
           <section>
             <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
               <div>
-              <p className="eyebrow">Appointments & rental requests</p>
-                <h2 className="section-title">Booking schedule</h2>
-                <p className="mt-2 text-sm text-stone-600">{activeBookings.length} active booking{activeBookings.length === 1 ? '' : 's'} · completed and cancelled requests stay in your records but leave this schedule.</p>
+              <p className="eyebrow">Your upcoming appointments</p>
+                <h2 className="section-title">Schedule</h2>
+                <p className="mt-2 text-sm text-stone-600">{activeBookings.length} upcoming {activeBookings.length === 1 ? 'appointment' : 'appointments'}.</p>
               </div>
               <div className="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
                 {(['day', 'week'] as const).map((view) => (
                   <button key={view} type="button" onClick={() => setCalendarView(view)} aria-pressed={calendarView === view}
                     className={`rounded-full px-4 py-2 text-xs font-semibold capitalize ${calendarView === view ? 'bg-ink text-white' : 'text-stone-600'}`}>
-                    {view}
+                    {view === 'day' ? 'Day' : 'Week'}
                   </button>
                 ))}
               </div>
@@ -421,8 +479,8 @@ export default function AdminDashboardPage() {
               </p>
             </div>
             <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-white px-4 py-3 text-xs font-medium text-stone-700" aria-label="Booking status legend">
-              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-100" />Pending — unpaid deposit</span>
-              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-blue-400 bg-blue-100" />Pending — receipt under review</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-100" />Waiting for Deposit</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-blue-400 bg-blue-100" />Check Receipt</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-emerald-400 bg-emerald-100" />Confirmed</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-stone-300 bg-stone-100" />Studio</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-violet-300 bg-violet-100" />Home</span>
@@ -439,26 +497,35 @@ export default function AdminDashboardPage() {
 
         {tab === 'services' && (
           <section>
-            <div className="mb-5">
-              <p className="eyebrow">Offerings</p>
-              <h2 className="section-title">Services & rentals</h2>
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="eyebrow">What clients can book</p>
+                <h2 className="section-title">Services & Rentals</h2>
+              </div>
+              <button type="button" onClick={() => { setEditingService(null); setServiceEditorOpen(true); }} className="primary-button flex items-center justify-center gap-2 bg-ink"><Plus size={18} /> Add New</button>
             </div>
             <div className="grid gap-4 lg:grid-cols-2">
               {data.services.map((service) => (
-                <article key={service.$id} className="rounded-2xl bg-white p-5">
-                  <div className="mb-4 flex items-center justify-between gap-3">
-                    <h3 className="font-display text-xl">{service.title}</h3>
-                    <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${service.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-600'}`}>
-                      {service.isActive ? 'Active · turn off' : 'Inactive · turn on'}
-                    </button>
+                <article key={service.$id} className={`overflow-hidden rounded-3xl bg-white shadow-sm ${!service.isActive ? 'opacity-70' : ''}`}>
+                  {service.imageUrl ? <img src={service.imageUrl} alt="" className="h-40 w-full object-cover" /> : <div className="grid h-32 place-items-center bg-rose-50 text-rose-300"><Scissors size={40} /></div>}
+                  <div className="p-5">
+                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold capitalize text-rose-800">{service.category.replace('_', ' ')}</span>
+                    <div className="mt-2 flex items-start justify-between gap-3">
+                      <div><h3 className="font-display text-2xl">{service.title}</h3><p className="mt-1 text-sm text-stone-500">{durationLabel(service.durationMinutes)}{service.bufferMinutes ? ` · ${durationLabel(service.bufferMinutes)} break` : ''}</p></div>
+                      {!service.isActive && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-600">Paused</span>}
+                    </div>
+                    <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-stone-50 p-4">
+                      <p><span className="block text-xs text-stone-500">Full price</span><strong className="mt-1 block">{formatPrice(service.fullPrice)}</strong></p>
+                      <p><span className="block text-xs text-stone-500">Deposit</span><strong className="mt-1 block">{formatPrice(service.depositAmount || calculateDepositAmount(service.fullPrice, data.provider.depositPercent))}</strong></p>
+                    </div>
+                    <div className="mt-4 grid grid-cols-3 gap-2">
+                      <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-sm font-bold"><Pencil size={15} /> Edit</button>
+                      <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-bold">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? 'Pause' : 'Show'}</button>
+                      <button type="button" onClick={() => void deleteService(service.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 text-xs font-bold text-rose-800"><Trash2 size={15} /> Delete</button>
+                    </div>
                   </div>
-                  <ServiceForm service={service} onSave={(form) => saveService(service.$id, form)} />
                 </article>
               ))}
-              <article className="rounded-2xl border border-dashed border-stone-300 bg-white/60 p-5 lg:col-span-2">
-                <h3 className="mb-4 font-display text-xl">Add a service or rental</h3>
-                <ServiceForm onSave={(form) => saveService(undefined, form)} />
-              </article>
             </div>
           </section>
         )}
@@ -466,39 +533,49 @@ export default function AdminDashboardPage() {
         {tab === 'portfolio' && (
           <section>
             <div className="mb-5">
-              <p className="eyebrow">Provider profile</p>
-              <h2 className="section-title">Portfolio</h2>
+              <p className="eyebrow">Show your beautiful work</p>
+              <h2 className="section-title">Photos / Lookbook</h2>
             </div>
-            <form action={(form) => void addPortfolioItem(form)} className="mb-6 grid gap-3 rounded-2xl bg-white p-5 sm:grid-cols-2 lg:grid-cols-3">
-              <label className="text-xs font-semibold text-stone-600">Title<input name="title" required maxLength={128} className="field-input mt-1" /></label>
-              <label className="text-xs font-semibold text-stone-600">Category<select name="category" className="field-input mt-1">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-              <label className="text-xs font-semibold text-stone-600">Related service (optional)<select name="serviceId" className="field-input mt-1"><option value="">Not linked</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
-              <label className="text-xs font-semibold text-stone-600">Image upload<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1 file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" /></label>
-              <label className="text-xs font-semibold text-stone-600">Or image URL<input name="imageUrl" type="url" maxLength={2048} placeholder="https://…" className="field-input mt-1" /></label>
-              <label className="text-xs font-semibold text-stone-600">Sort order<input name="sortOrder" type="number" min="0" defaultValue="0" className="field-input mt-1" /></label>
-              <label className="flex items-center gap-2 self-end pb-3 text-xs font-semibold text-stone-600"><input name="featured" type="checkbox" value="true" className="accent-stone-900" /> Feature on profile</label>
-              <button type="submit" className="primary-button bg-ink sm:col-span-2 lg:col-span-3">Add portfolio item</button>
+            <form action={(form) => void addPortfolioItem(form)} className="mb-6 grid gap-4 rounded-3xl border-2 border-dashed border-rose-200 bg-white p-5 sm:grid-cols-2">
+              <label className="grid min-h-44 cursor-pointer place-items-center rounded-2xl bg-rose-50 p-5 text-center sm:col-span-2">
+                <span><Upload size={30} className="mx-auto text-rose-700" /><strong className="mt-2 block text-lg">Upload Photo</strong><span className="mt-1 block text-xs text-stone-500">Tap here to choose a photo</span></span>
+                <input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" required={!showImageLink} className="sr-only" />
+              </label>
+              <button type="button" onClick={() => setShowImageLink((value) => !value)} className="text-sm font-semibold text-rose-800 underline underline-offset-2 sm:col-span-2">
+                {showImageLink ? 'Hide image link' : 'Or paste image link'}
+              </button>
+              {showImageLink && <label className="text-sm font-semibold text-stone-700 sm:col-span-2">Image link<input name="imageUrl" type="url" maxLength={2048} placeholder="https://…" required={showImageLink} className="field-input mt-2" /></label>}
+              <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} placeholder="For example, Soft glam look" className="field-input mt-2" /></label>
+              <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" className="field-input mt-2">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+              <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" /> Show this photo first</label>
+              <button type="submit" className="primary-button bg-ink sm:col-span-2">Add Photo</button>
             </form>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.portfolio.map((item) => (
-                <article key={item.$id} className="overflow-hidden rounded-2xl bg-white">
-                  <img src={item.imageUrl} alt={item.title} className="aspect-[1.2/1] w-full object-cover" />
+                <article key={item.$id} className="overflow-hidden rounded-3xl bg-white shadow-sm">
+                  <img src={item.imageUrl} alt={item.title} className="aspect-[1/1] w-full object-cover" />
                   <div className="p-4">
-                    <form action={(form) => void updatePortfolioItem(item.$id, form)} className="grid gap-3">
-                      <label className="text-xs font-semibold text-stone-600">Title<input name="title" required maxLength={128} defaultValue={item.title} className="field-input mt-1" /></label>
-                      <label className="text-xs font-semibold text-stone-600">Category<select name="category" defaultValue={item.category} className="field-input mt-1">{CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
-                      <label className="text-xs font-semibold text-stone-600">Related service<select name="serviceId" defaultValue={item.serviceId ?? ''} className="field-input mt-1"><option value="">Not linked</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
-                      <label className="text-xs font-semibold text-stone-600">Replace image (optional)<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1 file:mr-2 file:rounded-full file:border-0 file:bg-stone-100 file:px-2 file:py-1.5 file:text-[10px]" /></label>
-                      <label className="text-xs font-semibold text-stone-600">Image URL (optional)<input name="imageUrl" type="url" maxLength={2048} defaultValue={item.imageUrl.startsWith('/api/portfolio-images/') ? '' : item.imageUrl} placeholder="Leave blank to keep current image" className="field-input mt-1" /></label>
-                      <label className="text-xs font-semibold text-stone-600">Sort order<input name="sortOrder" type="number" min="0" defaultValue={item.sortOrder} className="field-input mt-1" /></label>
-                      <input type="hidden" name="featured" value="false" />
-                      <label className="flex items-center gap-2 text-xs font-semibold"><input name="featured" type="checkbox" value="true" defaultChecked={item.featured} /> Featured</label>
-                      <div className="flex gap-2">
-                        <button type="submit" className="primary-button min-h-10 flex-1 bg-ink text-[10px]">Save changes</button>
-                        <button type="button" onClick={() => void deletePortfolioItem(item.$id)} className="min-h-10 rounded-full border border-rose-200 px-4 text-xs font-semibold text-rose-700">Delete</button>
-                      </div>
-                    </form>
+                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold capitalize text-rose-800">{item.category.replace('_', ' ')}</span>
+                    <h3 className="mt-2 font-display text-xl">{item.title}</h3>
+                    <div className="mt-3 grid grid-cols-3 gap-2">
+                      <button type="button" onClick={() => void togglePortfolioFeatured(item.$id, !item.featured)} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl border text-xs font-bold ${item.featured ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-stone-200'}`}><Star size={15} fill={item.featured ? 'currentColor' : 'none'} />{item.featured ? 'Featured' : 'Star'}</button>
+                      <button type="button" onClick={() => setEditingPortfolioId(editingPortfolioId === item.$id ? null : item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-bold"><Pencil size={14} /> Edit</button>
+                      <button type="button" onClick={() => void deletePortfolioItem(item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 text-xs font-bold text-rose-800"><Trash2 size={14} /> Delete</button>
+                    </div>
                   </div>
+                  {editingPortfolioId === item.$id && <div className="border-t border-stone-100 p-4">
+                    <form action={(form) => void updatePortfolioItem(item.$id, form)} className="grid gap-3">
+                      <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} defaultValue={item.title} className="field-input mt-1" /></label>
+                      <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" defaultValue={item.category} className="field-input mt-1">{CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
+                      <label className="text-sm font-semibold text-stone-700">Replace photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1" /></label>
+                      <label className="text-sm font-semibold text-stone-700">Or paste image link<input name="imageUrl" type="url" maxLength={2048} placeholder="Leave empty to keep this photo" className="field-input mt-1" /></label>
+                      <label className="text-sm font-semibold text-stone-700">Related service<select name="serviceId" defaultValue={item.serviceId ?? ''} className="field-input mt-1"><option value="">No related service</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
+                      <label className="text-sm font-semibold text-stone-700">Display order<input name="sortOrder" type="number" min="0" defaultValue={item.sortOrder} className="field-input mt-1" /></label>
+                      <input type="hidden" name="featured" value="false" />
+                      <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" defaultChecked={item.featured} /> Show this photo first</label>
+                      <button type="submit" className="primary-button bg-ink">Save Photo</button>
+                    </form>
+                  </div>}
                 </article>
               ))}
             </div>
@@ -508,37 +585,70 @@ export default function AdminDashboardPage() {
         {tab === 'settings' && (
           <section>
             <div className="mb-5">
-              <p className="eyebrow">Availability & contact</p>
-              <h2 className="section-title">Business settings</h2>
+              <p className="eyebrow">A few simple details</p>
+              <h2 className="section-title">Shop & Payments</h2>
             </div>
-            <form onSubmit={saveSettings} className="max-w-3xl space-y-5 rounded-2xl bg-white p-5 sm:p-7">
-              <label className="block text-xs font-semibold text-stone-600">WhatsApp number<input name="whatsappNumber" defaultValue={data.provider.whatsappNumber} required className="field-input mt-1" /></label>
-              <label className="block text-xs font-semibold text-stone-600">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} className="field-input mt-1" /></label>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-xs font-semibold text-stone-600">InstaPay handle<input name="instapayHandle" maxLength={128} defaultValue={data.provider.instapayHandle ?? ''} className="field-input mt-1" /></label>
-                <label className="text-xs font-semibold text-stone-600">Vodafone Cash number<input name="vodafoneCashNumber" maxLength={32} defaultValue={data.provider.vodafoneCashNumber ?? ''} className="field-input mt-1" /></label>
-                <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Bankak account details<input name="bankakAccount" maxLength={128} defaultValue={data.provider.bankakAccount ?? ''} className="field-input mt-1" /></label>
-              </div>
-              <label className="flex items-center gap-2 text-sm"><input name="offersHomeService" type="checkbox" defaultChecked={data.provider.offersHomeService} /> Offer appointments at clients’ homes</label>
-              <fieldset>
-                <legend className="field-label">Working days</legend>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-                  {DAYS.map(([day, label]) => (
-                    <label key={day} className="flex items-center gap-2 rounded-xl bg-stone-50 px-3 py-2 text-xs">
-                      <input name="workingDays" type="checkbox" value={day} defaultChecked={isDaySelected(data.provider.workingDays, day, DAYS.findIndex(([key]) => key === day))} /> {label}
-                    </label>
-                  ))}
+            <form onSubmit={saveSettings} className="space-y-5">
+              <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
+                <h3 className="font-display text-2xl">Shop Info</h3>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-bold text-stone-700">Business name<input name="name" required maxLength={128} defaultValue={data.provider.name} className="field-input mt-2" /></label>
+                  <label className="text-sm font-bold text-stone-700">Short tagline<input name="tagline" maxLength={256} placeholder="A little line about your business" defaultValue={data.provider.tagline} className="field-input mt-2" /></label>
+                  <label className="text-sm font-bold text-stone-700">WhatsApp number<input name="whatsappNumber" required defaultValue={data.provider.whatsappNumber} placeholder="+249…" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Clients use this to message you.</span></label>
+                  <label className="text-sm font-bold text-stone-700">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} placeholder="Where clients visit you" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Shown when a client books at your studio.</span></label>
                 </div>
-              </fieldset>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <label className="text-xs font-semibold text-stone-600">Slot interval (minutes)<input name="slotIntervalMinutes" type="number" min="5" max="240" required defaultValue={data.provider.slotIntervalMinutes} className="field-input mt-1" /></label>
-                <label className="text-xs font-semibold text-stone-600">Default deposit (%)<input name="depositPercent" type="number" min="0" max="100" step="0.01" required defaultValue={data.provider.depositPercent} className="field-input mt-1" /></label>
-              </div>
-              <button type="submit" className="primary-button bg-ink">Save business settings</button>
+                <label className="mt-5 flex min-h-16 cursor-pointer items-center justify-between gap-4 rounded-2xl bg-rose-50 p-4 text-sm font-bold">
+                  <span className="flex items-center gap-3"><Home size={21} /> I also travel to clients’ homes (Home Service)</span>
+                  <input name="offersHomeService" type="checkbox" defaultChecked={data.provider.offersHomeService} className="h-6 w-6 accent-emerald-600" />
+                </label>
+              </section>
+
+              <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
+                <h3 className="flex items-center gap-2 font-display text-2xl"><Banknote size={22} /> Where Clients Send Deposits</h3>
+                <p className="mt-1 text-sm text-stone-500">Leave blank if you don’t use this method.</p>
+                <div className="mt-4 grid gap-4 sm:grid-cols-3">
+                  <label className="text-sm font-bold text-stone-700">InstaPay<input name="instapayHandle" maxLength={128} defaultValue={data.provider.instapayHandle ?? ''} placeholder="Your InstaPay name" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: name@instapay</span></label>
+                  <label className="text-sm font-bold text-stone-700">Vodafone Cash<input name="vodafoneCashNumber" maxLength={32} defaultValue={data.provider.vodafoneCashNumber ?? ''} placeholder="Your wallet number" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The number clients send to.</span></label>
+                  <label className="text-sm font-bold text-stone-700">Bankak<input name="bankakAccount" maxLength={128} defaultValue={data.provider.bankakAccount ?? ''} placeholder="Your account details" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Your account name or number.</span></label>
+                </div>
+              </section>
+
+              <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
+                <h3 className="font-display text-2xl">Open Days & Booking Rules</h3>
+                <p className="mt-1 text-sm text-stone-500">Tap each day you are open.</p>
+                <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7">
+                  {DAYS.map(([day, shortLabel], index) => {
+                    const selected = isDaySelected(workingDays.length ? workingDays : data.provider.workingDays, day, index);
+                    return <button key={day} type="button" aria-pressed={selected} onClick={() => {
+                      const current = workingDays.length ? workingDays : data.provider.workingDays;
+                      setWorkingDays(selected
+                        ? current.filter((value) => !isDaySelected([value], day, index))
+                        : [...current, day]);
+                    }} className={`min-h-14 rounded-2xl text-sm font-bold ${selected ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600'}`}>{shortLabel}</button>;
+                  })}
+                </div>
+                <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                  <label className="text-sm font-bold text-stone-700">Time slot spacing<select name="slotIntervalMinutes" defaultValue={[30, 60, 120].includes(data.provider.slotIntervalMinutes) ? data.provider.slotIntervalMinutes : 30} className="field-input mt-2"><option value="30">Every 30 mins</option><option value="60">Every 1 hour</option><option value="120">Every 2 hours</option></select></label>
+                  <label className="text-sm font-bold text-stone-700">Usual deposit (%)<input name="depositPercent" type="number" min="0" max="100" step="1" defaultValue={data.provider.depositPercent} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Used when a service has no set deposit.</span></label>
+                </div>
+              </section>
+              <button type="submit" className="primary-button w-full bg-emerald-700 py-4 text-base">Save All Changes</button>
             </form>
           </section>
         )}
       </div>
+
+      {serviceEditorOpen && (
+        <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/60 p-4">
+          <section role="dialog" aria-modal="true" aria-labelledby="service-editor-title" className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-3xl bg-paper p-5 shadow-2xl sm:p-7">
+            <header className="mb-5 flex items-center justify-between">
+              <div><p className="eyebrow">A few simple details</p><h2 id="service-editor-title" className="font-display text-3xl">{editingService ? 'Edit service' : 'Add something new'}</h2></div>
+              <button type="button" aria-label="Close" onClick={() => { setServiceEditorOpen(false); setEditingService(null); }} className="icon-button"><X size={18} /></button>
+            </header>
+            <ServiceForm service={editingService ?? undefined} onSave={(form) => saveService(editingService?.$id, form)} />
+          </section>
+        </div>
+      )}
 
       {selectedBooking && (
         <BookingDetails
@@ -558,17 +668,34 @@ export default function AdminDashboardPage() {
 }
 
 function ServiceForm({ service, onSave }: { service?: Service; onSave: (formData: FormData) => void }) {
+  const durations = [
+    [30, '30 mins'],
+    [45, '45 mins'],
+    [60, '1 hour'],
+    [90, '1.5 hours'],
+    [120, '2 hours'],
+    [180, '3 hours'],
+    [240, '4 hours'],
+    [480, 'Full Day (8 hours)'],
+  ] as const;
+  const breaks = [
+    [0, 'No break (0 mins)'],
+    [15, '15 mins'],
+    [30, '30 mins'],
+    [45, '45 mins'],
+    [60, '1 hour'],
+  ] as const;
   return (
-    <form action={(form) => onSave(form)} className="grid gap-3 sm:grid-cols-2">
-      <label className="text-xs font-semibold text-stone-600">Title<input name="title" required maxLength={128} defaultValue={service?.title ?? ''} className="field-input mt-1" /></label>
-      <label className="text-xs font-semibold text-stone-600">Category<select name="category" defaultValue={service?.category ?? 'makeup'} className="field-input mt-1">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-      <label className="text-xs font-semibold text-stone-600">Slot duration (minutes)<input name="durationMinutes" type="number" min="1" max="720" required defaultValue={service?.durationMinutes ?? 60} className="field-input mt-1" /></label>
-      <label className="text-xs font-semibold text-stone-600">Prep / buffer time (minutes)<input name="bufferMinutes" type="number" min="0" max="240" required defaultValue={service?.bufferMinutes ?? 0} className="field-input mt-1" /></label>
-      <label className="text-xs font-semibold text-stone-600">Total price (SDG)<input name="fullPrice" type="number" min="0" step="0.01" required defaultValue={service?.fullPrice ?? 0} className="field-input mt-1" /></label>
-      <label className="text-xs font-semibold text-stone-600">Fixed deposit (0 = default %)<input name="depositAmount" type="number" min="0" step="0.01" required defaultValue={service?.depositAmount ?? 0} className="field-input mt-1" /></label>
-      <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Image URL (optional)<input name="imageUrl" type="url" maxLength={2048} defaultValue={service?.imageUrl ?? ''} className="field-input mt-1" /></label>
-      <label className="text-xs font-semibold text-stone-600 sm:col-span-2">Description<textarea name="description" rows={2} maxLength={4096} defaultValue={service?.description ?? ''} className="field-input mt-1" /></label>
-      <button type="submit" className="primary-button bg-ink sm:col-span-2">{service ? 'Save changes' : 'Add service or rental'}</button>
+    <form action={(form) => onSave(form)} className="grid gap-4 sm:grid-cols-2">
+      <label className="text-sm font-bold text-stone-700 sm:col-span-2">What is it called?<input name="title" required maxLength={128} defaultValue={service?.title ?? ''} placeholder="For example, Soft glam makeup" className="field-input mt-2" /></label>
+      <label className="text-sm font-bold text-stone-700">Type<select name="category" defaultValue={service?.category ?? 'makeup'} className="field-input mt-2">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+      <label className="text-sm font-bold text-stone-700">How long does it take?<select name="durationMinutes" defaultValue={durations.some(([value]) => value === service?.durationMinutes) ? service?.durationMinutes : 60} className="field-input mt-2">{service && !durations.some(([value]) => value === service.durationMinutes) && <option value={service.durationMinutes}>{durationLabel(service.durationMinutes)}</option>}{durations.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+      <label className="text-sm font-bold text-stone-700 sm:col-span-2">Cleanup / prep break after<select name="bufferMinutes" defaultValue={breaks.some(([value]) => value === service?.bufferMinutes) ? service?.bufferMinutes : 0} className="field-input mt-2">{service && !breaks.some(([value]) => value === service.bufferMinutes) && <option value={service.bufferMinutes}>{durationLabel(service.bufferMinutes)}</option>}{breaks.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><span className="mt-1 block text-xs font-normal text-stone-500">Time to tidy up before the next client.</span></label>
+      <label className="text-sm font-bold text-stone-700">Full Price<input name="fullPrice" type="number" min="0" step="0.01" required defaultValue={service?.fullPrice ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The full amount for this service or rental.</span></label>
+      <label className="text-sm font-bold text-stone-700">Deposit Required<input name="depositAmount" type="number" min="0" step="0.01" required defaultValue={service?.depositAmount ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Enter 0 to use your usual deposit percent.</span></label>
+      <label className="text-sm font-bold text-stone-700 sm:col-span-2">Photo link (optional)<input name="imageUrl" type="url" maxLength={2048} defaultValue={service?.imageUrl ?? ''} placeholder="Paste a photo link" className="field-input mt-2" /></label>
+      <label className="text-sm font-bold text-stone-700 sm:col-span-2">A few words about it (optional)<textarea name="description" rows={3} maxLength={4096} defaultValue={service?.description ?? ''} placeholder="What should clients know?" className="field-input mt-2" /></label>
+      <button type="submit" className="primary-button bg-ink sm:col-span-2">{service ? 'Save Changes' : 'Add Service'}</button>
     </form>
   );
 }
@@ -614,7 +741,7 @@ function BookingCalendar({
             </span>
           </button>
         )) : (
-          <p className="rounded-xl bg-white/70 px-3 py-5 text-center text-xs text-stone-400">No active bookings</p>
+          <p className="rounded-xl bg-white/70 px-3 py-5 text-center text-sm text-stone-500">No appointments today.</p>
         )}
       </div>
     );
@@ -623,7 +750,7 @@ function BookingCalendar({
   return (
     <div>
       {visibleBookings.length === 0 && (
-        <p className="mb-4 rounded-2xl bg-white p-4 text-sm text-stone-600">No active bookings in this {view === 'day' ? 'day' : 'week'}. Completed and cancelled bookings are kept in Appwrite but hidden from this schedule.</p>
+        <p className="mb-4 rounded-2xl bg-white p-4 text-sm text-stone-600">No appointments in this {view === 'day' ? 'day' : 'week'} yet.</p>
       )}
       {view === 'day' ? (
         <section className="rounded-2xl bg-stone-100 p-4 sm:p-5">
@@ -720,30 +847,22 @@ function BookingDetails({
         </header>
 
         <div className={`rounded-2xl border p-4 ${bookingColors(booking)}`}>
+          <p className="eyebrow mb-3">Who & When</p>
+          <p className="font-display text-xl">{service?.title ?? 'Service or rental'}</p>
           <p className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} />{dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
           <p className="mt-2 flex items-center gap-2 text-sm font-semibold"><Clock3 size={16} />{booking.startTime}–{booking.endTime}</p>
-          <p className="mt-2 font-display text-xl">{service?.title ?? 'Service or rental'}</p>
           <span className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
             {booking.locationMode === 'home' ? 'Home' : 'Studio'}
           </span>
+          <p className="mt-3 text-sm">{booking.locationMode === 'home' ? booking.clientAddress || 'Home address not provided' : provider.studioAddress || 'Studio'}</p>
         </div>
 
         <div className="mt-4 space-y-4 rounded-2xl bg-white p-4">
+          <h3 className="font-display text-2xl">Money & Receipt</h3>
           <div>
-            <p className="eyebrow">Client contact</p>
-            <p className="mt-2 text-sm font-semibold">{booking.clientWhatsapp}</p>
-            <a href={whatsapp} target="_blank" rel="noreferrer" className="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-emerald-800 underline underline-offset-2">
-              <MessageCircle size={14} /> Message Client on WhatsApp
-            </a>
-          </div>
-          <div>
-            <p className="eyebrow flex items-center gap-1"><MapPin size={12} /> Location</p>
-            <p className="mt-2 text-sm">{booking.locationMode === 'home' ? booking.clientAddress || 'Home address not provided' : 'Studio appointment'}</p>
-          </div>
-          <div className="border-t border-stone-100 pt-3 text-sm">
-            <p className="flex justify-between gap-3"><span className="text-stone-500">Total</span><span>{formatPrice(booking.totalPrice)}</span></p>
-            <p className="mt-2 flex justify-between gap-3"><span className="text-stone-500">Deposit required</span><span>{formatPrice(booking.depositRequired)}</span></p>
-            <p className="mt-2 flex justify-between gap-3 font-semibold"><span>Remaining balance</span><span>{formatPrice(remainingBalance)}</span></p>
+            <p className="flex justify-between gap-3 text-sm"><span className="text-stone-500">Full price</span><strong>{formatPrice(booking.totalPrice)}</strong></p>
+            <p className="mt-2 flex justify-between gap-3 text-sm"><span className="text-stone-500">Deposit</span><strong>{formatPrice(booking.depositRequired)}</strong></p>
+            <p className="mt-2 flex justify-between gap-3 text-base font-bold"><span>Left to pay</span><span>{formatPrice(remainingBalance)}</span></p>
           </div>
           {booking.notes && <p className="rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-600">{booking.notes}</p>}
         </div>
@@ -805,16 +924,21 @@ function BookingDetails({
           )}
         </section>
 
-        <div className="mt-3 grid gap-2 border-t border-stone-200 pt-4">
-          <button type="button" onClick={() => onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' })}
-            disabled={busy || (booking.bookingStatus === 'confirmed' && booking.depositStatus === 'verified')}
-            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-emerald-700 px-5 text-xs font-semibold uppercase tracking-wide text-white transition hover:bg-emerald-800 disabled:opacity-50">
-            <Check size={15} /> {busy ? 'Saving…' : 'Verify Deposit & Confirm'}
+        <div className="mt-4 grid gap-3 border-t border-stone-200 pt-4">
+          <a href={whatsapp} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-center text-base font-bold text-white hover:bg-emerald-700">
+            <MessageCircle size={19} /> Send WhatsApp Reminder
+          </a>
+          {booking.bookingStatus === 'pending' && (
+            <button type="button" onClick={() => onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' })}
+              disabled={busy}
+              className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-4 text-base font-bold text-white transition hover:bg-emerald-900 disabled:opacity-50">
+              <Check size={18} /> {busy ? 'Saving…' : 'Approve Deposit & Confirm'}
+            </button>
+          )}
+          <button type="button" onClick={() => setPendingAction('completed')} disabled={busy} className="min-h-14 rounded-2xl border border-stone-300 bg-white px-5 text-base font-bold hover:bg-stone-50 disabled:opacity-50">
+            Finish Appointment
           </button>
-          <button type="button" onClick={() => setPendingAction('completed')} disabled={busy} className="min-h-11 rounded-full border border-stone-300 bg-white px-5 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
-            Mark Completed
-          </button>
-          <button type="button" onClick={() => setPendingAction('cancelled')} disabled={busy} className="min-h-11 rounded-full border border-rose-200 bg-rose-50 px-5 text-xs font-semibold uppercase tracking-wide text-rose-800 hover:bg-rose-100 disabled:opacity-50">
+          <button type="button" onClick={() => setPendingAction('cancelled')} disabled={busy} className="min-h-14 rounded-2xl border border-rose-200 bg-rose-50 px-5 text-base font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50">
             Cancel Booking
           </button>
         </div>
@@ -830,7 +954,7 @@ function BookingDetails({
             </h3>
             <p id="booking-action-description" className="mt-3 text-sm leading-6 text-stone-600">
               {pendingAction === 'completed'
-                ? 'Confirm that this appointment or rental has been completed.'
+                ? 'Confirm that this appointment or rental is finished.'
                 : 'Please confirm that you want to cancel this booking.'}
             </p>
             <div className="mt-4 rounded-2xl bg-stone-50 p-4 text-sm">
@@ -840,8 +964,8 @@ function BookingDetails({
             </div>
             <p className={`mt-4 text-xs leading-5 ${pendingAction === 'cancelled' ? 'text-rose-800' : 'text-stone-600'}`}>
               {pendingAction === 'completed'
-                ? 'This booking will be removed from the active calendar. Its record will remain in your booking history.'
-                : 'This booking will be removed from the active calendar, and its time slot will become available again. Its record will remain in your booking history.'}
+                ? 'Finishing this appointment will permanently delete it. Its time will be free again.'
+                : 'Cancelling this booking will permanently delete it. Its time will be free for someone else to book.'}
             </p>
             <div className="mt-6 grid gap-2 sm:grid-cols-2">
               <button type="button" onClick={() => setPendingAction(null)} disabled={busy}
@@ -851,10 +975,10 @@ function BookingDetails({
               <button type="button" onClick={confirmAction} disabled={busy}
                 className={`min-h-11 rounded-full px-4 text-xs font-semibold uppercase tracking-wide text-white disabled:cursor-wait disabled:opacity-60 ${pendingAction === 'cancelled' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
                 {busy
-                  ? 'Updating…'
+                  ? 'Please wait…'
                   : pendingAction === 'completed'
-                    ? 'Confirm Completed'
-                    : 'Confirm Cancellation'}
+                    ? 'Yes, Finish Appointment'
+                    : 'Yes, Cancel Booking'}
               </button>
             </div>
           </section>

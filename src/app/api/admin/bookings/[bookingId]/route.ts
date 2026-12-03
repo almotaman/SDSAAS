@@ -3,6 +3,7 @@ import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } fro
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import type { Booking, BookingStatus, DepositStatus } from '@/types/booking';
 import type { Models } from 'node-appwrite';
+import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 
 const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
 const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
@@ -14,7 +15,7 @@ export async function PATCH(
   try {
     const context = await requireAdminProvider(request);
     const { bookingId } = await params;
-    await requireOwnedProviderRow<Booking & Models.Row>(context, 'bookings', bookingId);
+    const existing = await requireOwnedProviderRow<Booking & Models.Row>(context, 'bookings', bookingId);
     const body = (await request.json()) as Record<string, unknown>;
     const data: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>> = {};
 
@@ -35,6 +36,11 @@ export async function PATCH(
     }
 
     const { tablesDB, databaseId } = getAppwriteServerServices();
+    if (data.bookingStatus === 'completed' || data.bookingStatus === 'cancelled') {
+      await deleteBookingReceipt(existing);
+      await tablesDB.deleteRow(databaseId, 'bookings', bookingId);
+      return NextResponse.json({ deleted: true, bookingId });
+    }
     const booking = await tablesDB.updateRow<Booking & Models.Row>({
       databaseId,
       tableId: 'bookings',

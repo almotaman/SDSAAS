@@ -21,6 +21,18 @@ export async function PATCH(request: Request) {
     const body = (await request.json()) as Record<string, unknown>;
     const data: Partial<Provider> = {};
 
+    if (body.name !== undefined) {
+      if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 128) {
+        return NextResponse.json({ error: 'Please enter a business name up to 128 characters.' }, { status: 400 });
+      }
+      data.name = body.name.trim();
+    }
+    if (body.tagline !== undefined) {
+      if (typeof body.tagline !== 'string' || body.tagline.length > 256) {
+        return NextResponse.json({ error: 'Please keep the short description under 256 characters.' }, { status: 400 });
+      }
+      data.tagline = body.tagline.trim();
+    }
     if (body.whatsappNumber !== undefined) {
       if (typeof body.whatsappNumber !== 'string' || body.whatsappNumber.trim().length > 32) {
         return NextResponse.json({ error: 'Enter a valid WhatsApp number.' }, { status: 400 });

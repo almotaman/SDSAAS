@@ -18,6 +18,7 @@ export async function PATCH(
     if (!data || Object.keys(data).length === 0) {
       return NextResponse.json({ error: 'Review the service details and try again.' }, { status: 400 });
     }
+
     if ((data.depositAmount ?? existing.depositAmount) > (data.fullPrice ?? existing.fullPrice)) {
       return NextResponse.json({ error: 'The fixed deposit cannot exceed the service total.' }, { status: 400 });
     }
@@ -30,6 +31,22 @@ export async function PATCH(
       data,
     });
     return NextResponse.json({ service });
+  } catch (error) {
+    return adminErrorResponse(error);
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  { params }: { params: Promise<{ serviceId: string }> },
+) {
+  try {
+    const context = await requireAdminProvider(request);
+    const { serviceId } = await params;
+    await requireOwnedProviderRow<Service & Models.Row>(context, 'services', serviceId);
+    const { tablesDB, databaseId } = getAppwriteServerServices();
+    await tablesDB.deleteRow(databaseId, 'services', serviceId);
+    return NextResponse.json({ success: true });
   } catch (error) {
     return adminErrorResponse(error);
   }
