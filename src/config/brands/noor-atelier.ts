@@ -13,16 +13,17 @@ const noorAtelier: BrandConfig = {
   storeMode: 'both',
   deliveryFee: 2500,
   googleForm: {
-    actionUrl: 'https://docs.google.com/forms/d/e/FORM_ID/formResponse',
+    actionUrl:
+      'https://docs.google.com/forms/d/e/1FAIpQLSdpB6jiClcyjZMCSVWJeu8mAyi4KmudWcM5oooyF5sVJbVP8A/formResponse',
     entries: {
-      customerName: 'entry.1000000001',
-      whatsappPhone: 'entry.1000000002',
-      orderType: 'entry.1000000003',
-      itemsSummary: 'entry.1000000004',
-      bookingDate: 'entry.1000000005',
-      bookingTime: 'entry.1000000006',
-      location: 'entry.1000000007',
-      totalAmount: 'entry.1000000008',
+      customerName: 'entry.1409587053',
+      whatsappPhone: 'entry.977830496',
+      orderType: 'entry.1984537102',
+      itemsSummary: 'entry.464136593',
+      bookingDate: 'entry.345993505',
+      bookingTime: 'entry.5213050',
+      location: 'entry.856654929',
+      totalAmount: 'entry.1515868368',
     },
   },
   items: [

@@ -13,16 +13,17 @@ const laylaGlam: BrandConfig = {
   storeMode: 'booking',
   deliveryFee: 0,
   googleForm: {
-    actionUrl: 'https://docs.google.com/forms/d/e/FORM_ID/formResponse',
+    actionUrl:
+      'https://docs.google.com/forms/d/e/1FAIpQLSdpB6jiClcyjZMCSVWJeu8mAyi4KmudWcM5oooyF5sVJbVP8A/formResponse',
     entries: {
-      customerName: 'entry.2000000001',
-      whatsappPhone: 'entry.2000000002',
-      orderType: 'entry.2000000003',
-      itemsSummary: 'entry.2000000004',
-      bookingDate: 'entry.2000000005',
-      bookingTime: 'entry.2000000006',
-      location: 'entry.2000000007',
-      totalAmount: 'entry.2000000008',
+      customerName: 'entry.1409587053',
+      whatsappPhone: 'entry.977830496',
+      orderType: 'entry.1984537102',
+      itemsSummary: 'entry.464136593',
+      bookingDate: 'entry.345993505',
+      bookingTime: 'entry.5213050',
+      location: 'entry.856654929',
+      totalAmount: 'entry.1515868368',
     },
   },
   items: [
