@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowDown, ArrowUpRight, CalendarDays, Instagram, LoaderCircle, MessageCircle } from 'lucide-react';
+import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import BookingDrawer from '@/components/BookingDrawer';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
@@ -249,13 +250,21 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {services.map((service) => (
               <article key={service.$id} className="overflow-hidden rounded-3xl bg-white">
-                <div className="aspect-[1.2/1] bg-stone-100">
-                  {service.imageUrl ? <img src={service.imageUrl} alt={service.title} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-400">{CATEGORY_LABELS[service.category]}</div>}
-                </div>
-                <div className="p-5">
-                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{CATEGORY_LABELS[service.category]}</p>
-                  <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
-                  <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
+                <Link
+                  href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}
+                  className="block transition hover:bg-rose-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
+                  aria-label={`View details for ${service.title}`}
+                >
+                  <div className="aspect-[1.2/1] bg-stone-100">
+                    {service.imageUrl ? <img src={service.imageUrl} alt={service.title} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-400">{CATEGORY_LABELS[service.category]}</div>}
+                  </div>
+                  <div className="px-5 pt-5">
+                    <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{CATEGORY_LABELS[service.category]}</p>
+                    <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
+                    <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
+                  </div>
+                </Link>
+                <div className="px-5 pb-5">
                   <div className="mt-4 space-y-1 text-xs text-stone-600">
                     <p>{service.durationMinutes} min slot{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}</p>
                     <p>Deposit to hold slot: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>

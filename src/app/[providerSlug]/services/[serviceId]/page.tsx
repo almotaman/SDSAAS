@@ -1,0 +1,203 @@
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
+import StudioLocationButtons from '@/components/StudioLocationButtons';
+import ServiceDetailBooking from '@/components/ServiceDetailBooking';
+import { findProviderBySlug, getProviderCatalog } from '@/lib/appwriteServer';
+import { calculateDepositAmount, type ServiceCategory } from '@/types/booking';
+
+const CATEGORY_LABELS: Record<ServiceCategory, string> = {
+  makeup: 'Makeup',
+  hair: 'Hair',
+  bridal: 'Bridal Package',
+  dress_rental: 'Dress rental',
+  thobe_rental: 'Thobe rental',
+};
+
+function slugify(value: string): string {
+  return value
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function formatPrice(value: number): string {
+  return `${new Intl.NumberFormat('en').format(value)} SDG`;
+}
+
+function getDeposit(fullPrice: number, depositAmount: number, depositPercent: number): number {
+  return Math.min(fullPrice, depositAmount > 0 ? depositAmount : calculateDepositAmount(fullPrice, depositPercent));
+}
+
+function durationLabel(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  if (hours && remainder) return `${hours} hr ${remainder} min`;
+  if (hours) return `${hours} ${hours === 1 ? 'hour' : 'hours'}`;
+  return `${minutes} mins`;
+}
+
+function formatTime(value: string): string {
+  const [hour, minute] = value.split(':').map(Number);
+  const suffix = hour >= 12 ? 'PM' : 'AM';
+  return `${hour % 12 || 12}:${String(minute).padStart(2, '0')} ${suffix}`;
+}
+
+function workingDaysLabel(days: string[]): string {
+  const labels: Record<string, string> = {
+    sunday: 'Sun', monday: 'Mon', tuesday: 'Tue', wednesday: 'Wed',
+    thursday: 'Thu', friday: 'Fri', saturday: 'Sat',
+  };
+  return days.map((day) => labels[day.toLowerCase()] ?? labels[day.slice(0, 3).toLowerCase()] ?? day).join(', ');
+}
+
+export default async function ServiceDetailPage({
+  params,
+}: {
+  params: Promise<{ providerSlug: string; serviceId: string }>;
+}) {
+  const { providerSlug, serviceId } = await params;
+  const provider = await findProviderBySlug(providerSlug);
+  if (!provider) notFound();
+
+  const catalog = await getProviderCatalog(provider);
+  const service = catalog.services.find((item) =>
+    item.$id === serviceId || slugify(item.title) === serviceId,
+  );
+  if (!service) notFound();
+
+  const deposit = getDeposit(service.fullPrice, service.depositAmount, provider.depositPercent);
+  const relatedPortfolio = catalog.portfolio.filter((item) =>
+    item.serviceId === service.$id || (!item.serviceId && item.category === service.category),
+  );
+  const otherServices = catalog.services.filter((item) => item.$id !== service.$id).slice(0, 3);
+  const workingDays = workingDaysLabel(provider.workingDays ?? []);
+
+  return (
+    <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor || '#8b5e68' } as React.CSSProperties}>
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-[#FAF8F5]/90 backdrop-blur-md">
+        <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:min-h-[76px] sm:gap-4 sm:px-8 sm:py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+            <Link href={`/${encodeURIComponent(provider.slug)}/`} className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full px-2 text-sm font-bold text-ink transition hover:bg-white/70 sm:gap-3 sm:px-3">
+              <ArrowLeft size={19} className="shrink-0" />
+              <span className="truncate">Back to <span className="hidden sm:inline">{provider.name}</span><span className="sm:hidden">shop</span></span>
+            </Link>
+            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full font-display text-sm font-semibold text-white sm:h-11 sm:w-11 sm:text-base" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+              {provider.logoUrl ? <img src={provider.logoUrl} alt="" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+            </span>
+          </div>
+          <ServiceDetailBooking provider={provider} service={service} compact />
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 py-5 sm:px-8">
+        <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
+          <Link href={`/${encodeURIComponent(provider.slug)}/`} className="hover:text-ink">{provider.name}</Link>
+          <span aria-hidden="true">/</span>
+          <Link href={`/${encodeURIComponent(provider.slug)}/#services`} className="hover:text-ink">Services & Rentals</Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-semibold text-ink">{service.title}</span>
+        </nav>
+      </div>
+
+      <section className="mx-auto grid max-w-7xl gap-8 px-4 pb-14 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:items-start">
+        <div className="overflow-hidden rounded-3xl bg-stone-100">
+          {service.imageUrl ? (
+            <img src={service.imageUrl} alt={service.title} className="max-h-[42rem] min-h-72 w-full object-cover" />
+          ) : (
+            <div className="grid min-h-72 place-items-center text-stone-400">{CATEGORY_LABELS[service.category]}</div>
+          )}
+        </div>
+        <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-8">
+          <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{CATEGORY_LABELS[service.category]}</span>
+          <h1 className="mt-4 font-display text-4xl leading-tight sm:text-5xl">{service.title}</h1>
+          <p className="mt-4 whitespace-pre-line text-sm leading-7 text-stone-600">
+            {service.description || 'Contact the studio for more details about this service or rental.'}
+          </p>
+
+          <section aria-labelledby="service-pricing" className="mt-7 rounded-2xl bg-stone-50 p-4 sm:p-5">
+            <h2 id="service-pricing" className="font-display text-2xl">Price & deposit</h2>
+            <div className="mt-4 space-y-3 text-sm">
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong>{formatPrice(service.fullPrice)}</strong></p>
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong>{formatPrice(deposit)}</strong></p>
+              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-bold"><span>Remaining balance due at your visit</span><span>{formatPrice(Math.max(0, service.fullPrice - deposit))}</span></p>
+            </div>
+          </section>
+
+          <section aria-labelledby="service-timing" className="mt-6">
+            <h2 id="service-timing" className="font-display text-2xl">Timing & location</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl bg-stone-50 p-4">
+                <p className="text-xs font-semibold text-stone-500">Time needed</p>
+                <p className="mt-1 font-semibold">{durationLabel(service.durationMinutes)}</p>
+                {service.bufferMinutes > 0 && <p className="mt-1 text-xs text-stone-500">Plus {durationLabel(service.bufferMinutes)} cleanup / prep time</p>}
+              </div>
+              <div className="rounded-2xl bg-stone-50 p-4">
+                <p className="text-xs font-semibold text-stone-500">Open days & hours</p>
+                <p className="mt-1 font-semibold">{workingDays || 'Ask the studio'}</p>
+                <p className="mt-1 text-xs text-stone-500">{provider.is24Hours ? 'Open 24/7' : `${formatTime(provider.openTime ?? '09:00')} – ${formatTime(provider.closeTime ?? '21:00')}`}</p>
+              </div>
+            </div>
+            <div className="mt-3 rounded-2xl bg-stone-50 p-4">
+              <p className="font-semibold">Studio {provider.studioAddress ? `· ${provider.studioAddress}` : ''}</p>
+              <p className="mt-1 text-xs text-stone-500">{provider.offersHomeService ? 'Studio or home service available.' : 'Studio visit available.'}</p>
+              <StudioLocationButtons
+                className="mt-3"
+                location={{
+                  name: provider.name,
+                  address: provider.studioAddress,
+                  mapsUrl: provider.studioMapsUrl,
+                  lat: provider.studioLat,
+                  lng: provider.studioLng,
+                }}
+              />
+            </div>
+          </section>
+
+          <div className="mt-7">
+            <ServiceDetailBooking provider={provider} service={service} />
+          </div>
+          <p className="mt-3 text-xs leading-5 text-stone-500">Choose a date and time in the booking window. Your slot is held once the studio confirms your request.</p>
+        </div>
+      </section>
+
+      {relatedPortfolio.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-12 sm:px-8">
+          <p className="eyebrow">Lookbook</p>
+          <h2 className="section-title">Related photos</h2>
+          <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {relatedPortfolio.slice(0, 4).map((item) => (
+              <figure key={item.$id} className="overflow-hidden rounded-2xl bg-white">
+                <img src={item.imageUrl} alt={item.title} className="aspect-square w-full object-cover" />
+                <figcaption className="p-3 text-sm font-semibold">{item.title}</figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {otherServices.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pb-16 sm:px-8">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div><p className="eyebrow">Explore the studio</p><h2 className="section-title">More from {provider.name}</h2></div>
+            <Link href={`/${encodeURIComponent(provider.slug)}/#services`} className="text-sm font-semibold underline underline-offset-4">See all services</Link>
+          </div>
+          <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {otherServices.map((item) => (
+              <Link key={item.$id} href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(item.$id)}/`} className="overflow-hidden rounded-2xl bg-white transition hover:-translate-y-0.5 hover:shadow-md">
+                {item.imageUrl ? <img src={item.imageUrl} alt="" className="aspect-[1.4/1] w-full object-cover" /> : <div className="grid aspect-[1.4/1] place-items-center bg-stone-100 text-sm text-stone-500">{CATEGORY_LABELS[item.category]}</div>}
+                <div className="p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[item.category]}</p>
+                  <h3 className="mt-1 font-display text-xl">{item.title}</h3>
+                  <p className="mt-2 text-sm font-semibold">{formatPrice(item.fullPrice)}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </main>
+  );
+}
