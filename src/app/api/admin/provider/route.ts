@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
-import { getAppwriteServerServices, Query } from '@/lib/appwriteServer';
+import { getAppwriteServerServices, listAllRows, Query } from '@/lib/appwriteServer';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
@@ -28,29 +28,27 @@ export async function PATCH(request: Request) {
       if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 128) {
         return NextResponse.json({ error: 'Please enter a business name up to 128 characters.' }, { status: 400 });
       }
-      data.name = body.name.trim();
-    }
-    if (body.slug !== undefined) {
-      if (typeof body.slug !== 'string' || body.slug.length > 128) {
-        return NextResponse.json({ error: 'Enter a valid shop link.' }, { status: 400 });
-      }
-      const slug = normalizeProviderSlug(body.slug);
-      if (!slug || slug.length < 3 || slug.length > 64) {
-        return NextResponse.json({ error: 'Shop link must be 3–64 characters using letters, numbers, and hyphens.' }, { status: 400 });
-      }
-      if (isReservedProviderSlug(slug)) {
-        return NextResponse.json({ error: 'That shop link cannot be used. Please choose another one.' }, { status: 400 });
-      }
+      const name = body.name.trim();
+      data.name = name;
+
+      const fallbackSlug = `studio-${provider.$id.slice(0, 6)}`;
+      const normalizedNameSlug = normalizeProviderSlug(name);
+      const baseSlug = !normalizedNameSlug || isReservedProviderSlug(normalizedNameSlug)
+        ? fallbackSlug
+        : normalizedNameSlug.slice(0, 116).replace(/-+$/g, '') || fallbackSlug;
+
       const { tablesDB, databaseId } = getAppwriteServerServices();
-      const existing = await tablesDB.listRows<Provider & Models.Row>(databaseId, 'providers', [
-        Query.equal('slug', slug),
-        Query.limit(1),
-      ]);
-      const taken = existing.rows.find((row) => row.$id !== provider.$id);
-      if (taken) {
-        return NextResponse.json({ error: 'That shop link is already taken—try adding your city or a number.' }, { status: 409 });
+      let candidate = baseSlug;
+      let suffix = 2;
+      while (true) {
+        const existing = await listAllRows<Provider & Models.Row>(tablesDB, databaseId, 'providers', [
+          Query.equal('slug', candidate),
+        ]);
+        if (!existing.some((row) => row.$id !== provider.$id)) break;
+        candidate = `${baseSlug.slice(0, Math.max(1, 123 - String(suffix).length)).replace(/-+$/g, '')}-${suffix}`;
+        suffix += 1;
       }
-      data.slug = slug;
+      data.slug = candidate;
     }
     if (body.tagline !== undefined) {
       if (typeof body.tagline !== 'string' || body.tagline.length > 256) {
