@@ -312,6 +312,18 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function uploadServiceImage(file: File, serviceId?: string): Promise<string> {
+    const formData = new FormData();
+    formData.append('image', file, file.name);
+    if (serviceId) formData.append('serviceId', serviceId);
+    const result = await adminFetch<{ imageUrl: string }>('/api/admin/services/image/', {
+      method: 'POST',
+      body: formData,
+    });
+    if (!result.imageUrl) throw new Error('We could not upload that photo. Please try again.');
+    return result.imageUrl;
+  }
+
   async function saveService(serviceId: string | undefined, formData: FormData) {
     const body = {
       title: String(formData.get('title') ?? '').trim(),
@@ -324,11 +336,11 @@ export default function AdminDashboardPage() {
       description: String(formData.get('description') ?? '').trim(),
     };
     try {
-      await adminFetch(
+      const result = await adminFetch<{ warning?: string }>(
         serviceId ? `/api/admin/services/${encodeURIComponent(serviceId)}/` : '/api/admin/services/',
         { method: serviceId ? 'PATCH' : 'POST', body: JSON.stringify(body) },
       );
-      setNotice('Saved!');
+      setNotice(result.warning ?? 'Saved!');
       setServiceEditorOpen(false);
       setEditingService(null);
       await refresh();
@@ -340,8 +352,11 @@ export default function AdminDashboardPage() {
   async function deleteService(serviceId: string) {
     if (!window.confirm('Delete this service or rental? People will no longer be able to book it.')) return;
     try {
-      await adminFetch(`/api/admin/services/${encodeURIComponent(serviceId)}/`, { method: 'DELETE' });
-      setNotice('Saved!');
+      const result = await adminFetch<{ warning?: string }>(
+        `/api/admin/services/${encodeURIComponent(serviceId)}/`,
+        { method: 'DELETE' },
+      );
+      setNotice(result.warning ?? 'Saved!');
       await refresh();
     } catch (deleteError) {
       setError(messageOf(deleteError));
@@ -783,7 +798,11 @@ export default function AdminDashboardPage() {
               <div><p className="eyebrow">A few simple details</p><h2 id="service-editor-title" className="font-display text-3xl">{editingService ? 'Edit service' : 'Add something new'}</h2></div>
               <button type="button" aria-label="Close" onClick={() => { setServiceEditorOpen(false); setEditingService(null); }} className="icon-button"><X size={18} /></button>
             </header>
-            <ServiceForm service={editingService ?? undefined} onSave={(form) => saveService(editingService?.$id, form)} />
+            <ServiceForm
+              service={editingService ?? undefined}
+              onUpload={(file, serviceId) => uploadServiceImage(file, serviceId)}
+              onSave={(form) => saveService(editingService?.$id, form)}
+            />
           </section>
         </div>
       )}
@@ -805,7 +824,19 @@ export default function AdminDashboardPage() {
   );
 }
 
-function ServiceForm({ service, onSave }: { service?: Service; onSave: (formData: FormData) => void }) {
+function ServiceForm({
+  service,
+  onUpload,
+  onSave,
+}: {
+  service?: Service;
+  onUpload: (file: File, serviceId?: string) => Promise<string>;
+  onSave: (formData: FormData) => void;
+}) {
+  const [imageUrl, setImageUrl] = useState(service?.imageUrl ?? '');
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const photoInput = useRef<HTMLInputElement | null>(null);
   const durations = [
     [30, '30 mins'],
     [45, '45 mins'],
@@ -831,9 +862,54 @@ function ServiceForm({ service, onSave }: { service?: Service; onSave: (formData
       <label className="text-sm font-bold text-stone-700 sm:col-span-2">Cleanup / prep break after<select name="bufferMinutes" defaultValue={breaks.some(([value]) => value === service?.bufferMinutes) ? service?.bufferMinutes : 0} className="field-input mt-2">{service && !breaks.some(([value]) => value === service.bufferMinutes) && <option value={service.bufferMinutes}>{durationLabel(service.bufferMinutes)}</option>}{breaks.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><span className="mt-1 block text-xs font-normal text-stone-500">Time to tidy up before the next client.</span></label>
       <label className="text-sm font-bold text-stone-700">Full Price<input name="fullPrice" type="number" min="0" step="0.01" required defaultValue={service?.fullPrice ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The full amount for this service or rental.</span></label>
       <label className="text-sm font-bold text-stone-700">Deposit Required<input name="depositAmount" type="number" min="0" step="0.01" required defaultValue={service?.depositAmount ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Enter 0 to use your usual deposit percent.</span></label>
-      <label className="text-sm font-bold text-stone-700 sm:col-span-2">Photo link (optional)<input name="imageUrl" type="url" maxLength={2048} defaultValue={service?.imageUrl ?? ''} placeholder="Paste a photo link" className="field-input mt-2" /></label>
+      <div className="sm:col-span-2">
+        <p className="text-sm font-bold text-stone-700">Service / Rental Photo</p>
+        <input type="hidden" name="imageUrl" value={imageUrl} />
+        {imageUrl && (
+          <div className="mt-2 flex flex-wrap items-center gap-4 rounded-2xl bg-stone-50 p-3">
+            <img src={imageUrl} alt="Service or rental preview" className="h-28 w-28 rounded-xl object-cover" />
+            <button type="button" onClick={() => { setImageUrl(''); setPhotoError(''); }} className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm font-bold text-rose-800">
+              Remove Photo
+            </button>
+          </div>
+        )}
+        <div className="mt-3 flex flex-wrap gap-3">
+          <button type="button" onClick={() => photoInput.current?.click()} disabled={uploadingPhoto} className="primary-button flex items-center justify-center gap-2 bg-ink disabled:opacity-60">
+            <Upload size={17} />{uploadingPhoto ? 'Uploading…' : 'Upload Photo'}
+          </button>
+          <input
+            ref={photoInput}
+            type="file"
+            accept="image/*"
+            className="sr-only"
+            onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (!file) return;
+              setUploadingPhoto(true);
+              setPhotoError('');
+              void onUpload(file, service?.$id)
+                .then(setImageUrl)
+                .catch((uploadError: unknown) => setPhotoError(messageOf(uploadError)))
+                .finally(() => setUploadingPhoto(false));
+            }}
+          />
+        </div>
+        <label className="mt-3 block text-xs font-semibold text-stone-600">Or paste a photo link
+          <input
+            type="text"
+            inputMode="url"
+            maxLength={2048}
+            value={imageUrl}
+            onChange={(event) => setImageUrl(event.target.value)}
+            placeholder="https://…"
+            className="field-input mt-2"
+          />
+        </label>
+        {photoError && <p role="alert" className="mt-2 text-sm font-semibold text-rose-700">{photoError}</p>}
+      </div>
       <label className="text-sm font-bold text-stone-700 sm:col-span-2">A few words about it (optional)<textarea name="description" rows={3} maxLength={4096} defaultValue={service?.description ?? ''} placeholder="What should clients know?" className="field-input mt-2" /></label>
-      <button type="submit" className="primary-button bg-ink sm:col-span-2">{service ? 'Save Changes' : 'Add Service'}</button>
+      <button type="submit" disabled={uploadingPhoto} className="primary-button bg-ink sm:col-span-2 disabled:opacity-60">{service ? 'Save Changes' : 'Add Service'}</button>
     </form>
   );
 }
