@@ -5,8 +5,8 @@ import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
 const CATEGORIES = ['makeup', 'hair', 'bridal', 'dress_rental', 'thobe_rental'] as const;
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif']);
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 function validImageUrl(value: string): boolean {
   try {
@@ -83,7 +83,7 @@ export async function PATCH(
     const imageEntry = formData?.get('image');
     if (imageEntry instanceof File && imageEntry.size > 0) {
       if (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(imageEntry.type)) {
-        return NextResponse.json({ error: 'Upload a JPG, PNG, WebP, GIF, or AVIF image up to 10 MB.' }, { status: 400 });
+        return NextResponse.json({ error: 'Upload a compressed JPG or WebP image under 4 MB.' }, { status: 400 });
       }
       const { storage, portfolioBucketId } = getAppwriteServerServices();
       const file = await storage.createFile(portfolioBucketId, ID.unique(), imageEntry);

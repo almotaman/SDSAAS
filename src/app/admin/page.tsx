@@ -1,12 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
 import { AlertCircle, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+import { compressImage } from '@/lib/compressImage';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service, type ServiceCategory } from '@/types/booking';
 
@@ -157,7 +158,6 @@ export default function AdminDashboardPage() {
   const [serviceEditorOpen, setServiceEditorOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
-  const [showImageLink, setShowImageLink] = useState(false);
   const [businessName, setBusinessName] = useState('');
   const [workingDays, setWorkingDays] = useState<string[] | null>(null);
   const [openTime, setOpenTime] = useState('09:00');
@@ -394,14 +394,27 @@ export default function AdminDashboardPage() {
   }
 
   async function uploadServiceImage(file: File, serviceId?: string): Promise<string> {
+    const compressed = await compressImage(file);
     const formData = new FormData();
-    formData.append('image', file, file.name);
+    formData.append('image', compressed, compressed.name);
     if (serviceId) formData.append('serviceId', serviceId);
     const result = await adminFetch<{ imageUrl: string }>('/api/admin/services/image/', {
       method: 'POST',
       body: formData,
     });
     if (!result.imageUrl) throw new Error('We could not upload that photo. Please try again.');
+    return result.imageUrl;
+  }
+
+  async function uploadPortfolioImage(file: File): Promise<string> {
+    const compressed = await compressImage(file);
+    const formData = new FormData();
+    formData.set('image', compressed, compressed.name);
+    const result = await adminFetch<{ imageUrl: string }>('/api/admin/portfolio/image/', {
+      method: 'POST',
+      body: formData,
+    });
+    if (!result.imageUrl) throw new Error('The photo uploaded, but no image link was returned. Please try again.');
     return result.imageUrl;
   }
 
@@ -445,18 +458,25 @@ export default function AdminDashboardPage() {
   }
 
   async function addPortfolioItem(formData: FormData) {
+    setError('');
     try {
       await adminFetch('/api/admin/portfolio/', { method: 'POST', body: formData });
       setNotice('Saved!');
-      setShowImageLink(false);
       await refresh();
     } catch (saveError) {
-      setError(messageOf(saveError));
+      const message = saveError instanceof Error ? saveError.message : 'The photo could not be added. Please try again.';
+      setError(message);
+      throw new Error(message);
     }
   }
 
   async function updatePortfolioItem(itemId: string, formData: FormData) {
     try {
+      const image = formData.get('image');
+      if (image instanceof File && image.size > 0) {
+        const compressed = await compressImage(image);
+        formData.set('image', compressed, compressed.name);
+      }
       const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, {
         method: 'PATCH',
         body: formData,
@@ -546,8 +566,8 @@ export default function AdminDashboardPage() {
     setError('');
     setNotice('');
     const formData = new FormData();
-    formData.set('logo', file);
     try {
+      formData.set('logo', await compressImage(file));
       const result = await adminFetch<{ provider: Provider; warning?: string }>('/api/admin/provider/logo/', {
         method: 'POST',
         body: formData,
@@ -755,20 +775,7 @@ export default function AdminDashboardPage() {
               <p className="eyebrow">Show your beautiful work</p>
               <h2 className="section-title">Photos / Lookbook</h2>
             </div>
-            <form action={(form) => void addPortfolioItem(form)} className="mb-6 grid gap-4 rounded-3xl border-2 border-dashed border-rose-200 bg-white p-5 sm:grid-cols-2">
-              <label className="grid min-h-44 cursor-pointer place-items-center rounded-2xl bg-rose-50 p-5 text-center sm:col-span-2">
-                <span><Upload size={30} className="mx-auto text-rose-700" /><strong className="mt-2 block text-lg">Upload Photo</strong><span className="mt-1 block text-xs text-stone-500">Tap here to choose a photo</span></span>
-                <input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" required={!showImageLink} className="sr-only" />
-              </label>
-              <button type="button" onClick={() => setShowImageLink((value) => !value)} className="text-sm font-semibold text-rose-800 underline underline-offset-2 sm:col-span-2">
-                {showImageLink ? 'Hide image link' : 'Or paste image link'}
-              </button>
-              {showImageLink && <label className="text-sm font-semibold text-stone-700 sm:col-span-2">Image link<input name="imageUrl" type="url" maxLength={2048} placeholder="https://…" required={showImageLink} className="field-input mt-2" /></label>}
-              <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} placeholder="For example, Soft glam look" className="field-input mt-2" /></label>
-              <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" className="field-input mt-2">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-              <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" /> Show this photo first</label>
-              <button type="submit" className="primary-button bg-ink sm:col-span-2">Add Photo</button>
-            </form>
+            <PortfolioUploadForm onUpload={uploadPortfolioImage} onAdd={addPortfolioItem} />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.portfolio.map((item) => (
                 <article key={item.$id} className="overflow-hidden rounded-3xl bg-white shadow-sm">
@@ -819,7 +826,7 @@ export default function AdminDashboardPage() {
                       <input
                         ref={logoFileInput}
                         type="file"
-                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                        accept="image/*"
                         onChange={(event) => void saveLogo(event.target.files?.[0])}
                         className="sr-only"
                         aria-label="Choose shop logo photo"
@@ -827,7 +834,7 @@ export default function AdminDashboardPage() {
                       <button type="button" onClick={() => logoFileInput.current?.click()} className="primary-button min-h-11 bg-ink px-5">Upload Logo</button>
                       {data.provider.logoUrl && <button type="button" onClick={() => void removeLogo()} className="min-h-11 rounded-full border border-rose-200 px-5 text-sm font-bold text-rose-800">Remove</button>}
                     </div>
-                    <p className="mt-2 text-xs text-stone-500">JPG, PNG, WebP, GIF or AVIF · up to 5 MB</p>
+                    <p className="mt-2 text-xs text-stone-500">Photos are resized and compressed before upload.</p>
                   </div>
                 </div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -974,6 +981,145 @@ export default function AdminDashboardPage() {
         />
       )}
     </main>
+  );
+}
+
+function PortfolioUploadForm({
+  onUpload,
+  onAdd,
+}: {
+  onUpload: (file: File) => Promise<string>;
+  onAdd: (formData: FormData) => Promise<void>;
+}) {
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [uploadedImageUrl, setUploadedImageUrl] = useState('');
+  const [imageLink, setImageLink] = useState('');
+  const [showImageLink, setShowImageLink] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  function choosePhoto(file: File) {
+    if (!file.type.startsWith('image/')) {
+      setError('Choose an image file to upload.');
+      return;
+    }
+    setError('');
+    setImageLink('');
+    setUploadedImageUrl('');
+    setPreviewUrl(URL.createObjectURL(file));
+    setUploading(true);
+    void onUpload(file)
+      .then(setUploadedImageUrl)
+      .catch((uploadError: unknown) => {
+        setError(uploadError instanceof Error ? uploadError.message : 'The photo could not be uploaded. Please try again.');
+      })
+      .finally(() => setUploading(false));
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault();
+    setDragging(false);
+    const file = event.dataTransfer.files[0];
+    if (file) choosePhoto(file);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      fileInput.current?.click();
+    }
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (uploading || saving) return;
+    const finalImageUrl = imageLink.trim() || uploadedImageUrl;
+    if (!finalImageUrl) {
+      setError('Upload a photo or paste an image link before adding it.');
+      return;
+    }
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    formData.set('imageUrl', finalImageUrl);
+    setSaving(true);
+    setError('');
+    try {
+      await onAdd(formData);
+      form.reset();
+      setPreviewUrl('');
+      setUploadedImageUrl('');
+      setImageLink('');
+      setShowImageLink(false);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'The photo could not be added. Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mb-6 grid gap-4 rounded-3xl border-2 border-dashed border-rose-200 bg-white p-5 sm:grid-cols-2">
+      <input
+        ref={fileInput}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        aria-label="Choose a lookbook photo"
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) choosePhoto(file);
+        }}
+      />
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label="Upload Photo. Click or drop an image here."
+        onClick={() => fileInput.current?.click()}
+        onKeyDown={handleKeyDown}
+        onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+        onDragOver={(event) => event.preventDefault()}
+        onDragLeave={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={handleDrop}
+        className={`relative grid min-h-44 cursor-pointer place-items-center overflow-hidden rounded-2xl p-5 text-center sm:col-span-2 ${dragging ? 'bg-rose-100 ring-2 ring-rose-400' : 'bg-rose-50'}`}
+      >
+        {previewUrl ? (
+          <img src={previewUrl} alt="Selected lookbook photo preview" className="absolute inset-0 h-full w-full object-contain" />
+        ) : (
+          <span><Upload size={30} className="mx-auto text-rose-700" /><strong className="mt-2 block text-lg">Upload Photo</strong><span className="mt-1 block text-xs text-stone-500">Click here or drop a photo</span></span>
+        )}
+        {uploading && (
+          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-ink/80 px-4 py-3 text-sm font-semibold text-white">
+            <LoaderCircle size={18} className="animate-spin" /> Uploading photo…
+          </span>
+        )}
+      </div>
+      {previewUrl && <button type="button" onClick={() => { setPreviewUrl(''); setUploadedImageUrl(''); setError(''); }} className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm font-bold text-rose-800 sm:col-span-2">Remove Photo</button>}
+      <button type="button" onClick={() => setShowImageLink((value) => !value)} className="text-sm font-semibold text-rose-800 underline underline-offset-2 sm:col-span-2">
+        {showImageLink ? 'Hide image link' : 'Or paste image link'}
+      </button>
+      {showImageLink && (
+        <label className="text-sm font-semibold text-stone-700 sm:col-span-2">Image link
+          <input type="url" maxLength={2048} value={imageLink} onChange={(event) => setImageLink(event.target.value)} placeholder="https://…" required={!uploadedImageUrl} className="field-input mt-2" />
+        </label>
+      )}
+      <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} placeholder="For example, Soft glam look" className="field-input mt-2" /></label>
+      <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" className="field-input mt-2">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+      <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" /> Show this photo first</label>
+      <input type="hidden" name="imageUrl" value={imageLink.trim() || uploadedImageUrl} />
+      {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800 sm:col-span-2">{error}</p>}
+      <button type="submit" disabled={uploading || saving} className="primary-button bg-ink disabled:opacity-60 sm:col-span-2">{uploading ? 'Uploading Photo…' : saving ? 'Adding Photo…' : 'Add Photo'}</button>
+    </form>
   );
 }
 

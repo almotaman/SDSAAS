@@ -5,19 +5,23 @@ import type { PortfolioItem, ServiceCategory } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
 const CATEGORIES: ServiceCategory[] = ['makeup', 'hair', 'bridal', 'dress_rental', 'thobe_rental'];
-const IMAGE_TYPES: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-  'image/gif': 'gif',
-  'image/avif': 'avif',
-};
-const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
+const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 function validImageUrl(value: string): boolean {
+  if (value.length > 2048) return false;
+  if (/^\/api\/portfolio-images\/[^/]+\/?$/.test(value)) {
+    try {
+      const segments = value.split('/').filter(Boolean);
+      decodeURIComponent(segments[segments.length - 1] ?? '');
+      return true;
+    } catch {
+      return false;
+    }
+  }
   try {
     const url = new URL(value);
-    return (url.protocol === 'https:' || url.protocol === 'http:') && value.length <= 2048;
+    return url.protocol === 'https:' || url.protocol === 'http:';
   } catch {
     return false;
   }
@@ -64,8 +68,8 @@ export async function POST(request: Request) {
     if (!hasUpload && !validImageUrl(imageUrl)) {
       return NextResponse.json({ error: 'Upload an image or enter a valid HTTP(S) image URL.' }, { status: 400 });
     }
-    if (hasUpload && (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES[imageEntry.type])) {
-      return NextResponse.json({ error: 'Upload a JPG, PNG, WebP, GIF, or AVIF image up to 10 MB.' }, { status: 400 });
+    if (hasUpload && (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(imageEntry.type))) {
+      return NextResponse.json({ error: 'Upload a compressed JPG or WebP image under 4 MB.' }, { status: 400 });
     }
 
     const { tablesDB, storage, databaseId, portfolioBucketId } = getAppwriteServerServices();
