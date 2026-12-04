@@ -30,6 +30,9 @@ export interface Provider extends AppwriteRecord {
   whatsappNumber: string;
   instagramHandle: string;
   studioAddress: string;
+  studioMapsUrl?: string;
+  studioLat?: number | null;
+  studioLng?: number | null;
   offersHomeService: boolean;
   depositPercent: number;
   workingDays: string[];

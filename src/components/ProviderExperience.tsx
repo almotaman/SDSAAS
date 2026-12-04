@@ -3,6 +3,7 @@
 import { ArrowDown, ArrowUpRight, CalendarDays, Instagram, LoaderCircle, MessageCircle } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import BookingDrawer from '@/components/BookingDrawer';
+import StudioLocationButtons from '@/components/StudioLocationButtons';
 import {
   calculateDepositAmount,
   type PortfolioItem,
@@ -181,6 +182,16 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
             {provider.offersHomeService ? 'Studio and home appointments available.' : 'Studio appointments available.'}
             {provider.studioAddress ? ` ${provider.studioAddress}` : ''}
           </p>
+          <StudioLocationButtons
+            className="mt-4"
+            location={{
+              name: provider.name,
+              address: provider.studioAddress,
+              mapsUrl: provider.studioMapsUrl,
+              lat: provider.studioLat,
+              lng: provider.studioLng,
+            }}
+          />
           <a className="primary-button mt-7" href="#services">Choose a service or rental <ArrowDown className="ml-2" size={15} /></a>
           <p className="mt-5 text-xs text-stone-500">The deposit amount to hold your slot is shown with each service.</p>
         </div>

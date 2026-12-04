@@ -426,6 +426,7 @@ export default function AdminDashboardPage() {
       tagline: String(formData.get('tagline') ?? '').trim(),
       whatsappNumber: String(formData.get('whatsappNumber') ?? '').trim(),
       studioAddress: String(formData.get('studioAddress') ?? '').trim(),
+      studioMapsUrl: String(formData.get('studioMapsUrl') ?? '').trim(),
       offersHomeService: formData.get('offersHomeService') === 'on',
       workingDays: daysToSave,
       slotIntervalMinutes: Number(formData.get('slotIntervalMinutes')),
@@ -707,6 +708,7 @@ export default function AdminDashboardPage() {
                   <label className="text-sm font-bold text-stone-700">Short tagline<input name="tagline" maxLength={256} placeholder="A little line about your business" defaultValue={data.provider.tagline} className="field-input mt-2" /></label>
                   <label className="text-sm font-bold text-stone-700">WhatsApp number<input name="whatsappNumber" required defaultValue={data.provider.whatsappNumber} placeholder="+249…" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Clients use this to message you.</span></label>
                   <label className="text-sm font-bold text-stone-700">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} placeholder="Where clients visit you" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Shown when a client books at your studio.</span></label>
+                  <label className="text-sm font-bold text-stone-700 sm:col-span-2">Google Maps Link<input name="studioMapsUrl" type="text" inputMode="url" maxLength={2048} defaultValue={data.provider.studioMapsUrl ?? ''} placeholder="Paste your Google Maps link or coordinates (lat,lng)" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">This powers the Google Maps, Uber, and DiDi buttons on your shop page and at checkout.</span></label>
                 </div>
                 <label className="mt-5 flex min-h-16 cursor-pointer items-center justify-between gap-4 rounded-2xl bg-rose-50 p-4 text-sm font-bold">
                   <span className="flex items-center gap-3"><Home size={21} /> I also travel to clients’ homes (Home Service)</span>

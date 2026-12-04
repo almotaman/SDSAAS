@@ -3,6 +3,7 @@ import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
+import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -45,6 +46,26 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'The studio address is too long.' }, { status: 400 });
       }
       data.studioAddress = body.studioAddress.trim();
+    }
+    if (body.studioMapsUrl !== undefined) {
+      if (typeof body.studioMapsUrl !== 'string' || body.studioMapsUrl.trim().length > 2048) {
+        return NextResponse.json({ error: 'Enter a Google Maps link up to 2048 characters.' }, { status: 400 });
+      }
+      const studioMapsUrl = body.studioMapsUrl.trim();
+      const coordinates = parseStudioCoordinates(studioMapsUrl);
+      if (studioMapsUrl) {
+        if (!coordinates) {
+          try {
+            const url = new URL(studioMapsUrl);
+            if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('Unsupported link protocol.');
+          } catch {
+            return NextResponse.json({ error: 'Enter a valid Google Maps link or coordinate pair.' }, { status: 400 });
+          }
+        }
+      }
+      data.studioMapsUrl = studioMapsUrl;
+      data.studioLat = coordinates?.lat ?? null;
+      data.studioLng = coordinates?.lng ?? null;
     }
     for (const [field, maximum] of [
       ['instapayHandle', 128],

@@ -11,6 +11,7 @@ import {
   type TimeSlotOption,
 } from '@/types/booking';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
+import StudioLocationButtons from '@/components/StudioLocationButtons';
 
 interface BookingDrawerProps {
   provider: Provider;
@@ -264,6 +265,18 @@ export default function BookingDrawer({
               <p className="mt-2 flex justify-between gap-4"><span className="text-stone-500">Deposit</span><span>{formatPrice(confirmation.depositRequired)}</span></p>
               <p className="mt-2 flex justify-between gap-4 font-semibold"><span>Remaining balance</span><span>{formatPrice(Math.max(0, confirmation.totalPrice - confirmation.depositRequired))}</span></p>
             </div>
+            {confirmation.locationMode === 'studio' && (
+              <StudioLocationButtons
+                className="mb-5 justify-center"
+                location={{
+                  name: provider.name,
+                  address: provider.studioAddress,
+                  mapsUrl: provider.studioMapsUrl,
+                  lat: provider.studioLat,
+                  lng: provider.studioLng,
+                }}
+              />
+            )}
             <a
               className="primary-button w-full"
               href={whatsappUrl}
@@ -393,6 +406,18 @@ export default function BookingDrawer({
                 <p className="mt-2 text-xs leading-5 text-stone-500">
                   {locationMode === 'studio' ? provider.studioAddress : 'The provider will travel to your address.'}
                 </p>
+                {locationMode === 'studio' && (
+                  <StudioLocationButtons
+                    className="mt-3"
+                    location={{
+                      name: provider.name,
+                      address: provider.studioAddress,
+                      mapsUrl: provider.studioMapsUrl,
+                      lat: provider.studioLat,
+                      lng: provider.studioLng,
+                    }}
+                  />
+                )}
                 {locationMode === 'home' && (
                   <div className="mt-3">
                     <label htmlFor="booking-address" className="field-label">Home address</label>
