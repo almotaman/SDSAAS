@@ -139,9 +139,14 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
-          <a href={`/${provider.slug}/`} className="min-w-0">
-            <span className="block truncate font-display text-xl">{provider.name}</span>
-            <span className="block truncate text-[10px] text-stone-500">{provider.tagline}</span>
+          <a href={`/${provider.slug}/`} className="flex min-w-0 items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full font-display text-lg font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+              {provider.logoUrl ? <img src={provider.logoUrl} alt={`${provider.name} logo`} className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-display text-xl">{provider.name}</span>
+              <span className="block truncate text-[10px] text-stone-500">{provider.tagline}</span>
+            </span>
           </a>
           <div className="flex items-center gap-2">
             {provider.instagramHandle && (
@@ -159,6 +164,16 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
 
       <section className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-8 sm:py-14 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:gap-14">
         <div className="order-2 max-w-xl lg:order-1">
+          <div className="mb-5 flex items-center gap-4">
+            <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full font-display text-3xl font-semibold text-white shadow-sm sm:h-24 sm:w-24" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+              {provider.logoUrl ? <img src={provider.logoUrl} alt={`${provider.name} logo`} className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p className="eyebrow">Welcome to</p>
+              <p className="truncate font-display text-2xl sm:text-3xl">{provider.name}</p>
+              <p className="mt-1 line-clamp-2 text-sm text-stone-500">{provider.tagline}</p>
+            </div>
+          </div>
           <p className="eyebrow flex items-center gap-2"><CalendarDays size={13} /> Women’s beauty, styling & rentals</p>
           <h1 className="mt-5 font-display text-5xl leading-[.98] tracking-[-.04em] sm:text-7xl">{provider.name}</h1>
           <p className="mt-5 text-base leading-7 text-stone-600">{provider.tagline}</p>

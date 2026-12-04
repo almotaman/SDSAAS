@@ -108,6 +108,21 @@ function durationLabel(minutes: number): string {
   return `${minutes} mins`;
 }
 
+function formatClockTime(time: string): string {
+  const [hours, minutes] = time.split(':').map(Number);
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  const hour12 = hours % 12 || 12;
+  return `${hour12}:${String(minutes).padStart(2, '0')} ${suffix}`;
+}
+
+function timeOptions(): string[] {
+  return Array.from({ length: 96 }, (_, index) => {
+    const minutes = index * 15;
+    return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+  });
+}
+const CLOCK_TIMES = timeOptions();
+
 async function loadAdminData(): Promise<DashboardState> {
   const [session, bookingResult, serviceResult, portfolioResult] = await Promise.all([
     adminFetch<{ user: AdminUser; provider: Provider }>('/api/admin/session/'),
@@ -132,7 +147,10 @@ export default function AdminDashboardPage() {
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
   const [showImageLink, setShowImageLink] = useState(false);
-  const [workingDays, setWorkingDays] = useState<string[]>([]);
+  const [workingDays, setWorkingDays] = useState<string[] | null>(null);
+  const [openTime, setOpenTime] = useState('09:00');
+  const [closeTime, setCloseTime] = useState('21:00');
+  const [is24Hours, setIs24Hours] = useState(false);
   const [calendarView, setCalendarView] = useState<'day' | 'week'>('week');
   const [calendarDate, setCalendarDate] = useState(() => dateString(new Date()));
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
@@ -144,6 +162,7 @@ export default function AdminDashboardPage() {
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const receiptObjectUrl = useRef<string | null>(null);
+  const logoFileInput = useRef<HTMLInputElement | null>(null);
 
   const refresh = useCallback(async () => {
     setError('');
@@ -166,8 +185,12 @@ export default function AdminDashboardPage() {
   }, [refresh]);
 
   useEffect(() => {
-    if (data?.provider.workingDays) setWorkingDays(data.provider.workingDays);
-  }, [data?.provider.workingDays]);
+    if (!data?.provider) return;
+    setWorkingDays(data.provider.workingDays);
+    setOpenTime(data.provider.openTime ?? '09:00');
+    setCloseTime(data.provider.closeTime ?? '21:00');
+    setIs24Hours(data.provider.is24Hours ?? false);
+  }, [data?.provider]);
 
   useEffect(() => {
     const booking = selectedBooking;
@@ -369,6 +392,19 @@ export default function AdminDashboardPage() {
 
   async function saveSettings(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setError('');
+    setNotice('');
+    const daysToSave = workingDays ?? data?.provider.workingDays ?? [];
+    if (daysToSave.length === 0) {
+      setError('Choose at least one day when your business is open.');
+      setNotice('');
+      return;
+    }
+    if (!is24Hours && closeTime <= openTime) {
+      setError('Choose a closing time later than your opening time.');
+      setNotice('');
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const body = {
       name: String(formData.get('name') ?? '').trim(),
@@ -376,9 +412,12 @@ export default function AdminDashboardPage() {
       whatsappNumber: String(formData.get('whatsappNumber') ?? '').trim(),
       studioAddress: String(formData.get('studioAddress') ?? '').trim(),
       offersHomeService: formData.get('offersHomeService') === 'on',
-      workingDays,
+      workingDays: daysToSave,
       slotIntervalMinutes: Number(formData.get('slotIntervalMinutes')),
       depositPercent: Number(formData.get('depositPercent')),
+      openTime,
+      closeTime,
+      is24Hours,
       instapayHandle: String(formData.get('instapayHandle') ?? '').trim(),
       vodafoneCashNumber: String(formData.get('vodafoneCashNumber') ?? '').trim(),
       bankakAccount: String(formData.get('bankakAccount') ?? '').trim(),
@@ -389,6 +428,40 @@ export default function AdminDashboardPage() {
       await refresh();
     } catch (saveError) {
       setError(messageOf(saveError));
+    }
+  }
+
+  async function saveLogo(file: File | undefined) {
+    if (!file) return;
+    setError('');
+    setNotice('');
+    const formData = new FormData();
+    formData.set('logo', file);
+    try {
+      const result = await adminFetch<{ provider: Provider; warning?: string }>('/api/admin/provider/logo/', {
+        method: 'POST',
+        body: formData,
+      });
+      setData((current) => current ? { ...current, provider: result.provider } : current);
+      setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
+    } catch (uploadError) {
+      setError(messageOf(uploadError));
+    } finally {
+      if (logoFileInput.current) logoFileInput.current.value = '';
+    }
+  }
+
+  async function removeLogo() {
+    setError('');
+    setNotice('');
+    try {
+      const result = await adminFetch<{ provider: Provider; warning?: string }>('/api/admin/provider/logo/', {
+        method: 'DELETE',
+      });
+      setData((current) => current ? { ...current, provider: result.provider } : current);
+      setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
+    } catch (removeError) {
+      setError(messageOf(removeError));
     }
   }
 
@@ -426,7 +499,10 @@ export default function AdminDashboardPage() {
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
           <div className="min-w-0">
             <p className="eyebrow">Your business</p>
-            <h1 className="truncate font-display text-2xl sm:text-3xl">{data.provider.name}</h1>
+            <div className="flex items-center gap-3">
+              <ProviderAvatar provider={data.provider} className="h-12 w-12 text-lg" />
+              <h1 className="truncate font-display text-2xl sm:text-3xl">{data.provider.name}</h1>
+            </div>
             <p className="mt-1 truncate text-xs text-stone-500">A lovely space to manage your appointments</p>
           </div>
           <div className="flex items-center gap-2">
@@ -591,6 +667,26 @@ export default function AdminDashboardPage() {
             <form onSubmit={saveSettings} className="space-y-5">
               <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
                 <h3 className="font-display text-2xl">Shop Info</h3>
+                <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl bg-stone-50 p-5 text-center sm:flex-row sm:text-left">
+                  <ProviderAvatar provider={data.provider} className="h-28 w-28 text-4xl" />
+                  <div className="flex-1">
+                    <h4 className="font-display text-xl">Shop Logo / Profile Photo</h4>
+                    <p className="mt-1 text-sm text-stone-500">Shows on your shop page and in the main directory.</p>
+                    <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
+                      <input
+                        ref={logoFileInput}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                        onChange={(event) => void saveLogo(event.target.files?.[0])}
+                        className="sr-only"
+                        aria-label="Choose shop logo photo"
+                      />
+                      <button type="button" onClick={() => logoFileInput.current?.click()} className="primary-button min-h-11 bg-ink px-5">Upload Logo</button>
+                      {data.provider.logoUrl && <button type="button" onClick={() => void removeLogo()} className="min-h-11 rounded-full border border-rose-200 px-5 text-sm font-bold text-rose-800">Remove</button>}
+                    </div>
+                    <p className="mt-2 text-xs text-stone-500">JPG, PNG, WebP, GIF or AVIF · up to 5 MB</p>
+                  </div>
+                </div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-bold text-stone-700">Business name<input name="name" required maxLength={128} defaultValue={data.provider.name} className="field-input mt-2" /></label>
                   <label className="text-sm font-bold text-stone-700">Short tagline<input name="tagline" maxLength={256} placeholder="A little line about your business" defaultValue={data.provider.tagline} className="field-input mt-2" /></label>
@@ -618,14 +714,56 @@ export default function AdminDashboardPage() {
                 <p className="mt-1 text-sm text-stone-500">Tap each day you are open.</p>
                 <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7">
                   {DAYS.map(([day, shortLabel], index) => {
-                    const selected = isDaySelected(workingDays.length ? workingDays : data.provider.workingDays, day, index);
+                    const selectedDays = workingDays ?? data.provider.workingDays;
+                    const selected = isDaySelected(selectedDays, day, index);
                     return <button key={day} type="button" aria-pressed={selected} onClick={() => {
-                      const current = workingDays.length ? workingDays : data.provider.workingDays;
+                      const current = workingDays ?? data.provider.workingDays;
                       setWorkingDays(selected
                         ? current.filter((value) => !isDaySelected([value], day, index))
                         : [...current, day]);
                     }} className={`min-h-14 rounded-2xl text-sm font-bold ${selected ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600'}`}>{shortLabel}</button>;
                   })}
+                </div>
+                <div className="mt-6 border-t border-stone-100 pt-5">
+                  <p className="text-sm font-bold text-stone-700">Open Hours</p>
+                  <p className="mt-1 text-xs text-stone-500">Pick the times that work for your business.</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {[
+                      { label: '9 AM – 5 PM', onClick: () => { setOpenTime('09:00'); setCloseTime('17:00'); setIs24Hours(false); }, active: !is24Hours && openTime === '09:00' && closeTime === '17:00' },
+                      { label: '12 PM – 9 PM', onClick: () => { setOpenTime('12:00'); setCloseTime('21:00'); setIs24Hours(false); }, active: !is24Hours && openTime === '12:00' && closeTime === '21:00' },
+                      { label: '24/7 (Open All Day)', onClick: () => setIs24Hours(true), active: is24Hours },
+                      { label: 'Custom', onClick: () => setIs24Hours(false), active: !is24Hours && !(openTime === '09:00' && closeTime === '17:00') && !(openTime === '12:00' && closeTime === '21:00') },
+                    ].map((preset) => (
+                      <button key={preset.label} type="button" aria-pressed={preset.active} onClick={preset.onClick} className={`min-h-12 rounded-2xl border px-3 text-xs font-bold sm:text-sm ${preset.active ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-200 bg-stone-50 text-stone-700'}`}>{preset.label}</button>
+                    ))}
+                  </div>
+                  <label className="mt-4 flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold">
+                    <span>We are open 24/7</span>
+                    <input type="checkbox" checked={is24Hours} onChange={(event) => setIs24Hours(event.target.checked)} className="h-6 w-6 accent-emerald-600" />
+                  </label>
+                  {is24Hours ? (
+                    <p className="mt-3 rounded-2xl bg-emerald-100 p-4 text-sm font-semibold text-emerald-950">Open 24/7 — customers can book any time slot on your open days.</p>
+                  ) : (
+                    <>
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        <label className="text-sm font-bold text-stone-700">Opens at
+                          <select value={openTime} onChange={(event) => setOpenTime(event.target.value)} className="field-input mt-2">
+                            {!CLOCK_TIMES.includes(openTime) && <option value={openTime}>{formatClockTime(openTime)}</option>}
+                            {CLOCK_TIMES.map((time) => <option key={time} value={time}>{formatClockTime(time)}</option>)}
+                          </select>
+                        </label>
+                        <label className="text-sm font-bold text-stone-700">Closes at
+                          <select value={closeTime} onChange={(event) => setCloseTime(event.target.value)} className="field-input mt-2">
+                            {!CLOCK_TIMES.includes(closeTime) && <option value={closeTime}>{formatClockTime(closeTime)}</option>}
+                            {CLOCK_TIMES.map((time) => <option key={time} value={time}>{formatClockTime(time)}</option>)}
+                          </select>
+                        </label>
+                      </div>
+                      <p className="mt-3 rounded-2xl bg-stone-50 p-4 text-sm text-stone-700">
+                        Open {formatClockTime(openTime)} to {formatClockTime(closeTime)} on selected days.
+                      </p>
+                    </>
+                  )}
                 </div>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-bold text-stone-700">Time slot spacing<select name="slotIntervalMinutes" defaultValue={[30, 60, 120].includes(data.provider.slotIntervalMinutes) ? data.provider.slotIntervalMinutes : 30} className="field-input mt-2"><option value="30">Every 30 mins</option><option value="60">Every 1 hour</option><option value="120">Every 2 hours</option></select></label>
@@ -697,6 +835,19 @@ function ServiceForm({ service, onSave }: { service?: Service; onSave: (formData
       <label className="text-sm font-bold text-stone-700 sm:col-span-2">A few words about it (optional)<textarea name="description" rows={3} maxLength={4096} defaultValue={service?.description ?? ''} placeholder="What should clients know?" className="field-input mt-2" /></label>
       <button type="submit" className="primary-button bg-ink sm:col-span-2">{service ? 'Save Changes' : 'Add Service'}</button>
     </form>
+  );
+}
+
+function ProviderAvatar({ provider, className }: { provider: Provider; className: string }) {
+  return (
+    <span
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-semibold text-white ${className}`}
+      style={{ backgroundColor: provider.accentColor || '#8b5e68' }}
+    >
+      {provider.logoUrl
+        ? <img src={provider.logoUrl} alt={`${provider.name} logo`} className="h-full w-full object-cover" />
+        : provider.name.trim().charAt(0).toUpperCase()}
+    </span>
   );
 }
 

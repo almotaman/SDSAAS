@@ -51,9 +51,16 @@ export default function ProviderDirectory() {
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {providers.map((provider) => (
             <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
-              <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{provider.offersHomeService ? 'Studio + home appointments' : 'Studio appointments'}</p>
-              <h3 className="mt-3 font-display text-2xl">{provider.name}</h3>
-              <p className="mt-2 line-clamp-2 text-sm leading-6 text-stone-600">{provider.tagline}</p>
+              <div className="flex items-center gap-4">
+                <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+                  {provider.logoUrl ? <img src={provider.logoUrl} alt={`${provider.name} logo`} className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{provider.offersHomeService ? 'Studio + home appointments' : 'Studio appointments'}</p>
+                  <h3 className="mt-1 truncate font-display text-2xl">{provider.name}</h3>
+                  <p className="mt-1 line-clamp-2 text-sm leading-6 text-stone-600">{provider.tagline}</p>
+                </div>
+              </div>
               <span className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent)]" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
                 View services & available slots <ArrowUpRight size={14} />
               </span>

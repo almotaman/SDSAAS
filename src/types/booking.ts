@@ -25,6 +25,7 @@ export interface Provider extends AppwriteRecord {
   bankakAccount?: string;
   name: string;
   tagline: string;
+  logoUrl?: string;
   accentColor: string;
   whatsappNumber: string;
   instagramHandle: string;
@@ -33,6 +34,9 @@ export interface Provider extends AppwriteRecord {
   depositPercent: number;
   workingDays: string[];
   slotIntervalMinutes: number;
+  openTime?: string;
+  closeTime?: string;
+  is24Hours?: boolean;
   isActive: boolean;
 }
 
@@ -190,10 +194,15 @@ export function generateTimeSlotOptions({
     throw new RangeError('service.bufferMinutes must be a non-negative integer.');
   }
 
-  const openingTime = parseTime(workingHours.startTime, 'workingHours.startTime');
-  const closingTime = parseTime(workingHours.endTime, 'workingHours.endTime');
+  const is24Hours = provider.is24Hours ?? false;
+  const openingTime = is24Hours
+    ? 0
+    : parseTime(provider.openTime ?? workingHours.startTime ?? '09:00', 'provider.openTime');
+  const closingTime = is24Hours
+    ? 24 * 60
+    : parseTime(provider.closeTime ?? workingHours.endTime ?? '21:00', 'provider.closeTime');
   if (closingTime <= openingTime) {
-    throw new RangeError('workingHours.endTime must be later than workingHours.startTime.');
+    throw new RangeError('provider.closeTime must be later than provider.openTime.');
   }
 
   const relevantBookings = bookings
@@ -215,7 +224,8 @@ export function generateTimeSlotOptions({
 
   for (
     let start = openingTime;
-    start + occupiedDuration <= closingTime;
+    start + occupiedDuration <= closingTime &&
+    (!is24Hours || start + occupiedDuration < closingTime);
     start += provider.slotIntervalMinutes
   ) {
     const end = start + service.durationMinutes;

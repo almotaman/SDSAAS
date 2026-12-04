@@ -62,6 +62,12 @@ function formatPrice(value: number): string {
   return `${new Intl.NumberFormat('en').format(value)} SDG`;
 }
 
+function formatClockTime(time: string): string {
+  const [hours, minutes] = time.split(':').map(Number);
+  const suffix = hours >= 12 ? 'PM' : 'AM';
+  return `${hours % 12 || 12}:${String(minutes).padStart(2, '0')} ${suffix}`;
+}
+
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
 }
@@ -324,7 +330,11 @@ export default function BookingDrawer({
                           </button>
                         ))}
                       </div>
-                      <p className="mt-2 text-[10px] text-stone-500">Available between {WORKING_HOURS.startTime} and {WORKING_HOURS.endTime}.</p>
+                      <p className="mt-2 text-[10px] text-stone-500">
+                        {provider.is24Hours
+                          ? 'Open 24/7 on your selected days.'
+                          : `Open ${formatClockTime(provider.openTime ?? WORKING_HOURS.startTime)} to ${formatClockTime(provider.closeTime ?? WORKING_HOURS.endTime)} on selected days.`}
+                      </p>
                     </>
                   )}
                 </fieldset>

@@ -5,6 +5,7 @@ import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 export async function GET(request: Request) {
   try {
@@ -84,6 +85,30 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Deposit percentage must be from 0 to 100.' }, { status: 400 });
       }
       data.depositPercent = body.depositPercent;
+    }
+    if (body.is24Hours !== undefined) {
+      if (typeof body.is24Hours !== 'boolean') {
+        return NextResponse.json({ error: 'Choose whether your business is open all day.' }, { status: 400 });
+      }
+      data.is24Hours = body.is24Hours;
+    }
+    if (body.openTime !== undefined) {
+      if (typeof body.openTime !== 'string' || !TIME_PATTERN.test(body.openTime)) {
+        return NextResponse.json({ error: 'Choose a valid opening time.' }, { status: 400 });
+      }
+      data.openTime = body.openTime;
+    }
+    if (body.closeTime !== undefined) {
+      if (typeof body.closeTime !== 'string' || !TIME_PATTERN.test(body.closeTime)) {
+        return NextResponse.json({ error: 'Choose a valid closing time.' }, { status: 400 });
+      }
+      data.closeTime = body.closeTime;
+    }
+    const updatedIs24Hours = data.is24Hours ?? provider.is24Hours ?? false;
+    const updatedOpenTime = data.openTime ?? provider.openTime ?? '09:00';
+    const updatedCloseTime = data.closeTime ?? provider.closeTime ?? '21:00';
+    if (!updatedIs24Hours && updatedCloseTime <= updatedOpenTime) {
+      return NextResponse.json({ error: 'Closing time must be later than opening time.' }, { status: 400 });
     }
     if (Object.keys(data).length === 0) {
       return NextResponse.json({ error: 'No business settings were provided.' }, { status: 400 });
