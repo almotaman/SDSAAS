@@ -63,6 +63,17 @@ function dateString(date: Date): string {
   return `${year}-${month}-${day}`;
 }
 
+function cairoTodayString(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Africa/Cairo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const part = (type: 'year' | 'month' | 'day') => parts.find((entry) => entry.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 function localDate(date: string): Date {
   return new Date(`${date}T12:00:00`);
 }
@@ -125,10 +136,10 @@ const CLOCK_TIMES = timeOptions();
 
 async function loadAdminData(): Promise<DashboardState> {
   const [session, bookingResult, serviceResult, portfolioResult] = await Promise.all([
-    adminFetch<{ user: AdminUser; provider: Provider }>('/api/admin/session/'),
-    adminFetch<{ bookings: Booking[] }>('/api/admin/bookings/'),
-    adminFetch<{ services: Service[] }>('/api/admin/services/'),
-    adminFetch<{ portfolio: PortfolioItem[] }>('/api/admin/portfolio/'),
+    adminFetch<{ user: AdminUser; provider: Provider }>('/api/admin/session/', { cache: 'no-store' }),
+    adminFetch<{ bookings: Booking[] }>('/api/admin/bookings/', { cache: 'no-store' }),
+    adminFetch<{ services: Service[] }>('/api/admin/services/', { cache: 'no-store' }),
+    adminFetch<{ portfolio: PortfolioItem[] }>('/api/admin/portfolio/', { cache: 'no-store' }),
   ]);
   return {
     user: session.user,
@@ -152,7 +163,7 @@ export default function AdminDashboardPage() {
   const [closeTime, setCloseTime] = useState('21:00');
   const [is24Hours, setIs24Hours] = useState(false);
   const [calendarView, setCalendarView] = useState<'day' | 'week'>('week');
-  const [calendarDate, setCalendarDate] = useState(() => dateString(new Date()));
+  const [calendarDate, setCalendarDate] = useState(cairoTodayString);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [updatingBookingId, setUpdatingBookingId] = useState('');
@@ -166,6 +177,9 @@ export default function AdminDashboardPage() {
   const [receiptError, setReceiptError] = useState('');
   const receiptObjectUrl = useRef<string | null>(null);
   const logoFileInput = useRef<HTMLInputElement | null>(null);
+  const dataRef = useRef<DashboardState | null>(null);
+  dataRef.current = data;
+  const scheduleRefreshRunning = useRef(false);
 
   useEffect(() => {
     if (!notice && !error) return;
@@ -196,9 +210,57 @@ export default function AdminDashboardPage() {
     }
   }, [router]);
 
+  const refreshScheduleSilently = useCallback(async () => {
+    if (scheduleRefreshRunning.current) return;
+    scheduleRefreshRunning.current = true;
+    try {
+      const result = await adminFetch<{ bookings: Booking[] }>('/api/admin/bookings/', { cache: 'no-store' });
+      const latestBookings = result.bookings;
+      const previousBookings = dataRef.current?.bookings ?? [];
+      const previousActiveCount = previousBookings.filter((booking) => !isTerminalBooking(booking)).length;
+      const latestActiveCount = latestBookings.filter((booking) => !isTerminalBooking(booking)).length;
+      if (latestActiveCount > previousActiveCount) setNotice('New booking received!');
+      setData((current) => current ? { ...current, bookings: latestBookings } : current);
+      setSelectedBooking((current) => current
+        ? latestBookings.find((booking) => booking.$id === current.$id) ?? null
+        : null);
+    } catch {
+      setError('The schedule could not refresh. We will try again shortly.');
+    } finally {
+      scheduleRefreshRunning.current = false;
+    }
+  }, []);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!data) return;
+    let active = true;
+    const { client, databaseId } = getAppwriteServices();
+    const unsubscribe = client.subscribe(
+      `databases.${databaseId}.collections.bookings.documents`,
+      () => {
+        if (active) void refreshScheduleSilently();
+      },
+    );
+    const intervalId = window.setInterval(() => {
+      if (!document.hidden) void refreshScheduleSilently();
+    }, 10_000);
+    const refreshWhenVisible = () => {
+      if (!document.hidden) void refreshScheduleSilently();
+    };
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      active = false;
+      unsubscribe();
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [data?.provider.$id, refreshScheduleSilently]);
 
   useEffect(() => {
     if (!data?.provider) return;
@@ -228,6 +290,7 @@ export default function AdminDashboardPage() {
       try {
         const jwt = await createAdminJwt();
         const response = await fetch(`/api/admin/bookings/${encodeURIComponent(bookingId)}/receipt/`, {
+          cache: 'no-store',
           headers: { Authorization: `Bearer ${jwt}` },
         });
         if (!response.ok) {
@@ -533,6 +596,10 @@ export default function AdminDashboardPage() {
     { value: 'settings', label: 'Shop & Payments', icon: Store },
   ];
   const activeBookings = data.bookings.filter((booking) => !isTerminalBooking(booking));
+  const visibleRangeEnd = calendarView === 'day' ? calendarDate : shiftDate(weekStart(calendarDate), 6);
+  const nextBooking = activeBookings
+    .filter((booking) => booking.bookingDate > visibleRangeEnd)
+    .sort((left, right) => left.bookingDate.localeCompare(right.bookingDate) || left.startTime.localeCompare(right.startTime))[0];
   const selectedService = selectedBooking
     ? data.services.find((service) => service.$id === selectedBooking.serviceId)
     : undefined;
@@ -591,7 +658,12 @@ export default function AdminDashboardPage() {
             <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
               <div>
               <p className="eyebrow">Your upcoming appointments</p>
-                <h2 className="section-title">Schedule</h2>
+                <h2 className="section-title flex flex-wrap items-center gap-3">
+                  Schedule
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
+                    <i className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />Live
+                  </span>
+                </h2>
                 <p className="mt-2 text-sm text-stone-600">{activeBookings.length} upcoming {activeBookings.length === 1 ? 'appointment' : 'appointments'}.</p>
               </div>
               <div className="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
@@ -606,13 +678,18 @@ export default function AdminDashboardPage() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3">
               <div className="flex items-center gap-2">
                 <button type="button" aria-label="Previous date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? -1 : -7))} className="icon-button h-9 w-9"><ChevronLeft size={17} /></button>
-                <button type="button" onClick={() => setCalendarDate(dateString(new Date()))} className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">Today</button>
+                <button type="button" onClick={() => setCalendarDate(cairoTodayString())} className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">Today</button>
                 <button type="button" aria-label="Next date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? 1 : 7))} className="icon-button h-9 w-9"><ChevronRight size={17} /></button>
               </div>
-              <p className="flex items-center gap-2 text-sm font-semibold text-stone-700"><CalendarDays size={16} />{calendarView === 'day'
-                ? dateLabel(calendarDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
-                : `${dateLabel(weekStart(calendarDate), { month: 'short', day: 'numeric' })} – ${dateLabel(shiftDate(weekStart(calendarDate), 6), { month: 'short', day: 'numeric', year: 'numeric' })}`}
-              </p>
+              <div className="flex flex-wrap items-center gap-3">
+                <p className="flex items-center gap-2 text-sm font-semibold text-stone-700"><CalendarDays size={16} />{calendarView === 'day'
+                  ? dateLabel(calendarDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
+                  : `${dateLabel(weekStart(calendarDate), { month: 'short', day: 'numeric' })} – ${dateLabel(shiftDate(weekStart(calendarDate), 6), { month: 'short', day: 'numeric', year: 'numeric' })}`}
+                </p>
+                <label className="flex items-center gap-2 text-xs font-semibold text-stone-600">Jump to date
+                  <input aria-label="Jump to date" type="date" value={calendarDate} onChange={(event) => event.target.value && setCalendarDate(event.target.value)} className="rounded-xl border border-stone-200 bg-white px-2 py-2 text-xs text-stone-800" />
+                </label>
+              </div>
             </div>
             <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-white px-4 py-3 text-xs font-medium text-stone-700" aria-label="Booking status legend">
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-100" />Waiting for Deposit</span>
@@ -627,6 +704,9 @@ export default function AdminDashboardPage() {
               view={calendarView}
               date={calendarDate}
               onSelect={setSelectedBooking}
+              nextBooking={nextBooking}
+              onJumpToNextBooking={setCalendarDate}
+              onSelectDay={(date) => { setCalendarDate(date); setCalendarView('day'); }}
             />
           </section>
         )}
@@ -1002,12 +1082,18 @@ function BookingCalendar({
   view,
   date,
   onSelect,
+  nextBooking,
+  onJumpToNextBooking,
+  onSelectDay,
 }: {
   bookings: Booking[];
   services: Service[];
   view: 'day' | 'week';
   date: string;
   onSelect: (booking: Booking) => void;
+  nextBooking?: Booking;
+  onJumpToNextBooking: (date: string) => void;
+  onSelectDay: (date: string) => void;
 }) {
   const firstDate = view === 'day' ? date : weekStart(date);
   const dates = Array.from({ length: view === 'day' ? 1 : 7 }, (_, index) => shiftDate(firstDate, index));
@@ -1045,8 +1131,15 @@ function BookingCalendar({
 
   return (
     <div>
-      {visibleBookings.length === 0 && (
-        <p className="mb-4 rounded-2xl bg-white p-4 text-sm text-stone-600">No appointments in this {view === 'day' ? 'day' : 'week'} yet.</p>
+      {visibleBookings.length === 0 && view === 'week' && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 text-sm text-stone-600">
+          <p>No appointments in this week yet.</p>
+          {nextBooking && (
+            <button type="button" onClick={() => onJumpToNextBooking(nextBooking.bookingDate)} className="rounded-full bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800">
+              Jump to Next Booking ({dateLabel(nextBooking.bookingDate, { month: 'short', day: 'numeric' })})
+            </button>
+          )}
+        </div>
       )}
       {view === 'day' ? (
         <section className="rounded-2xl bg-stone-100 p-4 sm:p-5">
@@ -1055,6 +1148,11 @@ function BookingCalendar({
             <time className="text-xs text-stone-500">{dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' })}</time>
           </header>
           {dayContent(date)}
+          {visibleBookings.length === 0 && nextBooking && (
+            <button type="button" onClick={() => onJumpToNextBooking(nextBooking.bookingDate)} className="mt-4 rounded-full bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800">
+              Jump to Next Booking ({dateLabel(nextBooking.bookingDate, { month: 'short', day: 'numeric' })})
+            </button>
+          )}
         </section>
       ) : (
         <>
@@ -1062,9 +1160,11 @@ function BookingCalendar({
             <div className="grid min-w-[980px] grid-cols-7 gap-2">
               {dates.map((day) => (
                 <section key={day} className="min-h-48 rounded-xl bg-white/60 p-2">
-                  <header className="mb-2 border-b border-stone-200 px-1 pb-2">
-                    <h3 className="text-xs font-bold">{dateLabel(day, { weekday: 'short' })}</h3>
-                    <time className="text-[10px] text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                  <header className="mb-2 border-b border-stone-200 pb-2">
+                    <button type="button" onClick={() => onSelectDay(day)} className="w-full rounded-lg px-1 py-1 text-left transition hover:bg-rose-50" aria-label={`Open ${dateLabel(day, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+                      <h3 className="text-xs font-bold">{dateLabel(day, { weekday: 'short' })}</h3>
+                      <time className="text-[10px] text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                    </button>
                   </header>
                   {dayContent(day)}
                 </section>
@@ -1074,9 +1174,11 @@ function BookingCalendar({
           <div className="space-y-3 md:hidden">
             {dates.map((day) => (
               <section key={day} className="rounded-2xl bg-stone-100 p-3">
-                <header className="mb-2 flex items-center justify-between px-1">
-                  <h3 className="text-sm font-bold">{dateLabel(day, { weekday: 'long' })}</h3>
-                  <time className="text-xs text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                <header className="mb-2">
+                  <button type="button" onClick={() => onSelectDay(day)} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left transition hover:bg-white/70" aria-label={`Open ${dateLabel(day, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+                    <h3 className="text-sm font-bold">{dateLabel(day, { weekday: 'long' })}</h3>
+                    <time className="text-xs text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                  </button>
                 </header>
                 {dayContent(day)}
               </section>

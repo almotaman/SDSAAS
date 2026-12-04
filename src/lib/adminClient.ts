@@ -27,7 +27,7 @@ export async function adminFetch<T>(
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(path, { ...init, headers });
+  const response = await fetch(path, { ...init, cache: 'no-store', headers });
   const payload = (await response.json()) as T & { error?: string };
   if (!response.ok) {
     throw new Error(payload.error ?? 'The admin request failed.');
