@@ -7,6 +7,7 @@ import { Account } from 'appwrite';
 import { AlertCircle, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+import { normalizeProviderSlug } from '@/lib/providerSlug';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service, type ServiceCategory } from '@/types/booking';
 
@@ -158,6 +159,8 @@ export default function AdminDashboardPage() {
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
   const [showImageLink, setShowImageLink] = useState(false);
+  const [businessName, setBusinessName] = useState('');
+  const [shopSlug, setShopSlug] = useState('');
   const [workingDays, setWorkingDays] = useState<string[] | null>(null);
   const [openTime, setOpenTime] = useState('09:00');
   const [closeTime, setCloseTime] = useState('21:00');
@@ -264,6 +267,8 @@ export default function AdminDashboardPage() {
 
   useEffect(() => {
     if (!data?.provider) return;
+    setBusinessName(data.provider.name);
+    setShopSlug(data.provider.slug);
     setWorkingDays(data.provider.workingDays);
     setOpenTime(data.provider.openTime ?? '09:00');
     setCloseTime(data.provider.closeTime ?? '21:00');
@@ -504,9 +509,17 @@ export default function AdminDashboardPage() {
       setSettingsSaveState('error');
       return;
     }
+    if (!shopSlug || shopSlug.length < 3) {
+      const message = 'Shop link must be at least 3 characters using letters, numbers, and hyphens.';
+      setError(message);
+      setSettingsSaveError(message);
+      setSettingsSaveState('error');
+      return;
+    }
     const formData = new FormData(event.currentTarget);
     const body = {
-      name: String(formData.get('name') ?? '').trim(),
+      name: businessName.trim(),
+      slug: shopSlug,
       tagline: String(formData.get('tagline') ?? '').trim(),
       whatsappNumber: String(formData.get('whatsappNumber') ?? '').trim(),
       studioAddress: String(formData.get('studioAddress') ?? '').trim(),
@@ -525,7 +538,8 @@ export default function AdminDashboardPage() {
     if (settingsSavedTimeout.current) window.clearTimeout(settingsSavedTimeout.current);
     setSettingsSaveState('saving');
     try {
-      await adminFetch('/api/admin/provider/', { method: 'PATCH', body: JSON.stringify(body) });
+      const result = await adminFetch<{ provider: Provider }>('/api/admin/provider/', { method: 'PATCH', body: JSON.stringify(body) });
+      setData((current) => current ? { ...current, provider: result.provider } : current);
       setNotice('Saved!');
       setSettingsSaveState('saved');
       settingsSavedTimeout.current = window.setTimeout(() => setSettingsSaveState('idle'), 3000);
@@ -828,7 +842,29 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm font-bold text-stone-700">Business name<input name="name" required maxLength={128} defaultValue={data.provider.name} className="field-input mt-2" /></label>
+                  <label className="text-sm font-bold text-stone-700">Business name<input name="name" required maxLength={128} value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="field-input mt-2" /></label>
+                  <div className="text-sm font-bold text-stone-700 sm:col-span-2">
+                    Shop Link (URL)
+                    <div className="mt-2 flex min-h-12 flex-wrap items-center gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2">
+                      <span className="text-xs font-semibold text-stone-500">sdsaas.vercel.app/</span>
+                      <input
+                        name="slug"
+                        required
+                        maxLength={64}
+                        value={shopSlug}
+                        onChange={(event) => setShopSlug(normalizeProviderSlug(event.target.value))}
+                        className="min-w-[12rem] flex-1 border-0 bg-transparent text-sm outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShopSlug(normalizeProviderSlug(businessName))}
+                        className="rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-semibold text-stone-700"
+                      >
+                        Use Shop Name
+                      </button>
+                    </div>
+                    <p className="mt-1 text-xs font-normal text-stone-500">Only change this if you want a new link—old links will stop working.</p>
+                  </div>
                   <label className="text-sm font-bold text-stone-700">Short tagline<input name="tagline" maxLength={256} placeholder="A little line about your business" defaultValue={data.provider.tagline} className="field-input mt-2" /></label>
                   <label className="text-sm font-bold text-stone-700">WhatsApp number<input name="whatsappNumber" required defaultValue={data.provider.whatsappNumber} placeholder="+249…" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Clients use this to message you.</span></label>
                   <label className="text-sm font-bold text-stone-700">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} placeholder="Where clients visit you" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Shown when a client books at your studio.</span></label>

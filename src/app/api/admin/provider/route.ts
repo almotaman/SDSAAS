@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
-import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { getAppwriteServerServices, Query } from '@/lib/appwriteServer';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
+import { isReservedProviderSlug, normalizeProviderSlug } from '@/lib/providerSlug';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -28,6 +29,28 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Please enter a business name up to 128 characters.' }, { status: 400 });
       }
       data.name = body.name.trim();
+    }
+    if (body.slug !== undefined) {
+      if (typeof body.slug !== 'string' || body.slug.length > 128) {
+        return NextResponse.json({ error: 'Enter a valid shop link.' }, { status: 400 });
+      }
+      const slug = normalizeProviderSlug(body.slug);
+      if (!slug || slug.length < 3 || slug.length > 64) {
+        return NextResponse.json({ error: 'Shop link must be 3–64 characters using letters, numbers, and hyphens.' }, { status: 400 });
+      }
+      if (isReservedProviderSlug(slug)) {
+        return NextResponse.json({ error: 'That shop link cannot be used. Please choose another one.' }, { status: 400 });
+      }
+      const { tablesDB, databaseId } = getAppwriteServerServices();
+      const existing = await tablesDB.listRows<Provider & Models.Row>(databaseId, 'providers', [
+        Query.equal('slug', slug),
+        Query.limit(1),
+      ]);
+      const taken = existing.rows.find((row) => row.$id !== provider.$id);
+      if (taken) {
+        return NextResponse.json({ error: 'That shop link is already taken—try adding your city or a number.' }, { status: 409 });
+      }
+      data.slug = slug;
     }
     if (body.tagline !== undefined) {
       if (typeof body.tagline !== 'string' || body.tagline.length > 256) {
