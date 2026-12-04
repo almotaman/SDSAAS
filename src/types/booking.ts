@@ -35,7 +35,7 @@ export interface Provider extends AppwriteRecord {
   openTime?: string;
   closeTime?: string;
   is24Hours?: boolean;
-  serviceCategories?: string;
+  serviceCategories?: string | string[];
   isActive: boolean;
 }
 

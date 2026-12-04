@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, listAllRows, Query } from '@/lib/appwriteServer';
-import { validateServiceCategories } from '@/lib/categories';
+import { resolveProviderCategories, serializeServiceCategories, validateServiceCategories } from '@/lib/categories';
 import type { PortfolioItem, Provider, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -11,20 +11,29 @@ export async function PATCH(request: Request) {
     const body = await request.json() as Record<string, unknown>;
     const categories = validateServiceCategories(body.categories);
     if (!categories) {
-      return NextResponse.json({ error: 'Use up to 32 unique category names, each 1–64 characters long.' }, { status: 400 });
+      return NextResponse.json({ error: 'Add between 1 and 32 category names. Each name can be up to 64 characters.' }, { status: 400 });
     }
 
     const renameFrom = typeof body.renameFrom === 'string' ? body.renameFrom.trim() : '';
     const renameTo = typeof body.renameTo === 'string' ? body.renameTo.trim() : '';
     const deleteCategory = typeof body.deleteCategory === 'string' ? body.deleteCategory.trim() : '';
-    if (Boolean(renameFrom) !== Boolean(renameTo) || renameTo.length > 64 || deleteCategory.length > 64) {
+    const addedCategory = typeof body.addedCategory === 'string' ? body.addedCategory.trim() : '';
+    if (
+      Boolean(renameFrom) !== Boolean(renameTo) ||
+      Array.from(renameTo).length > 64 ||
+      Array.from(deleteCategory).length > 64 ||
+      Array.from(addedCategory).length > 64
+    ) {
       return NextResponse.json({ error: 'Enter a valid category name to rename.' }, { status: 400 });
     }
     if (renameFrom && deleteCategory) {
       return NextResponse.json({ error: 'Rename or delete a category in one save, not both.' }, { status: 400 });
     }
-    if (renameFrom && renameFrom === renameTo) {
+    if (renameFrom && renameFrom.toLowerCase() === renameTo.toLowerCase()) {
       return NextResponse.json({ error: 'Choose a different name for the category.' }, { status: 400 });
+    }
+    if (addedCategory && !categories.some((category) => category.toLowerCase() === addedCategory.toLowerCase())) {
+      return NextResponse.json({ error: 'The new category was missing from the category list. Please try again.' }, { status: 400 });
     }
     if (renameFrom && !categories.some((category) => category.toLocaleLowerCase() === renameTo.toLocaleLowerCase())) {
       return NextResponse.json({ error: 'The renamed category must remain in your category list.' }, { status: 400 });
@@ -34,7 +43,7 @@ export async function PATCH(request: Request) {
     }
 
     const { tablesDB, databaseId } = getAppwriteServerServices();
-    if (deleteCategory) {
+    if (deleteCategory || addedCategory) {
       const [services, portfolio] = await Promise.all([
         listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
           Query.equal('providerId', provider.$id),
@@ -43,8 +52,12 @@ export async function PATCH(request: Request) {
           Query.equal('providerId', provider.$id),
         ]),
       ]);
-      if (services.some((service) => service.category === deleteCategory) ||
-          portfolio.some((item) => item.category === deleteCategory)) {
+      if (addedCategory && resolveProviderCategories(provider, services, portfolio)
+        .some((category) => category.toLowerCase() === addedCategory.toLowerCase())) {
+        return NextResponse.json({ error: 'That category already exists.' }, { status: 409 });
+      }
+      if (deleteCategory && (services.some((service) => service.category === deleteCategory) ||
+          portfolio.some((item) => item.category === deleteCategory))) {
         return NextResponse.json({
           error: 'This category is still used by a service or photo. Move those items to another category first.',
         }, { status: 409 });
@@ -55,7 +68,7 @@ export async function PATCH(request: Request) {
       databaseId,
       tableId: 'providers',
       rowId: provider.$id,
-      data: { serviceCategories: JSON.stringify(categories) },
+      data: { serviceCategories: serializeServiceCategories(categories) },
     });
 
     if (renameFrom) {

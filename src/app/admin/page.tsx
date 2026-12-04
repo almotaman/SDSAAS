@@ -389,7 +389,7 @@ export default function AdminDashboardPage() {
 
   async function saveCategorySequence(
     categories: string[],
-    change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string },
+    change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string; addedCategory?: string },
   ): Promise<void> {
     const result = await adminFetch<{ provider: Provider }>('/api/admin/provider/categories/', {
       method: 'PATCH',
@@ -402,14 +402,14 @@ export default function AdminDashboardPage() {
 
   async function addServiceCategory(name: string): Promise<string> {
     const category = name.trim();
-    if (!category || category.length > 64) throw new Error('Enter a category name up to 64 characters long.');
+    if (!category || Array.from(category).length > 64) throw new Error('Enter a category name up to 64 characters long.');
     const current = dataRef.current;
     if (!current) throw new Error('Your business details are not loaded yet. Please try again.');
     const categories = resolveProviderCategories(current.provider, current.services, current.portfolio);
     if (categories.some((entry) => entry.toLocaleLowerCase() === category.toLocaleLowerCase())) {
       throw new Error('That category already exists.');
     }
-    await saveCategorySequence([...categories, category]);
+    await saveCategorySequence([...categories, category], { addedCategory: category });
     return category;
   }
 
@@ -1154,7 +1154,7 @@ function CategorySequenceManager({
   onSave,
 }: {
   categories: string[];
-  onSave: (categories: string[], change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string }) => Promise<void>;
+  onSave: (categories: string[], change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string; addedCategory?: string }) => Promise<void>;
 }) {
   const [newCategory, setNewCategory] = useState('');
   const [renamingCategory, setRenamingCategory] = useState<string | null>(null);
@@ -1162,13 +1162,15 @@ function CategorySequenceManager({
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  async function save(nextCategories: string[], change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string }) {
+  async function save(nextCategories: string[], change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string; addedCategory?: string }): Promise<boolean> {
     setError('');
     setBusy(true);
     try {
       await onSave(nextCategories, change);
+      return true;
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Categories could not be saved. Please try again.');
+      return false;
     } finally {
       setBusy(false);
     }
@@ -1185,7 +1187,7 @@ function CategorySequenceManager({
   function addCategory(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const category = newCategory.trim();
-    if (!category || category.length > 64) {
+    if (!category || Array.from(category).length > 64) {
       setError('Enter a category name up to 64 characters long.');
       return;
     }
@@ -1193,12 +1195,14 @@ function CategorySequenceManager({
       setError('That category already exists.');
       return;
     }
-    void save([...categories, category]).then(() => setNewCategory(''));
+    void save([...categories, category], { addedCategory: category }).then((saved) => {
+      if (saved) setNewCategory('');
+    });
   }
 
   function renameCategory(category: string) {
     const renamed = renameValue.trim();
-    if (!renamed || renamed.length > 64) {
+    if (!renamed || Array.from(renamed).length > 64) {
       setError('Enter a new category name up to 64 characters long.');
       return;
     }
@@ -1209,7 +1213,9 @@ function CategorySequenceManager({
     void save(categories.map((existing) => existing === category ? renamed : existing), {
       renameFrom: category,
       renameTo: renamed,
-    }).then(() => setRenamingCategory(null));
+    }).then((saved) => {
+      if (saved) setRenamingCategory(null);
+    });
   }
 
   function deleteCategory(category: string) {
@@ -1239,7 +1245,7 @@ function CategorySequenceManager({
                 <button type="button" title="Move up" aria-label={`Move ${categoryLabel(category)} up`} disabled={busy || index === 0} onClick={() => moveCategory(index, -1)} className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 disabled:opacity-40"><ArrowUp size={16} /></button>
                 <button type="button" title="Move down" aria-label={`Move ${categoryLabel(category)} down`} disabled={busy || index === categories.length - 1} onClick={() => moveCategory(index, 1)} className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 disabled:opacity-40"><ArrowDown size={16} /></button>
                 <button type="button" disabled={busy} onClick={() => { setRenamingCategory(category); setRenameValue(categoryLabel(category)); setError(''); }} className="min-h-10 rounded-xl border border-stone-200 px-3 text-xs font-bold disabled:opacity-50">Rename</button>
-                <button type="button" disabled={busy} onClick={() => deleteCategory(category)} className="min-h-10 rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-800 disabled:opacity-50">Delete</button>
+                <button type="button" disabled={busy || categories.length <= 1} onClick={() => deleteCategory(category)} className="min-h-10 rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-800 disabled:opacity-50">Delete</button>
               </>
             )}
           </li>

@@ -36,8 +36,8 @@ export function parseServiceCategories(value: unknown): string[] {
   for (const entry of parsed) {
     if (typeof entry !== 'string') continue;
     const category = entry.trim();
-    const key = category.toLocaleLowerCase();
-    if (!category || category.length > 64 || seen.has(key)) continue;
+    const key = category.toLowerCase();
+    if (!category || Array.from(category).length > 64 || seen.has(key)) continue;
     seen.add(key);
     categories.push(category);
   }
@@ -54,6 +54,10 @@ export function hasServiceCategorySequence(value: unknown): boolean {
   }
 }
 
+export function serializeServiceCategories(categories: string[]): string {
+  return JSON.stringify(categories);
+}
+
 export function resolveProviderCategories(
   provider: Pick<Provider, 'serviceCategories'>,
   services: Pick<Service, 'category'>[] = [],
@@ -62,18 +66,16 @@ export function resolveProviderCategories(
   const configured = parseServiceCategories(provider.serviceCategories);
   const storedSequence = hasServiceCategorySequence(provider.serviceCategories)
     ? configured
-    : [
-        ...new Set([
-          ...services.map((service) => service.category),
-          ...portfolio.map((item) => item.category),
-        ]),
+    : uniqueCategories([
+        ...services.map((service) => service.category),
+        ...portfolio.map((item) => item.category),
         ...DEFAULT_SERVICE_CATEGORIES,
-      ];
-  const seen = new Set(storedSequence.map((category) => category.toLocaleLowerCase()));
+      ]);
+  const seen = new Set(storedSequence.map((category) => category.toLowerCase()));
   const extras = [...services.map((service) => service.category), ...portfolio.map((item) => item.category)]
     .map((category) => category.trim())
     .filter((category) => {
-      const key = category.toLocaleLowerCase();
+      const key = category.toLowerCase();
       if (!category || seen.has(key)) return false;
       seen.add(key);
       return true;
@@ -82,14 +84,37 @@ export function resolveProviderCategories(
 }
 
 export function validateServiceCategories(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > 32) return null;
+  const parsed = typeof value === 'string'
+    ? parseJsonArray(value)
+    : value;
+  if (!Array.isArray(parsed)) return null;
+  if (parsed.some((entry) => typeof entry !== 'string')) return null;
+
+  const categories = uniqueCategories(parsed.map((entry) => String(entry)));
+  if (
+    categories.some((category) => Array.from(category).length > 64) ||
+    categories.length < 1 ||
+    categories.length > 32
+  ) return null;
+  return categories;
+}
+
+function parseJsonArray(value: string): unknown {
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return null;
+  }
+}
+
+function uniqueCategories(values: string[]): string[] {
   const categories: string[] = [];
   const seen = new Set<string>();
-  for (const entry of value) {
-    if (typeof entry !== 'string') return null;
-    const category = entry.trim();
-    const key = category.toLocaleLowerCase();
-    if (!category || category.length > 64 || seen.has(key)) return null;
+  for (const value of values) {
+    const category = value.trim();
+    if (!category) continue;
+    const key = category.toLowerCase();
+    if (seen.has(key)) continue;
     seen.add(key);
     categories.push(category);
   }
