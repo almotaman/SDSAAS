@@ -18,6 +18,21 @@ html {
   scroll-behavior: smooth;
 }
 
+@keyframes toast-enter {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-toast-enter {
+  animation: toast-enter 220ms ease-out both;
+}
+
 body {
   margin: 0;
   background: #f8f6f1;

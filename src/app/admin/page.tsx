@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
-import { Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
@@ -158,11 +158,27 @@ export default function AdminDashboardPage() {
   const [updatingBookingId, setUpdatingBookingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [settingsSaveState, setSettingsSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
+  const [settingsSaveError, setSettingsSaveError] = useState('');
+  const settingsSavedTimeout = useRef<number | null>(null);
   const [receiptPreview, setReceiptPreview] = useState<{ bookingId: string; url: string; label: string; isImage: boolean } | null>(null);
   const [receiptLoading, setReceiptLoading] = useState(false);
   const [receiptError, setReceiptError] = useState('');
   const receiptObjectUrl = useRef<string | null>(null);
   const logoFileInput = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!notice && !error) return;
+    const timeout = window.setTimeout(() => {
+      setNotice('');
+      setError('');
+    }, 5000);
+    return () => window.clearTimeout(timeout);
+  }, [notice, error]);
+
+  useEffect(() => () => {
+    if (settingsSavedTimeout.current) window.clearTimeout(settingsSavedTimeout.current);
+  }, []);
 
   const refresh = useCallback(async () => {
     setError('');
@@ -409,15 +425,20 @@ export default function AdminDashboardPage() {
     event.preventDefault();
     setError('');
     setNotice('');
+    setSettingsSaveError('');
     const daysToSave = workingDays ?? data?.provider.workingDays ?? [];
     if (daysToSave.length === 0) {
-      setError('Choose at least one day when your business is open.');
-      setNotice('');
+      const message = 'Choose at least one day when your business is open.';
+      setError(message);
+      setSettingsSaveError(message);
+      setSettingsSaveState('error');
       return;
     }
     if (!is24Hours && closeTime <= openTime) {
-      setError('Choose a closing time later than your opening time.');
-      setNotice('');
+      const message = 'Choose a closing time later than your opening time.';
+      setError(message);
+      setSettingsSaveError(message);
+      setSettingsSaveState('error');
       return;
     }
     const formData = new FormData(event.currentTarget);
@@ -438,12 +459,19 @@ export default function AdminDashboardPage() {
       vodafoneCashNumber: String(formData.get('vodafoneCashNumber') ?? '').trim(),
       bankakAccount: String(formData.get('bankakAccount') ?? '').trim(),
     };
+    if (settingsSavedTimeout.current) window.clearTimeout(settingsSavedTimeout.current);
+    setSettingsSaveState('saving');
     try {
       await adminFetch('/api/admin/provider/', { method: 'PATCH', body: JSON.stringify(body) });
       setNotice('Saved!');
+      setSettingsSaveState('saved');
+      settingsSavedTimeout.current = window.setTimeout(() => setSettingsSaveState('idle'), 3000);
       await refresh();
     } catch (saveError) {
-      setError(messageOf(saveError));
+      const message = messageOf(saveError);
+      setError(message);
+      setSettingsSaveError(message);
+      setSettingsSaveState('error');
     }
   }
 
@@ -539,8 +567,24 @@ export default function AdminDashboardPage() {
             </button>
           ))}
         </nav>
-        {error && <p role="alert" className="mb-4 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-base font-semibold text-rose-900">{error}</p>}
-        {notice && <p role="status" className="mb-4 rounded-2xl border border-emerald-300 bg-emerald-100 p-5 text-center text-xl font-bold text-emerald-950 shadow-sm">✓ Saved!</p>}
+        {(error || notice) && (
+          <div className="fixed bottom-6 right-6 z-50 flex w-[min(28rem,calc(100vw-3rem))] flex-col gap-2">
+            {error && (
+              <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-950 shadow-xl animate-toast-enter">
+                <AlertCircle className="mt-0.5 shrink-0 text-rose-700" size={21} />
+                <p className="text-sm font-bold">{error}</p>
+                <button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="ml-auto shrink-0 text-current opacity-60 hover:opacity-100"><X size={17} /></button>
+              </div>
+            )}
+            {notice && (
+              <div role="status" className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 shadow-xl animate-toast-enter">
+                <Check className="mt-0.5 shrink-0 text-emerald-700" size={21} />
+                <p className="text-sm font-bold">{notice}</p>
+                <button type="button" onClick={() => setNotice('')} aria-label="Dismiss saved message" className="ml-auto shrink-0 text-current opacity-60 hover:opacity-100"><X size={17} /></button>
+              </div>
+            )}
+          </div>
+        )}
 
         {tab === 'bookings' && (
           <section>
@@ -787,7 +831,30 @@ export default function AdminDashboardPage() {
                   <label className="text-sm font-bold text-stone-700">Usual deposit (%)<input name="depositPercent" type="number" min="0" max="100" step="1" defaultValue={data.provider.depositPercent} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Used when a service has no set deposit.</span></label>
                 </div>
               </section>
-              <button type="submit" className="primary-button w-full bg-emerald-700 py-4 text-base">Save All Changes</button>
+              {settingsSaveState === 'error' && settingsSaveError && (
+                <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-900">
+                  {settingsSaveError}
+                </p>
+              )}
+              <button
+                type="submit"
+                disabled={settingsSaveState === 'saving'}
+                className={`primary-button w-full py-4 text-base transition-colors disabled:cursor-wait disabled:opacity-80 ${
+                  settingsSaveState === 'saved'
+                    ? 'bg-emerald-600 hover:bg-emerald-600'
+                    : settingsSaveState === 'error'
+                      ? 'bg-rose-700 hover:bg-rose-800'
+                      : 'bg-emerald-700'
+                }`}
+              >
+                {settingsSaveState === 'saving' ? (
+                  <><LoaderCircle size={19} className="mr-2 animate-spin" /> SAVING...</>
+                ) : settingsSaveState === 'saved' ? (
+                  <><Check size={19} className="mr-2" /> SAVED!</>
+                ) : settingsSaveState === 'error' ? (
+                  <><AlertCircle size={19} className="mr-2" /> FAILED TO SAVE — RETRY</>
+                ) : 'SAVE ALL CHANGES'}
+              </button>
             </form>
           </section>
         )}
