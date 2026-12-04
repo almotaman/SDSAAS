@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@vercel/speed-insights": "^2.1.1",
     "appwrite": "^29.5.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
