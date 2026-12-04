@@ -4,7 +4,7 @@ import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import type { Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 export async function POST(request: Request) {
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Choose a photo to upload.' }, { status: 400 });
     }
     if (image.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(image.type)) {
-      return NextResponse.json({ error: 'Choose a compressed JPG or WebP photo under 4 MB.' }, { status: 400 });
+      return NextResponse.json({ error: 'Choose an image under 4 MB.' }, { status: 400 });
     }
 
     const { portfolioBucketId, storage } = getAppwriteServerServices();

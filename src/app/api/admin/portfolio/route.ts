@@ -4,7 +4,7 @@ import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwrit
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 function validImageUrl(value: string): boolean {
@@ -68,7 +68,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Upload an image or enter a valid HTTP(S) image URL.' }, { status: 400 });
     }
     if (hasUpload && (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(imageEntry.type))) {
-      return NextResponse.json({ error: 'Upload a compressed JPG or WebP image under 4 MB.' }, { status: 400 });
+      return NextResponse.json({ error: 'Upload an image under 4 MB.' }, { status: 400 });
     }
 
     const { tablesDB, storage, databaseId, portfolioBucketId } = getAppwriteServerServices();

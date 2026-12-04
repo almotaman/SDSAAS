@@ -4,7 +4,7 @@ import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const MANAGED_LOGO_PATH = /^\/api\/portfolio-images\/([^/]+)\/?$/;
 
@@ -23,7 +23,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Choose a photo for your shop logo.' }, { status: 400 });
     }
     if (!IMAGE_TYPES.has(file.type) || file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ error: 'Use a compressed JPG or WebP photo under 4 MB.' }, { status: 400 });
+      return NextResponse.json({ error: 'Use an image under 4 MB.' }, { status: 400 });
     }
 
     const { storage, tablesDB, databaseId, portfolioBucketId } = getAppwriteServerServices();

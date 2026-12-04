@@ -5,6 +5,7 @@ import StudioLocationButtons from '@/components/StudioLocationButtons';
 import ServiceDetailBooking from '@/components/ServiceDetailBooking';
 import { findProviderBySlug, getProviderCatalog } from '@/lib/appwriteServer';
 import { categoryLabel } from '@/lib/categories';
+import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { calculateDepositAmount } from '@/types/booking';
 
 function slugify(value: string): string {
@@ -78,7 +79,7 @@ export default async function ServiceDetailPage({
               <span className="truncate">Back to <span className="hidden sm:inline">{provider.name}</span><span className="sm:hidden">shop</span></span>
             </Link>
             <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full font-display text-sm font-semibold text-white sm:h-11 sm:w-11 sm:text-base" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
-              {provider.logoUrl ? <img src={provider.logoUrl} alt="" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+              {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 128 })} alt="" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
           </div>
           <ServiceDetailBooking provider={provider} service={service} compact />
@@ -98,7 +99,7 @@ export default async function ServiceDetailPage({
       <section className="mx-auto grid max-w-7xl gap-8 px-4 pb-14 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:items-start">
         <div className="overflow-hidden rounded-3xl bg-stone-100">
           {service.imageUrl ? (
-            <img src={service.imageUrl} alt={service.title} className="max-h-[42rem] min-h-72 w-full object-cover" />
+            <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 1400 })} alt={service.title} className="max-h-[42rem] min-h-72 w-full object-cover" />
           ) : (
             <div className="grid min-h-72 place-items-center text-stone-400">{categoryLabel(service.category)}</div>
           )}
@@ -163,7 +164,7 @@ export default async function ServiceDetailPage({
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {relatedPortfolio.slice(0, 4).map((item) => (
               <figure key={item.$id} className="overflow-hidden rounded-2xl bg-white">
-                <img src={item.imageUrl} alt={item.title} className="aspect-square w-full object-cover" />
+                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} alt={item.title} loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
                 <figcaption className="p-3 text-sm font-semibold">{item.title}</figcaption>
               </figure>
             ))}
@@ -180,7 +181,7 @@ export default async function ServiceDetailPage({
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {otherServices.map((item) => (
               <Link key={item.$id} href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(item.$id)}/`} className="overflow-hidden rounded-2xl bg-white transition hover:-translate-y-0.5 hover:shadow-md">
-                {item.imageUrl ? <img src={item.imageUrl} alt="" className="aspect-[1.4/1] w-full object-cover" /> : <div className="grid aspect-[1.4/1] place-items-center bg-stone-100 text-sm text-stone-500">{categoryLabel(item.category)}</div>}
+                {item.imageUrl ? <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} alt="" loading="lazy" decoding="async" className="aspect-[1.4/1] w-full object-cover" /> : <div className="grid aspect-[1.4/1] place-items-center bg-stone-100 text-sm text-stone-500">{categoryLabel(item.category)}</div>}
                 <div className="p-4">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{categoryLabel(item.category)}</p>
                   <h3 className="mt-1 font-display text-xl">{item.title}</h3>

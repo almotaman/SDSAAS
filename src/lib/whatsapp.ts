@@ -1,4 +1,5 @@
 import type { Booking, Provider } from '@/types/booking';
+import { normalizeWhatsappDigits } from '@/lib/socialLinks';
 
 type WhatsAppBooking = Pick<
   Booking,
@@ -19,7 +20,7 @@ function price(value: number): string {
 }
 
 export function formatWhatsAppPhone(phone: string): string {
-  return phone.replace(/\D/g, '');
+  return normalizeWhatsappDigits(phone);
 }
 
 export function buildBookingWhatsAppMessage(

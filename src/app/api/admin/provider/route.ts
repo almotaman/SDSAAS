@@ -5,6 +5,7 @@ import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
 import { isReservedProviderSlug, normalizeProviderSlug } from '@/lib/providerSlug';
+import { normalizeInstagramHandle } from '@/lib/socialLinks';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -61,6 +62,17 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Enter a valid WhatsApp number.' }, { status: 400 });
       }
       data.whatsappNumber = body.whatsappNumber.trim();
+    }
+    if (body.instagramHandle !== undefined) {
+      if (typeof body.instagramHandle !== 'string' || body.instagramHandle.trim().length > 2048) {
+        return NextResponse.json({ error: 'Enter an Instagram handle or profile link up to 2048 characters.' }, { status: 400 });
+      }
+      const input = body.instagramHandle.trim();
+      const handle = normalizeInstagramHandle(input);
+      if (input && !handle) {
+        return NextResponse.json({ error: 'Enter a valid Instagram username, such as @yourstudio.' }, { status: 400 });
+      }
+      data.instagramHandle = handle;
     }
     if (body.studioAddress !== undefined) {
       if (typeof body.studioAddress !== 'string' || body.studioAddress.length > 512) {

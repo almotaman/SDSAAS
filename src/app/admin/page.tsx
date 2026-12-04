@@ -7,7 +7,7 @@ import { Account } from 'appwrite';
 import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
-import { compressImage } from '@/lib/compressImage';
+import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service } from '@/types/booking';
@@ -414,7 +414,7 @@ export default function AdminDashboardPage() {
   }
 
   async function uploadServiceImage(file: File, serviceId?: string): Promise<string> {
-    const compressed = await compressImage(file);
+    const compressed = await optimizeUploadImage(file);
     const formData = new FormData();
     formData.append('image', compressed, compressed.name);
     if (serviceId) formData.append('serviceId', serviceId);
@@ -427,7 +427,7 @@ export default function AdminDashboardPage() {
   }
 
   async function uploadPortfolioImage(file: File): Promise<string> {
-    const compressed = await compressImage(file);
+    const compressed = await optimizeUploadImage(file);
     const formData = new FormData();
     formData.set('image', compressed, compressed.name);
     const result = await adminFetch<{ imageUrl: string }>('/api/admin/portfolio/image/', {
@@ -494,7 +494,7 @@ export default function AdminDashboardPage() {
     try {
       const image = formData.get('image');
       if (image instanceof File && image.size > 0) {
-        const compressed = await compressImage(image);
+        const compressed = await optimizeUploadImage(image);
         formData.set('image', compressed, compressed.name);
       }
       const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, {
@@ -551,6 +551,7 @@ export default function AdminDashboardPage() {
       name: businessName.trim(),
       tagline: String(formData.get('tagline') ?? '').trim(),
       whatsappNumber: String(formData.get('whatsappNumber') ?? '').trim(),
+      instagramHandle: String(formData.get('instagramHandle') ?? '').trim(),
       studioAddress: String(formData.get('studioAddress') ?? '').trim(),
       studioMapsUrl: String(formData.get('studioMapsUrl') ?? '').trim(),
       offersHomeService: formData.get('offersHomeService') === 'on',
@@ -587,7 +588,7 @@ export default function AdminDashboardPage() {
     setNotice('');
     const formData = new FormData();
     try {
-      formData.set('logo', await compressImage(file));
+      formData.set('logo', await optimizeUploadImage(file, 512));
       const result = await adminFetch<{ provider: Provider; warning?: string }>('/api/admin/provider/logo/', {
         method: 'POST',
         body: formData,
@@ -864,6 +865,7 @@ export default function AdminDashboardPage() {
                   <p className="text-xs text-stone-500 sm:col-span-2">Your shop link updates automatically when you save a new business name.</p>
                   <label className="text-sm font-bold text-stone-700">Short tagline<input name="tagline" maxLength={256} placeholder="A little line about your business" defaultValue={data.provider.tagline} className="field-input mt-2" /></label>
                   <label className="text-sm font-bold text-stone-700">WhatsApp number<input name="whatsappNumber" required defaultValue={data.provider.whatsappNumber} placeholder="+249…" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Clients use this to message you.</span></label>
+                  <label className="text-sm font-bold text-stone-700">Instagram Handle<input name="instagramHandle" defaultValue={data.provider.instagramHandle ?? ''} placeholder="@yourstudio" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: @yourstudio or yourstudio</span></label>
                   <label className="text-sm font-bold text-stone-700">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} placeholder="Where clients visit you" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Shown when a client books at your studio.</span></label>
                   <label className="text-sm font-bold text-stone-700 sm:col-span-2">Google Maps Link<input name="studioMapsUrl" type="text" inputMode="url" maxLength={2048} defaultValue={data.provider.studioMapsUrl ?? ''} placeholder="Paste your Google Maps link or coordinates (lat,lng)" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">This powers the Google Maps, Uber, and DiDi buttons on your shop page and at checkout.</span></label>
                 </div>

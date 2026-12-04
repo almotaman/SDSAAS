@@ -2,6 +2,7 @@
 
 import { ArrowUpRight, LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import type { Provider } from '@/types/booking';
 
 export default function ProviderDirectory() {
@@ -53,7 +54,7 @@ export default function ProviderDirectory() {
             <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
               <div className="flex items-center gap-4">
                 <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
-                  {provider.logoUrl ? <img src={provider.logoUrl} alt={`${provider.name} logo`} className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+                  {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 700 })} alt={`${provider.name} logo`} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
                 </span>
                 <div className="min-w-0">
                   <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{provider.offersHomeService ? 'Studio + home appointments' : 'Studio appointments'}</p>

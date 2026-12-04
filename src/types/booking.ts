@@ -23,7 +23,7 @@ export interface Provider extends AppwriteRecord {
   logoUrl?: string;
   accentColor: string;
   whatsappNumber: string;
-  instagramHandle: string;
+  instagramHandle?: string;
   studioAddress: string;
   studioMapsUrl?: string;
   studioLat?: number | null;
