@@ -5,25 +5,17 @@ import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import BookingDrawer from '@/components/BookingDrawer';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
+import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import {
   calculateDepositAmount,
   type PortfolioItem,
   type Provider,
   type Service,
-  type ServiceCategory,
 } from '@/types/booking';
 
 interface ProviderExperienceProps {
   providerSlug: string;
 }
-
-const CATEGORY_LABELS: Record<ServiceCategory, string> = {
-  makeup: 'Makeup',
-  hair: 'Hair',
-  bridal: 'Bridal',
-  dress_rental: 'Dress rental',
-  thobe_rental: 'Thobe rental',
-};
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unable to load this provider right now.';
@@ -46,7 +38,8 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
   const [provider, setProvider] = useState<Provider | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
-  const [category, setCategory] = useState('All work');
+  const [category, setCategory] = useState('__all_work__');
+  const [serviceCategory, setServiceCategory] = useState('__all_services__');
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -95,16 +88,34 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
     };
   }, [providerSlug]);
 
+  const providerCategories = useMemo(
+    () => provider ? resolveProviderCategories(provider, services, portfolio) : [],
+    [provider, services, portfolio],
+  );
   const portfolioCategories = useMemo(
-    () => ['All work', ...new Set(portfolio.map((item) => CATEGORY_LABELS[item.category]))],
-    [portfolio],
+    () => providerCategories.filter((entry) => portfolio.some((item) => item.category === entry)),
+    [providerCategories, portfolio],
   );
   const visiblePortfolio = useMemo(
     () =>
-      category === 'All work'
+      category === '__all_work__'
         ? portfolio
-        : portfolio.filter((item) => CATEGORY_LABELS[item.category] === category),
+        : portfolio.filter((item) => item.category === category),
     [category, portfolio],
+  );
+  const orderedServices = useMemo(
+    () => [...services].sort((left, right) => providerCategories.indexOf(left.category) - providerCategories.indexOf(right.category)),
+    [providerCategories, services],
+  );
+  const serviceCategories = useMemo(
+    () => providerCategories.filter((entry) => services.some((service) => service.category === entry)),
+    [providerCategories, services],
+  );
+  const visibleServices = useMemo(
+    () => serviceCategory === '__all_services__'
+      ? orderedServices
+      : orderedServices.filter((service) => service.category === serviceCategory),
+    [orderedServices, serviceCategory],
   );
 
   if (loading) {
@@ -217,9 +228,10 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
               <h2 className="section-title">Work & styles.</h2>
             </div>
             <div className="flex flex-wrap gap-2" aria-label="Filter portfolio">
+              <button type="button" onClick={() => setCategory('__all_work__')} className={`filter-pill ${category === '__all_work__' ? 'filter-pill-active' : ''}`}>All work</button>
               {portfolioCategories.map((entry) => (
                 <button key={entry} type="button" onClick={() => setCategory(entry)} className={`filter-pill ${category === entry ? 'filter-pill-active' : ''}`}>
-                  {entry}
+                  {categoryLabel(entry)}
                 </button>
               ))}
             </div>
@@ -230,7 +242,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                 <img src={item.imageUrl} alt={item.title} className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-4 text-white">
-                  <p className="text-[10px] uppercase tracking-[.15em] text-white/75">{CATEGORY_LABELS[item.category]}</p>
+                  <p className="text-[10px] uppercase tracking-[.15em] text-white/75">{categoryLabel(item.category)}</p>
                   <h3 className="mt-1 font-display text-lg">{item.title}</h3>
                 </div>
               </article>
@@ -247,8 +259,17 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
         {services.length === 0 ? (
           <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">There are no active appointments or rentals available right now.</div>
         ) : (
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {services.map((service) => (
+          <>
+            <div className="mb-5 flex flex-wrap gap-2" aria-label="Filter services">
+              <button type="button" onClick={() => setServiceCategory('__all_services__')} className={`filter-pill ${serviceCategory === '__all_services__' ? 'filter-pill-active' : ''}`}>All services</button>
+              {serviceCategories.map((entry) => (
+                <button key={entry} type="button" onClick={() => setServiceCategory(entry)} className={`filter-pill ${serviceCategory === entry ? 'filter-pill-active' : ''}`}>
+                  {categoryLabel(entry)}
+                </button>
+              ))}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {visibleServices.map((service) => (
               <article key={service.$id} className="overflow-hidden rounded-3xl bg-white">
                 <Link
                   href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}
@@ -256,10 +277,10 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                   aria-label={`View details for ${service.title}`}
                 >
                   <div className="aspect-[1.2/1] bg-stone-100">
-                    {service.imageUrl ? <img src={service.imageUrl} alt={service.title} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-400">{CATEGORY_LABELS[service.category]}</div>}
+                    {service.imageUrl ? <img src={service.imageUrl} alt={service.title} className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-400">{categoryLabel(service.category)}</div>}
                   </div>
                   <div className="px-5 pt-5">
-                    <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{CATEGORY_LABELS[service.category]}</p>
+                    <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{categoryLabel(service.category)}</p>
                     <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
                     <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
                   </div>
@@ -278,7 +299,8 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                 </div>
               </article>
             ))}
-          </div>
+            </div>
+          </>
         )}
       </section>
 

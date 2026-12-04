@@ -1,9 +1,4 @@
-export type ServiceCategory =
-  | 'makeup'
-  | 'hair'
-  | 'bridal'
-  | 'dress_rental'
-  | 'thobe_rental';
+export type ServiceCategory = string;
 
 export type LocationMode = 'studio' | 'home';
 export type DepositStatus = 'unpaid' | 'pending_review' | 'verified';
@@ -40,6 +35,7 @@ export interface Provider extends AppwriteRecord {
   openTime?: string;
   closeTime?: string;
   is24Hours?: boolean;
+  serviceCategories?: string;
   isActive: boolean;
 }
 

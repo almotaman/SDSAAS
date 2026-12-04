@@ -4,7 +4,6 @@ import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const CATEGORIES = ['makeup', 'hair', 'bridal', 'dress_rental', 'thobe_rental'] as const;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
@@ -43,10 +42,10 @@ export async function PATCH(
       data.title = body.title.trim();
     }
     if (body.category !== undefined) {
-      if (typeof body.category !== 'string' || !CATEGORIES.includes(body.category as typeof CATEGORIES[number])) {
-        return NextResponse.json({ error: 'Choose a valid portfolio category.' }, { status: 400 });
+      if (typeof body.category !== 'string' || !body.category.trim() || body.category.trim().length > 64) {
+        return NextResponse.json({ error: 'Enter a portfolio category up to 64 characters long.' }, { status: 400 });
       }
-      data.category = body.category as PortfolioItem['category'];
+      data.category = body.category.trim();
     }
     if (body.serviceId !== undefined) {
       if (typeof body.serviceId !== 'string') {

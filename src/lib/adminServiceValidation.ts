@@ -1,6 +1,4 @@
-import type { Service, ServiceCategory } from '@/types/booking';
-
-const CATEGORIES: ServiceCategory[] = ['makeup', 'hair', 'bridal', 'dress_rental', 'thobe_rental'];
+import type { Service } from '@/types/booking';
 type ServiceFields = Pick<
   Service,
   | 'title'
@@ -37,8 +35,8 @@ export function serviceData(body: Record<string, unknown>, creating: boolean): S
   if (!setText('title', 128) || !setText('imageUrl', 2048) || !setText('description', 4096)) return null;
 
   if (body.category !== undefined || creating) {
-    if (!CATEGORIES.includes(body.category as ServiceCategory)) return null;
-    data.category = body.category as ServiceCategory;
+    if (typeof body.category !== 'string' || !body.category.trim() || body.category.trim().length > 64) return null;
+    data.category = body.category.trim();
   }
   for (const [key, min, max] of [
     ['durationMinutes', 1, 720],

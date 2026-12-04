@@ -4,6 +4,7 @@ import { CalendarDays, Check, Clock3, LoaderCircle, Upload, X } from 'lucide-rea
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import { categoryLabel } from '@/lib/categories';
 import {
   calculateDepositAmount,
   type Provider,
@@ -358,7 +359,7 @@ export default function BookingDrawer({
                   <div>
                     <p className="font-display text-xl">{service.title}</p>
                     <p className="mt-1 text-xs capitalize text-stone-500">
-                      {service.category.replace('_', ' ')} · {service.durationMinutes} min slot
+                      {categoryLabel(service.category)} · {service.durationMinutes} min slot
                       {service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}
                     </p>
                   </div>

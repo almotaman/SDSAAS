@@ -4,15 +4,8 @@ import { ArrowLeft } from 'lucide-react';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import ServiceDetailBooking from '@/components/ServiceDetailBooking';
 import { findProviderBySlug, getProviderCatalog } from '@/lib/appwriteServer';
-import { calculateDepositAmount, type ServiceCategory } from '@/types/booking';
-
-const CATEGORY_LABELS: Record<ServiceCategory, string> = {
-  makeup: 'Makeup',
-  hair: 'Hair',
-  bridal: 'Bridal Package',
-  dress_rental: 'Dress rental',
-  thobe_rental: 'Thobe rental',
-};
+import { categoryLabel } from '@/lib/categories';
+import { calculateDepositAmount } from '@/types/booking';
 
 function slugify(value: string): string {
   return value
@@ -107,11 +100,11 @@ export default async function ServiceDetailPage({
           {service.imageUrl ? (
             <img src={service.imageUrl} alt={service.title} className="max-h-[42rem] min-h-72 w-full object-cover" />
           ) : (
-            <div className="grid min-h-72 place-items-center text-stone-400">{CATEGORY_LABELS[service.category]}</div>
+            <div className="grid min-h-72 place-items-center text-stone-400">{categoryLabel(service.category)}</div>
           )}
         </div>
         <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-8">
-          <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{CATEGORY_LABELS[service.category]}</span>
+          <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(service.category)}</span>
           <h1 className="mt-4 font-display text-4xl leading-tight sm:text-5xl">{service.title}</h1>
           <p className="mt-4 whitespace-pre-line text-sm leading-7 text-stone-600">
             {service.description || 'Contact the studio for more details about this service or rental.'}
@@ -187,9 +180,9 @@ export default async function ServiceDetailPage({
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {otherServices.map((item) => (
               <Link key={item.$id} href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(item.$id)}/`} className="overflow-hidden rounded-2xl bg-white transition hover:-translate-y-0.5 hover:shadow-md">
-                {item.imageUrl ? <img src={item.imageUrl} alt="" className="aspect-[1.4/1] w-full object-cover" /> : <div className="grid aspect-[1.4/1] place-items-center bg-stone-100 text-sm text-stone-500">{CATEGORY_LABELS[item.category]}</div>}
+                {item.imageUrl ? <img src={item.imageUrl} alt="" className="aspect-[1.4/1] w-full object-cover" /> : <div className="grid aspect-[1.4/1] place-items-center bg-stone-100 text-sm text-stone-500">{categoryLabel(item.category)}</div>}
                 <div className="p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{CATEGORY_LABELS[item.category]}</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{categoryLabel(item.category)}</p>
                   <h3 className="mt-1 font-display text-xl">{item.title}</h3>
                   <p className="mt-2 text-sm font-semibold">{formatPrice(item.fullPrice)}</p>
                 </div>

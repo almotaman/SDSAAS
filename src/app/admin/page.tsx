@@ -4,12 +4,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
-import { AlertCircle, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
 import { compressImage } from '@/lib/compressImage';
+import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
-import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service, type ServiceCategory } from '@/types/booking';
+import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service } from '@/types/booking';
 
 type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings';
 interface AdminUser { $id: string; email: string; name: string }
@@ -36,13 +37,6 @@ function isDaySelected(workingDays: string[], day: string, index: number): boole
     return normalized === day || normalized === day.slice(0, 3) || normalized === String(index);
   });
 }
-const CATEGORIES: { value: ServiceCategory; label: string }[] = [
-  { value: 'makeup', label: 'Makeup' },
-  { value: 'hair', label: 'Hair' },
-  { value: 'bridal', label: 'Bridal Package' },
-  { value: 'dress_rental', label: 'Dress rental' },
-  { value: 'thobe_rental', label: 'Thobe rental' },
-];
 function messageOf(error: unknown): string {
   if (!(error instanceof Error)) return 'We could not save that. Please try again.';
   const message = error.message;
@@ -393,6 +387,32 @@ export default function AdminDashboardPage() {
     }
   }
 
+  async function saveCategorySequence(
+    categories: string[],
+    change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string },
+  ): Promise<void> {
+    const result = await adminFetch<{ provider: Provider }>('/api/admin/provider/categories/', {
+      method: 'PATCH',
+      body: JSON.stringify({ categories, ...change }),
+    });
+    setData((current) => current ? { ...current, provider: result.provider } : current);
+    setNotice('Saved!');
+    await refresh();
+  }
+
+  async function addServiceCategory(name: string): Promise<string> {
+    const category = name.trim();
+    if (!category || category.length > 64) throw new Error('Enter a category name up to 64 characters long.');
+    const current = dataRef.current;
+    if (!current) throw new Error('Your business details are not loaded yet. Please try again.');
+    const categories = resolveProviderCategories(current.provider, current.services, current.portfolio);
+    if (categories.some((entry) => entry.toLocaleLowerCase() === category.toLocaleLowerCase())) {
+      throw new Error('That category already exists.');
+    }
+    await saveCategorySequence([...categories, category]);
+    return category;
+  }
+
   async function uploadServiceImage(file: File, serviceId?: string): Promise<string> {
     const compressed = await compressImage(file);
     const formData = new FormData();
@@ -619,6 +639,7 @@ export default function AdminDashboardPage() {
     { value: 'settings', label: 'Shop & Payments', icon: Store },
   ];
   const activeBookings = data.bookings.filter((booking) => !isTerminalBooking(booking));
+  const serviceCategories = resolveProviderCategories(data.provider, data.services, data.portfolio);
   const visibleRangeEnd = calendarView === 'day' ? calendarDate : shiftDate(weekStart(calendarDate), 6);
   const nextBooking = activeBookings
     .filter((booking) => booking.bookingDate > visibleRangeEnd)
@@ -743,12 +764,13 @@ export default function AdminDashboardPage() {
               </div>
               <button type="button" onClick={() => { setEditingService(null); setServiceEditorOpen(true); }} className="primary-button flex items-center justify-center gap-2 bg-ink"><Plus size={18} /> Add New</button>
             </div>
+            <CategorySequenceManager categories={serviceCategories} onSave={saveCategorySequence} />
             <div className="grid gap-4 lg:grid-cols-2">
               {data.services.map((service) => (
                 <article key={service.$id} className={`overflow-hidden rounded-3xl bg-white shadow-sm ${!service.isActive ? 'opacity-70' : ''}`}>
                   {service.imageUrl ? <img src={service.imageUrl} alt="" className="h-40 w-full object-cover" /> : <div className="grid h-32 place-items-center bg-rose-50 text-rose-300"><Scissors size={40} /></div>}
                   <div className="p-5">
-                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold capitalize text-rose-800">{service.category.replace('_', ' ')}</span>
+                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(service.category)}</span>
                     <div className="mt-2 flex items-start justify-between gap-3">
                       <div><h3 className="font-display text-2xl">{service.title}</h3><p className="mt-1 text-sm text-stone-500">{durationLabel(service.durationMinutes)}{service.bufferMinutes ? ` · ${durationLabel(service.bufferMinutes)} break` : ''}</p></div>
                       {!service.isActive && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-600">Paused</span>}
@@ -775,13 +797,13 @@ export default function AdminDashboardPage() {
               <p className="eyebrow">Show your beautiful work</p>
               <h2 className="section-title">Photos / Lookbook</h2>
             </div>
-            <PortfolioUploadForm onUpload={uploadPortfolioImage} onAdd={addPortfolioItem} />
+            <PortfolioUploadForm categories={serviceCategories} onUpload={uploadPortfolioImage} onAdd={addPortfolioItem} />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.portfolio.map((item) => (
                 <article key={item.$id} className="overflow-hidden rounded-3xl bg-white shadow-sm">
                   <img src={item.imageUrl} alt={item.title} className="aspect-[1/1] w-full object-cover" />
                   <div className="p-4">
-                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold capitalize text-rose-800">{item.category.replace('_', ' ')}</span>
+                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(item.category)}</span>
                     <h3 className="mt-2 font-display text-xl">{item.title}</h3>
                     <div className="mt-3 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => void togglePortfolioFeatured(item.$id, !item.featured)} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl border text-xs font-bold ${item.featured ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-stone-200'}`}><Star size={15} fill={item.featured ? 'currentColor' : 'none'} />{item.featured ? 'Featured' : 'Star'}</button>
@@ -792,7 +814,7 @@ export default function AdminDashboardPage() {
                   {editingPortfolioId === item.$id && <div className="border-t border-stone-100 p-4">
                     <form action={(form) => void updatePortfolioItem(item.$id, form)} className="grid gap-3">
                       <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} defaultValue={item.title} className="field-input mt-1" /></label>
-                      <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" defaultValue={item.category} className="field-input mt-1">{CATEGORIES.map((category) => <option key={category.value} value={category.value}>{category.label}</option>)}</select></label>
+                      <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" defaultValue={item.category} className="field-input mt-1">{serviceCategories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}</select></label>
                       <label className="text-sm font-semibold text-stone-700">Replace photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1" /></label>
                       <label className="text-sm font-semibold text-stone-700">Or paste image link<input name="imageUrl" type="url" maxLength={2048} placeholder="Leave empty to keep this photo" className="field-input mt-1" /></label>
                       <label className="text-sm font-semibold text-stone-700">Related service<select name="serviceId" defaultValue={item.serviceId ?? ''} className="field-input mt-1"><option value="">No related service</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
@@ -960,6 +982,8 @@ export default function AdminDashboardPage() {
             </header>
             <ServiceForm
               service={editingService ?? undefined}
+              categories={serviceCategories}
+              onAddCategory={addServiceCategory}
               onUpload={(file, serviceId) => uploadServiceImage(file, serviceId)}
               onSave={(form) => saveService(editingService?.$id, form)}
             />
@@ -985,9 +1009,11 @@ export default function AdminDashboardPage() {
 }
 
 function PortfolioUploadForm({
+  categories,
   onUpload,
   onAdd,
 }: {
+  categories: string[];
   onUpload: (file: File) => Promise<string>;
   onAdd: (formData: FormData) => Promise<void>;
 }) {
@@ -1114,7 +1140,7 @@ function PortfolioUploadForm({
         </label>
       )}
       <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} placeholder="For example, Soft glam look" className="field-input mt-2" /></label>
-      <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" className="field-input mt-2">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+      <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" defaultValue={categories[0] ?? ''} required className="field-input mt-2">{categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}</select></label>
       <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" /> Show this photo first</label>
       <input type="hidden" name="imageUrl" value={imageLink.trim() || uploadedImageUrl} />
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800 sm:col-span-2">{error}</p>}
@@ -1123,19 +1149,143 @@ function PortfolioUploadForm({
   );
 }
 
+function CategorySequenceManager({
+  categories,
+  onSave,
+}: {
+  categories: string[];
+  onSave: (categories: string[], change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string }) => Promise<void>;
+}) {
+  const [newCategory, setNewCategory] = useState('');
+  const [renamingCategory, setRenamingCategory] = useState<string | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  async function save(nextCategories: string[], change?: { renameFrom?: string; renameTo?: string; deleteCategory?: string }) {
+    setError('');
+    setBusy(true);
+    try {
+      await onSave(nextCategories, change);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : 'Categories could not be saved. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function moveCategory(index: number, direction: -1 | 1) {
+    const target = index + direction;
+    if (target < 0 || target >= categories.length) return;
+    const next = [...categories];
+    [next[index], next[target]] = [next[target], next[index]];
+    void save(next);
+  }
+
+  function addCategory(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const category = newCategory.trim();
+    if (!category || category.length > 64) {
+      setError('Enter a category name up to 64 characters long.');
+      return;
+    }
+    if (categories.some((existing) => existing.toLocaleLowerCase() === category.toLocaleLowerCase())) {
+      setError('That category already exists.');
+      return;
+    }
+    void save([...categories, category]).then(() => setNewCategory(''));
+  }
+
+  function renameCategory(category: string) {
+    const renamed = renameValue.trim();
+    if (!renamed || renamed.length > 64) {
+      setError('Enter a new category name up to 64 characters long.');
+      return;
+    }
+    if (categories.some((existing) => existing !== category && existing.toLocaleLowerCase() === renamed.toLocaleLowerCase())) {
+      setError('That category already exists.');
+      return;
+    }
+    void save(categories.map((existing) => existing === category ? renamed : existing), {
+      renameFrom: category,
+      renameTo: renamed,
+    }).then(() => setRenamingCategory(null));
+  }
+
+  function deleteCategory(category: string) {
+    void save(categories.filter((existing) => existing !== category), { deleteCategory: category });
+  }
+
+  return (
+    <section className="mb-6 rounded-3xl bg-white p-5 shadow-sm sm:p-6">
+      <div>
+        <p className="eyebrow">Set up your shop</p>
+        <h3 className="font-display text-2xl">Your Categories &amp; Order</h3>
+        <p className="mt-1 text-sm text-stone-500">Move categories to arrange them on your shop page. Existing items must be moved before their category can be deleted.</p>
+      </div>
+      <ol className="mt-4 space-y-2">
+        {categories.map((category, index) => (
+          <li key={category} className="flex flex-wrap items-center gap-2 rounded-2xl bg-stone-50 p-2">
+            <span className="grid h-9 min-w-9 place-items-center rounded-full bg-rose-100 px-2 text-sm font-bold text-rose-900">{index + 1}</span>
+            {renamingCategory === category ? (
+              <>
+                <input aria-label="New category name" value={renameValue} maxLength={64} onChange={(event) => setRenameValue(event.target.value)} className="field-input min-w-0 flex-1 py-2" />
+                <button type="button" disabled={busy} onClick={() => renameCategory(category)} className="min-h-10 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white disabled:opacity-50">Save name</button>
+                <button type="button" onClick={() => setRenamingCategory(null)} className="min-h-10 rounded-xl border border-stone-200 px-3 text-xs font-bold">Cancel</button>
+              </>
+            ) : (
+              <>
+                <span className="min-w-0 flex-1 font-semibold">{categoryLabel(category)}</span>
+                <button type="button" title="Move up" aria-label={`Move ${categoryLabel(category)} up`} disabled={busy || index === 0} onClick={() => moveCategory(index, -1)} className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 disabled:opacity-40"><ArrowUp size={16} /></button>
+                <button type="button" title="Move down" aria-label={`Move ${categoryLabel(category)} down`} disabled={busy || index === categories.length - 1} onClick={() => moveCategory(index, 1)} className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 disabled:opacity-40"><ArrowDown size={16} /></button>
+                <button type="button" disabled={busy} onClick={() => { setRenamingCategory(category); setRenameValue(categoryLabel(category)); setError(''); }} className="min-h-10 rounded-xl border border-stone-200 px-3 text-xs font-bold disabled:opacity-50">Rename</button>
+                <button type="button" disabled={busy} onClick={() => deleteCategory(category)} className="min-h-10 rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-800 disabled:opacity-50">Delete</button>
+              </>
+            )}
+          </li>
+        ))}
+      </ol>
+      <form onSubmit={addCategory} className="mt-4 flex flex-wrap gap-2">
+        <input aria-label="Add new category" value={newCategory} maxLength={64} onChange={(event) => setNewCategory(event.target.value)} placeholder="Add new category" className="field-input min-w-0 flex-1" />
+        <button type="submit" disabled={busy} className="primary-button flex min-h-11 items-center gap-2 bg-ink disabled:opacity-50"><Plus size={16} /> Add</button>
+      </form>
+      {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
+    </section>
+  );
+}
+
 function ServiceForm({
   service,
+  categories,
+  onAddCategory,
   onUpload,
   onSave,
 }: {
   service?: Service;
+  categories: string[];
+  onAddCategory: (name: string) => Promise<string>;
   onUpload: (file: File, serviceId?: string) => Promise<string>;
   onSave: (formData: FormData) => void;
 }) {
   const [imageUrl, setImageUrl] = useState(service?.imageUrl ?? '');
+  const [serviceCategory, setServiceCategory] = useState(service?.category ?? categories[0] ?? '');
+  const [newCategory, setNewCategory] = useState('');
+  const [addingCategory, setAddingCategory] = useState(false);
+  const [categoryError, setCategoryError] = useState('');
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const photoInput = useRef<HTMLInputElement | null>(null);
+  async function createCategory() {
+    try {
+      const category = await onAddCategory(newCategory);
+      setServiceCategory(category);
+      setNewCategory('');
+      setAddingCategory(false);
+      setCategoryError('');
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : 'The category could not be added.');
+    }
+  }
   const durations = [
     [30, '30 mins'],
     [45, '45 mins'],
@@ -1156,7 +1306,21 @@ function ServiceForm({
   return (
     <form action={(form) => onSave(form)} className="grid gap-4 sm:grid-cols-2">
       <label className="text-sm font-bold text-stone-700 sm:col-span-2">What is it called?<input name="title" required maxLength={128} defaultValue={service?.title ?? ''} placeholder="For example, Soft glam makeup" className="field-input mt-2" /></label>
-      <label className="text-sm font-bold text-stone-700">Type<select name="category" defaultValue={service?.category ?? 'makeup'} className="field-input mt-2">{CATEGORIES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+      <label className="text-sm font-bold text-stone-700">Type<select name="category" required value={serviceCategory} onChange={(event) => {
+        if (event.target.value === '__add_category__') {
+          setAddingCategory(true);
+          return;
+        }
+        setServiceCategory(event.target.value);
+      }} className="field-input mt-2">
+        {categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}
+        <option value="__add_category__">+ Add new category…</option>
+      </select>
+      {addingCategory && <span className="mt-2 flex gap-2">
+        <input aria-label="New service category" value={newCategory} maxLength={64} onChange={(event) => setNewCategory(event.target.value)} placeholder="Category name" className="field-input min-w-0 flex-1" />
+        <button type="button" onClick={() => void createCategory()} className="min-h-11 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white">Add</button>
+      </span>}
+      {categoryError && <span role="alert" className="mt-2 block text-xs font-semibold text-rose-700">{categoryError}</span>}</label>
       <label className="text-sm font-bold text-stone-700">How long does it take?<select name="durationMinutes" defaultValue={durations.some(([value]) => value === service?.durationMinutes) ? service?.durationMinutes : 60} className="field-input mt-2">{service && !durations.some(([value]) => value === service.durationMinutes) && <option value={service.durationMinutes}>{durationLabel(service.durationMinutes)}</option>}{durations.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
       <label className="text-sm font-bold text-stone-700 sm:col-span-2">Cleanup / prep break after<select name="bufferMinutes" defaultValue={breaks.some(([value]) => value === service?.bufferMinutes) ? service?.bufferMinutes : 0} className="field-input mt-2">{service && !breaks.some(([value]) => value === service.bufferMinutes) && <option value={service.bufferMinutes}>{durationLabel(service.bufferMinutes)}</option>}{breaks.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><span className="mt-1 block text-xs font-normal text-stone-500">Time to tidy up before the next client.</span></label>
       <label className="text-sm font-bold text-stone-700">Full Price<input name="fullPrice" type="number" min="0" step="0.01" required defaultValue={service?.fullPrice ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The full amount for this service or rental.</span></label>

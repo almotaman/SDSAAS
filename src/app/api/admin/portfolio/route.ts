@@ -1,10 +1,9 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwriteServer';
-import type { PortfolioItem, ServiceCategory } from '@/types/booking';
+import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const CATEGORIES: ServiceCategory[] = ['makeup', 'hair', 'bridal', 'dress_rental', 'thobe_rental'];
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
@@ -49,13 +48,13 @@ export async function POST(request: Request) {
     const { provider } = await requireAdminProvider(request);
     const formData = await request.formData();
     const title = String(formData.get('title') ?? '').trim();
-    const category = String(formData.get('category') ?? '') as ServiceCategory;
+    const category = String(formData.get('category') ?? '').trim();
     const featuredValue = String(formData.get('featured') ?? 'false');
     const sortOrderValue = Number(formData.get('sortOrder') ?? 0);
     const serviceId = String(formData.get('serviceId') ?? '').trim();
     const imageEntry = formData.get('image');
     const imageUrl = String(formData.get('imageUrl') ?? '').trim();
-    if (!title || title.length > 128 || !CATEGORIES.includes(category)) {
+    if (!title || title.length > 128 || !category || category.length > 64) {
       return NextResponse.json({ error: 'Enter a title and choose a valid portfolio category.' }, { status: 400 });
     }
     if (featuredValue !== 'true' && featuredValue !== 'false') {
