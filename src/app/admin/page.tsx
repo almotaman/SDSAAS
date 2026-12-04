@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { Account } from 'appwrite';
-import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
@@ -1536,18 +1536,52 @@ function BookingDetails({
   const [pendingAction, setPendingAction] = useState<'completed' | 'cancelled' | null>(null);
   const [receiptImageLoading, setReceiptImageLoading] = useState(true);
   const [receiptImageError, setReceiptImageError] = useState(false);
+  const [messageDraft, setMessageDraft] = useState(() =>
+    buildBookingWhatsAppMessage(booking, service?.title ?? 'Service or rental', provider),
+  );
+  const [isMessageEdited, setIsMessageEdited] = useState(false);
+  const [phoneCopied, setPhoneCopied] = useState(false);
+  const [phoneCopyError, setPhoneCopyError] = useState('');
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
   const actionService = service?.title ?? 'Service or rental';
   const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-  const whatsapp = bookingWhatsAppUrl(
-    booking.clientWhatsapp,
-    buildBookingWhatsAppMessage(booking, actionService, provider),
-  );
+  const whatsapp = bookingWhatsAppUrl(booking.clientWhatsapp, messageDraft);
 
   useEffect(() => {
     setReceiptImageLoading(true);
     setReceiptImageError(false);
   }, [booking.$id, receiptPreview?.url]);
+
+  useEffect(() => {
+    setMessageDraft(buildBookingWhatsAppMessage(booking, actionService, provider));
+    setIsMessageEdited(false);
+  }, [
+    booking.$id,
+    booking.bookingStatus,
+    booking.depositStatus,
+    actionService,
+    provider.name,
+    provider.studioAddress,
+    provider.instapayHandle,
+    provider.vodafoneCashNumber,
+    provider.bankakAccount,
+  ]);
+
+  useEffect(() => {
+    setPhoneCopied(false);
+    setPhoneCopyError('');
+  }, [booking.$id]);
+
+  async function copyPhoneNumber() {
+    try {
+      await navigator.clipboard.writeText(booking.clientWhatsapp);
+      setPhoneCopied(true);
+      setPhoneCopyError('');
+      window.setTimeout(() => setPhoneCopied(false), 1800);
+    } catch {
+      setPhoneCopyError('Could not copy the phone number.');
+    }
+  }
 
   function confirmAction() {
     if (!pendingAction) return;
@@ -1562,6 +1596,20 @@ function BookingDetails({
           <div>
             <p className="eyebrow">{bookingStatusLabel(booking)}</p>
             <h2 id="booking-detail-title" className="mt-1 font-display text-3xl">{booking.clientName}</h2>
+            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-600">
+              <Phone size={15} aria-hidden="true" />
+              <span>{booking.clientWhatsapp}</span>
+              <button
+                type="button"
+                onClick={() => void copyPhoneNumber()}
+                aria-live="polite"
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-stone-300 bg-white px-2.5 text-xs font-semibold text-ink transition hover:bg-stone-50"
+              >
+                {phoneCopied ? <Check size={13} /> : <Copy size={13} />}
+                {phoneCopied ? 'Copied!' : 'Copy'}
+              </button>
+            </div>
+            {phoneCopyError && <p role="status" className="mt-1 text-xs text-rose-700">{phoneCopyError}</p>}
           </div>
           <button type="button" onClick={onClose} aria-label="Close" className="icon-button"><X size={18} /></button>
         </header>
@@ -1645,6 +1693,35 @@ function BookingDetails({
         </section>
 
         <div className="mt-4 grid gap-3 border-t border-stone-200 pt-4">
+          <div>
+            <div className="mb-1 flex items-center justify-between gap-3">
+              <label htmlFor="booking-whatsapp-message" className="text-xs font-semibold text-stone-700">
+                WhatsApp Message (you can edit before sending)
+              </label>
+              {isMessageEdited && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMessageDraft(buildBookingWhatsAppMessage(booking, actionService, provider));
+                    setIsMessageEdited(false);
+                  }}
+                  className="text-xs font-semibold text-stone-600 underline underline-offset-2 hover:text-ink"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <textarea
+              id="booking-whatsapp-message"
+              rows={4}
+              value={messageDraft}
+              onChange={(event) => {
+                setMessageDraft(event.target.value);
+                setIsMessageEdited(true);
+              }}
+              className="field-input min-h-24 resize-y text-sm leading-5"
+            />
+          </div>
           <a href={whatsapp} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-center text-base font-bold text-white hover:bg-emerald-700">
             <MessageCircle size={19} /> Send WhatsApp Reminder
           </a>
