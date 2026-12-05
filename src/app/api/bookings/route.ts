@@ -16,6 +16,7 @@ import {
 } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import { getProviderAccessState } from '@/lib/subscription';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 const RECEIPT_EXTENSIONS = new Set([
@@ -101,6 +102,9 @@ export async function POST(request: Request) {
     );
     if (!provider.isActive || !service.isActive || service.providerId !== provider.$id) {
       return NextResponse.json({ error: 'This provider or service is no longer available.' }, { status: 400 });
+    }
+    if (getProviderAccessState(provider).isExpired) {
+      return NextResponse.json({ error: 'This studio is temporarily not accepting online bookings.' }, { status: 403 });
     }
     if (locationMode === 'home' && !provider.offersHomeService) {
       return NextResponse.json({ error: 'This provider does not offer home appointments.' }, { status: 400 });

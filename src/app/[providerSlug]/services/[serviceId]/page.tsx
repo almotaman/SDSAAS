@@ -7,6 +7,7 @@ import { findProviderBySlug, getProviderCatalog } from '@/lib/appwriteServer';
 import { categoryLabel } from '@/lib/categories';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { calculateDepositAmount } from '@/types/booking';
+import { getProviderAccessState } from '@/lib/subscription';
 
 function slugify(value: string): string {
   return value
@@ -68,6 +69,7 @@ export default async function ServiceDetailPage({
   );
   const otherServices = catalog.services.filter((item) => item.$id !== service.$id).slice(0, 3);
   const workingDays = workingDaysLabel(provider.workingDays ?? []);
+  const expired = getProviderAccessState(provider).isExpired;
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor || '#8b5e68' } as React.CSSProperties}>
@@ -87,6 +89,7 @@ export default async function ServiceDetailPage({
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-5 sm:px-8">
+        {expired && <p role="status" className="mb-4 rounded-xl bg-amber-100 p-3 text-center text-sm font-semibold text-amber-950">This studio is temporarily not accepting online bookings</p>}
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
           <Link href={`/${encodeURIComponent(provider.slug)}/`} className="hover:text-ink">{provider.name}</Link>
           <span aria-hidden="true">/</span>

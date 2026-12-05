@@ -9,6 +9,7 @@ import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialLinks';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
+import { getProviderAccessState } from '@/lib/subscription';
 import {
   calculateDepositAmount,
   type PortfolioItem,
@@ -158,9 +159,11 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
         `Hello ${provider.name}, I found your studio online and would like to ask about your services and bookings.`,
       )
     : '';
+  const access = getProviderAccessState(provider);
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+      {access.isExpired && <div role="status" className="bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-950">This studio is temporarily not accepting online bookings</div>}
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
           <a href={`/${provider.slug}/`} className="flex min-w-0 items-center gap-3">
@@ -303,7 +306,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                   </div>
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-stone-100 pt-4">
                     <span className="text-sm font-semibold">{formatPrice(service.fullPrice)} <span className="font-normal text-stone-500">SDG total</span></span>
-                    <button type="button" onClick={() => setSelectedService(service)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-90">
+                    <button type="button" disabled={access.isExpired} onClick={() => setSelectedService(service)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50">
                       {service.category.endsWith('_rental') ? 'Reserve rental slot' : 'Book appointment'} <ArrowUpRight size={14} />
                     </button>
                   </div>

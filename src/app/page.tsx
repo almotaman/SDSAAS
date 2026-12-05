@@ -6,9 +6,7 @@ export default function HomePage() {
     <main className="min-h-screen bg-paper text-ink">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 sm:px-8">
         <a href="/" className="font-display text-xl">Saha Studio</a>
-        <a href="#providers" className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold transition hover:bg-white">
-          Find a provider
-        </a>
+        <nav className="flex items-center gap-3"><a href="#providers" className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold transition hover:bg-white">Find a provider</a><a href="/signup" className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">Start Your 14-Day Free Trial</a></nav>
       </header>
 
       <section className="mx-auto max-w-6xl px-5 pb-14 pt-12 sm:px-8 sm:pb-20 sm:pt-20">

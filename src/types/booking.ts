@@ -37,6 +37,12 @@ export interface Provider extends AppwriteRecord {
   is24Hours?: boolean;
   serviceCategories?: string | string[];
   isActive: boolean;
+  subscriptionStatus?: 'trialing' | 'active' | 'pending_renewal' | 'expired';
+  trialEndsAt?: string;
+  currentPeriodEnd?: string;
+  renewalReceiptUrl?: string;
+  renewalSubmittedAt?: string;
+  renewalPlan?: string;
 }
 
 export interface Service extends AppwriteRecord {

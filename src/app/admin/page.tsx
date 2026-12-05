@@ -11,8 +11,10 @@ import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service } from '@/types/booking';
+import AdminBilling from '@/components/AdminBilling';
+import { getProviderAccessState } from '@/lib/subscription';
 
-type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings';
+type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings' | 'billing';
 interface AdminUser { $id: string; email: string; name: string }
 interface DashboardState {
   user: AdminUser;
@@ -161,6 +163,7 @@ export default function AdminDashboardPage() {
   const [calendarDate, setCalendarDate] = useState(cairoTodayString);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
+  const [setupDismissed, setSetupDismissed] = useState(true);
   const [updatingBookingId, setUpdatingBookingId] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -175,6 +178,10 @@ export default function AdminDashboardPage() {
   const dataRef = useRef<DashboardState | null>(null);
   dataRef.current = data;
   const scheduleRefreshRunning = useRef(false);
+
+  useEffect(() => {
+    setSetupDismissed(localStorage.getItem('zahya-setup-dismissed') === '1');
+  }, []);
 
   useEffect(() => {
     if (!notice && !error) return;
@@ -638,6 +645,7 @@ export default function AdminDashboardPage() {
     { value: 'services', label: 'Services & Rentals', icon: Scissors },
     { value: 'portfolio', label: 'Photos / Lookbook', icon: Images },
     { value: 'settings', label: 'Shop & Payments', icon: Store },
+    { value: 'billing', label: 'Billing & Plan', icon: Banknote },
   ];
   const activeBookings = data.bookings.filter((booking) => !isTerminalBooking(booking));
   const serviceCategories = resolveProviderCategories(data.provider, data.services, data.portfolio);
@@ -669,7 +677,7 @@ export default function AdminDashboardPage() {
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8">
-        <nav className="mb-6 grid grid-cols-2 gap-2 md:grid-cols-4" aria-label="Business dashboard sections">
+        <nav className="mb-6 grid grid-cols-2 gap-2 md:grid-cols-5" aria-label="Business dashboard sections">
           {tabs.map((entry) => (
             <button key={entry.value} type="button" onClick={() => { setTab(entry.value); setError(''); setNotice(''); }}
               className={`flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center text-xs font-bold sm:min-h-20 sm:text-sm ${tab === entry.value ? 'border-ink bg-ink text-white shadow-md' : 'border-stone-200 bg-white text-stone-700'}`}>
@@ -679,6 +687,9 @@ export default function AdminDashboardPage() {
             </button>
           ))}
         </nav>
+        {(() => { const access=getProviderAccessState(data.provider); return <div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${access.isExpired?'bg-rose-100 text-rose-950':access.isExpiringSoon?'bg-amber-100 text-amber-950':'bg-emerald-50 text-emerald-950'}`}><p className="text-sm font-semibold">{access.isExpired?'Your subscription has expired. Public bookings are paused until you renew.':access.isExpiringSoon?`Your plan expires soon (${access.daysRemaining} days). Public bookings pause when expired.`:data.provider.subscriptionStatus==='active'?'Subscription active':`Free Trial — ${access.daysRemaining} days left`}</p><button onClick={()=>setTab('billing')} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">{access.isExpired||access.isExpiringSoon?'Renew Now':'Renew / Upgrade'}</button></div> })()}
+        {tab !== 'billing' && !loading && !setupDismissed && <aside className="mb-5 rounded-2xl border border-stone-200 bg-white p-4"><div className="flex justify-between"><strong>Quick start your shop</strong><button onClick={()=>{localStorage.setItem('zahya-setup-dismissed','1');setSetupDismissed(true)}} className="text-xs underline">Dismiss</button></div><p className="mt-2 text-sm text-stone-600">{data.provider.logoUrl?'✓':'○'} Upload Shop Logo · {data.provider.instapayHandle||data.provider.vodafoneCashNumber||data.provider.bankakAccount?'✓':'○'} Add InstaPay / Vodafone Cash / Bankak details · {data.services.length>0?'✓':'○'} Customize or add a Service</p></aside>}
+        {tab === 'billing' && <AdminBilling provider={data.provider} onUpdated={provider=>setData(current=>current?{...current,provider}:current)} />}
         {(error || notice) && (
           <div className="fixed bottom-6 right-6 z-50 flex w-[min(28rem,calc(100vw-3rem))] flex-col gap-2">
             {error && (

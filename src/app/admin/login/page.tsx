@@ -143,7 +143,7 @@ export default function AdminLoginPage() {
         <p className="mt-5 text-xs leading-5 text-stone-500">
           Need access? Ask the administrator to create your Appwrite account and link its email to your provider profile.
         </p>
-        <a href="/" className="mt-6 inline-block text-xs font-semibold underline underline-offset-4">Back to Saha Studio</a>
+        <a href="/signup" className="mt-6 block text-sm font-semibold text-ink underline underline-offset-4">New to Zahya? Start Your 14-Day Free Trial ?</a>`n        <a href="/" className="mt-3 inline-block text-xs font-semibold underline underline-offset-4">Back to Saha Studio</a>
       </section>
     </main>
   );
