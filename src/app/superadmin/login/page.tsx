@@ -1,3 +1,96 @@
 'use client';
-import {useState,type FormEvent} from 'react';import {Account,ID} from 'appwrite';import {useRouter} from 'next/navigation';import {getAppwriteServices} from '@/lib/appwrite';import {createAdminJwt,signOutAdmin} from '@/lib/adminClient';
-export default function SuperadminLogin(){const router=useRouter();const [step,setStep]=useState<'email'|'code'>('email');const [email,setEmail]=useState('');const [userId,setUserId]=useState('');const [error,setError]=useState('');const [busy,setBusy]=useState(false);async function validate(){const jwt=await createAdminJwt();const r=await fetch('/api/superadmin/session',{headers:{Authorization:`Bearer ${jwt}`}});if(!r.ok){await signOutAdmin().catch(()=>undefined);throw new Error('This Appwrite account is not listed in SUPERADMIN_EMAILS. The session has been signed out.')}router.replace('/superadmin')}async function send(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');try{const normalized=email.trim().toLowerCase();const token=await new Account(getAppwriteServices().client).createEmailToken(ID.unique(),normalized);setUserId(token.userId);setEmail(normalized);setStep('code')}catch(e){setError(e instanceof Error?e.message:'Could not send the email code.')}finally{setBusy(false)}}async function verify(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');const d=new FormData(e.currentTarget);try{const account=new Account(getAppwriteServices().client);await account.createSession(String(d.get('userId')),String(d.get('code')));await validate()}catch(e){setError(e instanceof Error?e.message:'Code could not be verified.')}finally{setBusy(false)}}async function password(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setError('');const d=new FormData(e.currentTarget);try{const account=new Account(getAppwriteServices().client);await account.deleteSession('current').catch(()=>undefined);await account.createEmailPasswordSession(email,String(d.get('password')));await validate()}catch(e){setError(e instanceof Error?e.message:'Sign in failed.')}finally{setBusy(false)}}return <main className="grid min-h-screen place-items-center bg-paper p-5"><section className="w-full max-w-md rounded-3xl bg-white p-7"><p className="eyebrow">Zahya platform access</p><h1 className="mt-2 font-display text-3xl">Superadmin sign in</h1>{step==='email'?<form onSubmit={send} className="mt-6 grid gap-4"><label className="grid gap-2 text-sm">Admin email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className="rounded-xl border p-3"/></label><button disabled={busy} className="primary-button">{busy?'Sending…':'Email me a 6-digit code'}</button></form>:<><form onSubmit={verify} className="mt-6 grid gap-4"><input type="hidden" name="userId" value={userId}/><label className="grid gap-2 text-sm">6-digit email code<input required name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} className="rounded-xl border p-3"/></label><button disabled={busy} className="primary-button">Verify code</button></form><details className="mt-5"><summary className="cursor-pointer text-sm underline">Use password instead</summary><form onSubmit={password} className="mt-3 grid gap-3"><input required name="password" type="password" className="rounded-xl border p-3" placeholder="Password"/><button disabled={busy} className="rounded-full border px-4 py-2">Sign in with password</button></form></details></>}{error&&<p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}<p className="mt-5 text-xs text-stone-500">Only emails listed in SUPERADMIN_EMAILS can access the control panel.</p></section></main>}
+
+import { useEffect, useState, type FormEvent } from 'react';
+import { Account, ID } from 'appwrite';
+import { useRouter } from 'next/navigation';
+import { getAppwriteServices } from '@/lib/appwrite';
+import { createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+
+const buttonClass = 'rounded-full bg-[#1C1917] px-5 py-3 font-semibold text-white hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-60';
+
+export default function SuperadminLogin() {
+  const router = useRouter();
+  const [step, setStep] = useState<'email' | 'code'>('email');
+  const [email, setEmail] = useState('');
+  const [userId, setUserId] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const account = () => new Account(getAppwriteServices().client);
+
+  async function establishHandoff() {
+    const jwt = await createAdminJwt();
+    const response = await fetch('/api/superadmin/session', { method: 'POST', headers: { Authorization: `Bearer ${jwt}` } });
+    if (!response.ok) {
+      await signOutAdmin().catch(() => undefined);
+      const message = (await response.json().catch(() => ({}))).error;
+      throw new Error(message || 'This account is not allowed to access the superadmin panel. You have been signed out.');
+    }
+    router.replace('/superadmin');
+  }
+
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        const user = await account().get();
+        if (!live) return;
+        setEmail(user.email);
+        await establishHandoff();
+      } catch (e) {
+        if (live && e instanceof Error && !/missing|session|unauthorized/i.test(e.message)) setError(e.message);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
+
+  async function sendCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    try {
+      // An existing allowed session is reused. A disallowed session is explicitly cleared before OTP.
+      try { const active = await account().get(); setEmail(active.email); await establishHandoff(); return; }
+      catch (activeError) {
+        if (activeError instanceof Error && activeError.message.includes('not allowed')) await signOutAdmin().catch(() => undefined);
+      }
+      const normalized = email.trim().toLowerCase();
+      const token = await account().createEmailToken(ID.unique(), normalized);
+      setUserId(token.userId); setEmail(normalized); setStep('code');
+    } catch (e) { setError(e instanceof Error ? e.message : 'Could not send the email code.'); }
+    finally { setBusy(false); }
+  }
+
+  async function verifyCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    const code = String(new FormData(event.currentTarget).get('code') || '');
+    try {
+      try { const active = await account().get(); setEmail(active.email); await establishHandoff(); return; }
+      catch (activeError) {
+        if (activeError instanceof Error && activeError.message.includes('not allowed')) await signOutAdmin().catch(() => undefined);
+      }
+      try { await account().createSession(userId, code); }
+      catch (e) {
+        if (e instanceof Error && e.message.includes('Creation of a session is prohibited')) {
+          await account().deleteSession('current');
+          await account().createSession(userId, code);
+        } else throw e;
+      }
+      await establishHandoff();
+    } catch (e) { setError(e instanceof Error ? e.message : 'Code could not be verified.'); }
+    finally { setBusy(false); }
+  }
+
+  async function passwordLogin(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); setBusy(true); setError('');
+    const password = String(new FormData(event.currentTarget).get('password') || '');
+    try { await account().deleteSession('current').catch(() => undefined); await account().createEmailPasswordSession(email, password); await establishHandoff(); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Sign in failed.'); }
+    finally { setBusy(false); }
+  }
+
+  async function resetSession() {
+    setBusy(true); setError('');
+    try { await account().deleteSession('current').catch(() => undefined); await fetch('/api/superadmin/session', { method: 'DELETE' }); setStep('email'); setUserId(''); setError('Session cleared. Enter your admin email to continue.'); }
+    finally { setBusy(false); }
+  }
+
+  return <main className="grid min-h-screen place-items-center bg-paper p-5"><section className="w-full max-w-md rounded-3xl bg-white p-7"><p className="eyebrow">Zahya platform access</p><h1 className="mt-2 font-display text-3xl">Superadmin sign in</h1>{step === 'email' ? <form onSubmit={sendCode} className="mt-6 grid gap-4"><label className="grid gap-2 text-sm">Admin email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} className="rounded-xl border p-3" /></label><button disabled={busy} className={buttonClass}>{busy ? 'Checking…' : 'Email me a 6-digit code'}</button></form> : <><form onSubmit={verifyCode} className="mt-6 grid gap-4"><label className="grid gap-2 text-sm">6-digit email code<input required name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} className="rounded-xl border p-3" /></label><button disabled={busy} className={buttonClass}>{busy ? 'Verifying…' : 'Verify code'}</button></form><details className="mt-5"><summary className="cursor-pointer text-sm underline">Use password instead</summary><form onSubmit={passwordLogin} className="mt-3 grid gap-3"><input required name="password" type="password" className="rounded-xl border p-3" placeholder="Password" /><button disabled={busy} className={buttonClass}>Sign in with password</button></form></details></>}{error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}<button type="button" onClick={() => void resetSession()} disabled={busy} className={`${buttonClass} mt-4 w-full`}>Reset Session</button><p className="mt-5 text-xs text-stone-500">Only emails listed in SUPERADMIN_EMAILS can access the control panel.</p></section></main>;
+}
