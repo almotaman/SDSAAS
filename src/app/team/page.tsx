@@ -61,7 +61,7 @@ export default function TeamDashboard() {
         {rows.map((booking) => (
           <div key={booking.$id} className="flex flex-wrap items-center justify-between gap-2 border-b py-3">
             <p>{booking.bookingDate} · {booking.startTime} · {booking.clientName}</p>
-            {booking.bookingStatus === 'checked_in'
+            {booking.bookingStatus === 'checked_in' || booking.qrStatus === 'used'
               ? <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-bold text-teal-900">Checked In</span>
               : <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-700">{booking.bookingStatus}</span>}
           </div>

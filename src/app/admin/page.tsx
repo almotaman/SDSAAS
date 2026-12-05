@@ -98,14 +98,14 @@ function isTerminalBooking(booking: Booking): boolean {
 }
 
 function bookingColors(booking: Booking): string {
-  if (booking.bookingStatus === 'checked_in') return 'border-teal-300 bg-teal-50 text-teal-950 hover:bg-teal-100';
+  if (booking.bookingStatus === 'checked_in' || booking.qrStatus === 'used') return 'border-teal-300 bg-teal-50 text-teal-950 hover:bg-teal-100';
   if (booking.bookingStatus === 'confirmed') return 'border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100';
   if (booking.depositStatus === 'pending_review') return 'border-blue-300 bg-blue-50 text-blue-950 hover:bg-blue-100';
   return 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100';
 }
 
 function bookingStatusLabel(booking: Booking): string {
-  if (booking.bookingStatus === 'checked_in') return 'Checked In';
+  if (booking.bookingStatus === 'checked_in' || booking.qrStatus === 'used') return 'Checked In';
   if (booking.bookingStatus === 'confirmed') return 'Confirmed';
   if (booking.depositStatus === 'pending_review') return 'Check Receipt';
   return 'Waiting for Deposit';
