@@ -6,7 +6,7 @@ import type { Models } from 'node-appwrite';
 import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 
 const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
-const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'completed', 'cancelled'];
+const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'expired'];
 
 export async function PATCH(
   request: Request,

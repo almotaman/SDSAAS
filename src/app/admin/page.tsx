@@ -94,16 +94,18 @@ function dateLabel(date: string, options: Intl.DateTimeFormatOptions): string {
 }
 
 function isTerminalBooking(booking: Booking): boolean {
-  return booking.bookingStatus === 'completed' || booking.bookingStatus === 'cancelled';
+  return booking.bookingStatus === 'completed' || booking.bookingStatus === 'cancelled' || booking.bookingStatus === 'expired';
 }
 
 function bookingColors(booking: Booking): string {
+  if (booking.bookingStatus === 'checked_in') return 'border-teal-300 bg-teal-50 text-teal-950 hover:bg-teal-100';
   if (booking.bookingStatus === 'confirmed') return 'border-emerald-300 bg-emerald-50 text-emerald-950 hover:bg-emerald-100';
   if (booking.depositStatus === 'pending_review') return 'border-blue-300 bg-blue-50 text-blue-950 hover:bg-blue-100';
   return 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100';
 }
 
 function bookingStatusLabel(booking: Booking): string {
+  if (booking.bookingStatus === 'checked_in') return 'Checked In';
   if (booking.bookingStatus === 'confirmed') return 'Confirmed';
   if (booking.depositStatus === 'pending_review') return 'Check Receipt';
   return 'Waiting for Deposit';
@@ -719,7 +721,7 @@ export default function AdminDashboardPage() {
 
         {tab === 'bookings' && (
           <section>
-            <BookingQrScanner />
+            <BookingQrScanner onSuccess={() => refreshScheduleSilently()} />
             <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
               <div>
               <p className="eyebrow">Your upcoming appointments</p>
@@ -760,6 +762,7 @@ export default function AdminDashboardPage() {
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-100" />Waiting for Deposit</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-blue-400 bg-blue-100" />Check Receipt</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-emerald-400 bg-emerald-100" />Confirmed</span>
+              <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-teal-400 bg-teal-100" />Checked In</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-stone-300 bg-stone-100" />Studio</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-violet-300 bg-violet-100" />Home</span>
             </div>

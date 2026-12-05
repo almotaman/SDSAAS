@@ -2,7 +2,7 @@ export type ServiceCategory = string;
 
 export type LocationMode = 'studio' | 'home';
 export type DepositStatus = 'unpaid' | 'pending_review' | 'verified';
-export type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
+export type BookingStatus = 'pending' | 'confirmed' | 'checked_in' | 'completed' | 'cancelled' | 'expired';
 
 export interface AppwriteRecord {
   $id: string;
@@ -223,7 +223,7 @@ export function generateTimeSlotOptions({
       (booking) =>
         booking.providerId === provider.$id &&
         booking.bookingDate === date &&
-        booking.bookingStatus !== 'cancelled',
+        booking.bookingStatus !== 'cancelled' && booking.bookingStatus !== 'expired',
     )
     .map((booking) => ({
       start: parseTime(booking.startTime, `booking ${booking.$id} startTime`),
