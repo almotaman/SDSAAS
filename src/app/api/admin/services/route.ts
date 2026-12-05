@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       databaseId,
       tableId: 'services',
       rowId: ID.unique(),
-      data: { ...data, providerId: provider.$id },
+      data: { ...data, ...(data.priceEgp!==undefined?{priceEgp:String(data.priceEgp)}:{}), ...(data.priceSdg!==undefined?{priceSdg:String(data.priceSdg)}:{}), providerId: provider.$id },
     });
     return NextResponse.json({ service }, { status: 201 });
   } catch (error) {

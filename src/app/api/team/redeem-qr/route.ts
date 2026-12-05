@@ -1,0 +1,2 @@
+import {NextResponse} from 'next/server';import {requireTeam} from '@/lib/teamAuth';import {redeemBookingQr} from '@/lib/redeemBookingQr';
+export async function POST(request:Request){try{const {member,user}=await requireTeam(request);const {token}=await request.json();return NextResponse.json({booking:await redeemBookingQr(token,member.providerId,user.$id)})}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'QR code invalid.'},{status:(e as {status?:number}).status||500})}}

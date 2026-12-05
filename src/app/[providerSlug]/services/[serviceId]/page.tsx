@@ -8,6 +8,7 @@ import { categoryLabel } from '@/lib/categories';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { calculateDepositAmount } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
+import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
 
 function slugify(value: string): string {
   return value
@@ -70,6 +71,7 @@ export default async function ServiceDetailPage({
   const otherServices = catalog.services.filter((item) => item.$id !== service.$id).slice(0, 3);
   const workingDays = workingDaysLabel(provider.workingDays ?? []);
   const expired = getProviderAccessState(provider).isExpired;
+  const prices=servicePriceLines(provider,service);
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor || '#8b5e68' } as React.CSSProperties}>
@@ -117,9 +119,9 @@ export default async function ServiceDetailPage({
           <section aria-labelledby="service-pricing" className="mt-7 rounded-2xl bg-stone-50 p-4 sm:p-5">
             <h2 id="service-pricing" className="font-display text-2xl">Price & deposit</h2>
             <div className="mt-4 space-y-3 text-sm">
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong>{formatPrice(service.fullPrice)}</strong></p>
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong>{formatPrice(deposit)}</strong></p>
-              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-bold"><span>Remaining balance due at your visit</span><span>{formatPrice(Math.max(0, service.fullPrice - deposit))}</span></p>
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong>{prices.map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</strong></p>
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong>{prices.map(x=>formatCurrency(Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</strong></p>
+              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-bold"><span>Remaining balance due at your visit</span><span>{prices.map(x=>formatCurrency(x.amount-Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</span></p>
             </div>
           </section>
 

@@ -165,6 +165,8 @@ export async function POST(request: Request) {
         : {}),
       depositStatus: uploadedFileId ? 'pending_review' : 'unpaid',
       bookingStatus: 'pending',
+      qrToken: crypto.randomUUID(),
+      qrStatus: 'active',
       ...(notes ? { notes } : {}),
     } satisfies Partial<Booking>;
 

@@ -13,6 +13,7 @@ import {
 } from '@/types/booking';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
+import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
 
 interface BookingDrawerProps {
   provider: Provider;
@@ -98,6 +99,7 @@ export default function BookingDrawer({
   );
   const remainingBalance = Math.max(0, service.fullPrice - depositRequired);
   const availableSlots = slots.filter((slot) => slot.available);
+  const priceLines=servicePriceLines(provider,service);
 
   useEffect(() => {
     if (!open) return;
@@ -363,12 +365,12 @@ export default function BookingDrawer({
                       {service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}
                     </p>
                   </div>
-                  <p className="shrink-0 text-sm font-semibold">{formatPrice(service.fullPrice)}</p>
+                  <p className="shrink-0 text-right text-sm font-semibold">{priceLines.map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</p>
                 </div>
                 <div className="mt-4 space-y-2 border-t border-stone-100 pt-3 text-xs">
-                  <p className="flex justify-between"><span className="text-stone-500">Service / rental total</span><span>{formatPrice(service.fullPrice)}</span></p>
-                  <p className="flex justify-between"><span className="text-stone-500">Deposit to hold slot</span><span>{formatPrice(depositRequired)}</span></p>
-                  <p className="flex justify-between font-semibold"><span>Remaining balance</span><span>{formatPrice(remainingBalance)}</span></p>
+                  <p className="flex justify-between gap-2"><span className="text-stone-500">Service / rental total</span><span className="text-right">{priceLines.map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</span></p>
+                  <p className="flex justify-between gap-2"><span className="text-stone-500">Deposit to hold slot</span><span className="text-right">{priceLines.map(x=>formatCurrency(Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</span></p>
+                  <p className="flex justify-between gap-2 font-semibold"><span>Remaining balance</span><span className="text-right">{priceLines.map(x=>formatCurrency(x.amount-Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</span></p>
                 </div>
                 {(provider.instapayHandle || provider.vodafoneCashNumber || provider.bankakAccount) && (
                   <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">

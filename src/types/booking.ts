@@ -12,6 +12,7 @@ export interface AppwriteRecord {
 }
 
 export interface Provider extends AppwriteRecord {
+  currencyMode?: 'EGP' | 'SDG' | 'BOTH';
   slug: string;
   ownerUserId?: string;
   ownerEmail?: string;
@@ -46,6 +47,9 @@ export interface Provider extends AppwriteRecord {
 }
 
 export interface Service extends AppwriteRecord {
+  currencyMode?: 'EGP' | 'SDG' | 'BOTH';
+  priceEgp?: number | string;
+  priceSdg?: number | string;
   providerId: string;
   title: string;
   category: ServiceCategory;
@@ -69,6 +73,10 @@ export interface PortfolioItem extends AppwriteRecord {
 }
 
 export interface Booking extends AppwriteRecord {
+  qrToken?: string;
+  qrStatus?: 'active' | 'used';
+  qrUsedAt?: string;
+  qrUsedBy?: string;
   providerId: string;
   serviceId: string;
   clientName: string;

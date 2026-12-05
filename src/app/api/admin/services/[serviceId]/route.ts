@@ -38,7 +38,7 @@ export async function PATCH(
       databaseId,
       tableId: 'services',
       rowId: serviceId,
-      data,
+      data: { ...data, ...(data.priceEgp!==undefined?{priceEgp:String(data.priceEgp)}:{}), ...(data.priceSdg!==undefined?{priceSdg:String(data.priceSdg)}:{}) },
     });
     const previousFileId = managedFileId(existing.imageUrl);
     if (previousFileId && previousFileId !== managedFileId(service.imageUrl)) {

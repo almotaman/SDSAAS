@@ -24,6 +24,10 @@ export async function PATCH(
         return NextResponse.json({ error: 'Choose a valid deposit status.' }, { status: 400 });
       }
       data.depositStatus = body.depositStatus as DepositStatus;
+      if (data.depositStatus === 'verified' && !existing.qrToken) {
+        (data as Partial<Booking>).qrToken = crypto.randomUUID();
+        (data as Partial<Booking>).qrStatus = 'active';
+      }
     }
     if (body.bookingStatus !== undefined) {
       if (!BOOKING_STATUSES.includes(body.bookingStatus as BookingStatus)) {

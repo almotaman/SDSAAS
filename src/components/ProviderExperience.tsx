@@ -10,6 +10,7 @@ import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialL
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
 import { getProviderAccessState } from '@/lib/subscription';
+import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
 import {
   calculateDepositAmount,
   type PortfolioItem,
@@ -305,7 +306,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                     <p>Deposit to hold slot: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
                   </div>
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-stone-100 pt-4">
-                    <span className="text-sm font-semibold">{formatPrice(service.fullPrice)} <span className="font-normal text-stone-500">SDG total</span></span>
+                    <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')} <span className="font-normal text-stone-500">total</span></span>
                     <button type="button" disabled={access.isExpired} onClick={() => setSelectedService(service)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50">
                       {service.category.endsWith('_rental') ? 'Reserve rental slot' : 'Book appointment'} <ArrowUpRight size={14} />
                     </button>

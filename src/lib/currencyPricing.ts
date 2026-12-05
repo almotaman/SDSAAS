@@ -1,0 +1,3 @@
+import type {Provider,Service} from '@/types/booking';
+export function servicePriceLines(provider:Provider,service:Service){const mode=service.currencyMode||provider.currencyMode||'SDG';const legacy=Number(service.fullPrice)||0;const egp=Number(service.priceEgp)||((mode==='EGP'||mode==='BOTH')?legacy:0);const sdg=Number(service.priceSdg)||((mode==='SDG'||mode==='BOTH')?legacy:0);if(mode==='BOTH')return [{currency:'EGP',amount:egp},{currency:'SDG',amount:sdg}];return [{currency:mode,amount:mode==='EGP'?egp:sdg}];}
+export function formatCurrency(amount:number,currency:string){return `${new Intl.NumberFormat('en').format(amount)} ${currency}`}

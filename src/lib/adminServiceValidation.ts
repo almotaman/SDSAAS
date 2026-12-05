@@ -10,6 +10,9 @@ type ServiceFields = Pick<
   | 'imageUrl'
   | 'description'
   | 'isActive'
+  | 'currencyMode'
+  | 'priceEgp'
+  | 'priceSdg'
 >;
 
 function isText(value: unknown, maximum: number): value is string {
@@ -25,6 +28,12 @@ export function serviceData(body: Record<string, unknown>, creating: false): Par
 export function serviceData(body: Record<string, unknown>, creating: boolean): ServiceFields | Partial<ServiceFields> | null;
 export function serviceData(body: Record<string, unknown>, creating: boolean): ServiceFields | Partial<ServiceFields> | null {
   const data: Partial<ServiceFields> = {};
+  const serviceCurrency = body.currencyMode;
+  if (serviceCurrency !== undefined) {
+    if (!['EGP','SDG','BOTH'].includes(String(serviceCurrency))) return null;
+    (data as Partial<Service> & {currencyMode?:'EGP'|'SDG'|'BOTH'}).currencyMode = serviceCurrency as 'EGP'|'SDG'|'BOTH';
+  }
+  for (const key of ['priceEgp','priceSdg'] as const) { const value=body[key]; if(value!==undefined){if(typeof value!=='number'||!Number.isFinite(value)||value<0)return null;(data as Partial<Service>)[key]=value;} }
   const setText = (key: 'title' | 'imageUrl' | 'description', max: number) => {
     const value = body[key];
     if (value === undefined && !creating) return true;
@@ -77,6 +86,9 @@ export function serviceData(body: Record<string, unknown>, creating: boolean): S
       imageUrl: data.imageUrl,
       description: data.description,
       isActive: data.isActive,
+      ...(data.currencyMode?{currencyMode:data.currencyMode}:{}),
+      ...(data.priceEgp!==undefined?{priceEgp:data.priceEgp}:{}),
+      ...(data.priceSdg!==undefined?{priceSdg:data.priceSdg}:{}),
     };
   }
   return data;

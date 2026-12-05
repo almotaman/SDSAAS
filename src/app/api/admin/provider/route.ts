@@ -24,6 +24,10 @@ export async function PATCH(request: Request) {
     const { provider } = await requireAdminProvider(request);
     const body = (await request.json()) as Record<string, unknown>;
     const data: Partial<Provider> = {};
+    if (body.currencyMode !== undefined) {
+      if (!['EGP','SDG','BOTH'].includes(String(body.currencyMode))) return NextResponse.json({error:'Choose EGP, SDG, or BOTH.'},{status:400});
+      data.currencyMode = body.currencyMode as Provider['currencyMode'];
+    }
 
     if (body.name !== undefined) {
       if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 128) {
