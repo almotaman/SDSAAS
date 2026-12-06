@@ -1,0 +1,12 @@
+# Zahya
+
+Zahya is a beauty, styling, and rental booking platform connecting clients with local studios.
+
+## Main pages
+
+- [Zahya home](https://www.zahya.tech/)
+- [Melanin Studio](https://www.zahya.tech/melanin)
+
+## About
+
+Clients can explore studio services, view portfolios, and request appointments or rentals. Studio pages show current business details and booking availability.

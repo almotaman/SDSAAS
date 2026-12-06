@@ -62,28 +62,28 @@ const laylaGlam: BrandConfig = {
     {
       id: 'layla-look-1',
       imageUrl:
-        'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=1100&q=85',
+        'https://images.unsplash.com/photo-1487412720507-e7ab37603c6f?auto=format&fit=crop&w=650&q=80',
       title: 'Soft, warm, and glowing',
       category: 'Soft glam',
     },
     {
       id: 'layla-look-2',
       imageUrl:
-        'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1100&q=85',
+        'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=650&q=80',
       title: 'A day to remember',
       category: 'Bridal',
     },
     {
       id: 'layla-look-3',
       imageUrl:
-        'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=1100&q=85',
+        'https://images.unsplash.com/photo-1529139574466-a303027c1d8b?auto=format&fit=crop&w=650&q=80',
       title: 'Sculpted and effortless',
       category: 'Hair',
     },
     {
       id: 'layla-look-4',
       imageUrl:
-        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1100&q=85',
+        'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=650&q=80',
       title: 'A little extra shimmer',
       category: 'Soft glam',
     },

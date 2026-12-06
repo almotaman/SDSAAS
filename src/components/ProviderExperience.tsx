@@ -39,6 +39,12 @@ function getDeposit(service: Service, provider: Provider): number {
   );
 }
 
+function responsiveStorageSrcSet(imageUrl: string, widths: number[]): string | undefined {
+  const candidates = widths.map((width) => ({ width, src: getOptimizedStorageImageUrl(imageUrl, { width }) }));
+  if (new Set(candidates.map((candidate) => candidate.src)).size === 1) return undefined;
+  return candidates.map(({ width, src }) => `${src} ${width}w`).join(', ');
+}
+
 export default function ProviderExperience({ providerSlug }: ProviderExperienceProps) {
   const [provider, setProvider] = useState<Provider | null>(null);
   const [services, setServices] = useState<Service[]>([]);
@@ -161,6 +167,8 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
       )
     : '';
   const access = getProviderAccessState(provider);
+  const heroImage = featuredImage ? getOptimizedStorageImageUrl(featuredImage, { width: 1400 }) : '';
+  const heroImageSrcSet = featuredImage ? responsiveStorageSrcSet(featuredImage, [700, 1400]) : undefined;
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
@@ -173,7 +181,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
             </span>
             <span className="min-w-0">
               <span className="block truncate font-display text-xl">{provider.name}</span>
-              <span className="block truncate text-[10px] text-stone-500">{provider.tagline}</span>
+              <span className="block truncate text-[10px] text-stone-600">{provider.tagline}</span>
             </span>
           </a>
           <div className="flex items-center gap-2">
@@ -199,13 +207,13 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
             <div className="min-w-0">
               <p className="eyebrow">Welcome to</p>
               <p className="truncate font-display text-2xl sm:text-3xl">{provider.name}</p>
-              <p className="mt-1 line-clamp-2 text-sm text-stone-500">{provider.tagline}</p>
+              <p className="mt-1 line-clamp-2 text-sm text-stone-600">{provider.tagline}</p>
             </div>
           </div>
           <p className="eyebrow flex items-center gap-2"><CalendarDays size={13} /> Women’s beauty, styling & rentals</p>
           <h1 className="mt-5 font-display text-5xl leading-[.98] tracking-[-.04em] sm:text-7xl">{provider.name}</h1>
           <p className="mt-5 text-base leading-7 text-stone-600">{provider.tagline}</p>
-          <p className="mt-4 text-sm leading-6 text-stone-500">
+          <p className="mt-4 text-sm leading-6 text-stone-600">
             {provider.offersHomeService ? 'Studio and home appointments available.' : 'Studio appointments available.'}
             {provider.studioAddress ? ` ${provider.studioAddress}` : ''}
           </p>
@@ -220,16 +228,16 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
             }}
           />
           <a className="primary-button mt-7" href="#services">Choose a service or rental <ArrowDown className="ml-2" size={15} /></a>
-          <p className="mt-5 text-xs text-stone-500">The deposit amount to hold your slot is shown with each service.</p>
+          <p className="mt-5 text-xs text-stone-600">The deposit amount to hold your slot is shown with each service.</p>
         </div>
         {featuredImage ? (
           <div className="order-1 relative h-[22rem] overflow-hidden rounded-[1.7rem] bg-stone-200 sm:h-[34rem] lg:order-2">
-            <img src={getOptimizedStorageImageUrl(featuredImage, { width: 1400 })} alt={`${provider.name} portfolio`} className="h-full w-full object-cover" />
+            <img src={heroImage} srcSet={heroImageSrcSet} sizes="(max-width: 768px) 100vw, 700px" alt={`${provider.name} portfolio`} fetchPriority="high" loading="eager" decoding="async" className="h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
             {portfolio[0]?.title && <p className="absolute bottom-5 left-5 font-display text-xl text-white">{portfolio[0].title}</p>}
           </div>
         ) : (
-          <div className="order-1 grid h-[22rem] place-items-center rounded-[1.7rem] bg-white text-stone-400 sm:h-[34rem] lg:order-2">
+          <div className="order-1 grid h-[22rem] place-items-center rounded-[1.7rem] bg-white text-stone-600 sm:h-[34rem] lg:order-2">
             Add portfolio images to introduce your work.
           </div>
         )}
@@ -254,10 +262,10 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             {visiblePortfolio.map((item, index) => (
               <article key={item.$id} className={`group relative overflow-hidden rounded-2xl bg-stone-200 ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}>
-                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} alt={item.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-4 text-white">
-                  <p className="text-[10px] uppercase tracking-[.15em] text-white/75">{categoryLabel(item.category)}</p>
+                  <p className="text-[10px] uppercase tracking-[.15em] text-white/90">{categoryLabel(item.category)}</p>
                   <h3 className="mt-1 font-display text-lg">{item.title}</h3>
                 </div>
               </article>
@@ -272,7 +280,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
           <h2 className="section-title">Choose your service or rental slot.</h2>
         </div>
         {services.length === 0 ? (
-          <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-500">There are no active appointments or rentals available right now.</div>
+          <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-600">There are no active appointments or rentals available right now.</div>
         ) : (
           <>
             <div className="mb-5 flex flex-wrap gap-2" aria-label="Filter services">
@@ -292,10 +300,10 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                   aria-label={`View details for ${service.title}`}
                 >
                   <div className="aspect-[1.2/1] bg-stone-100">
-                    {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-400">{categoryLabel(service.category)}</div>}
+                    {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{categoryLabel(service.category)}</div>}
                   </div>
                   <div className="px-5 pt-5">
-                    <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{categoryLabel(service.category)}</p>
+                    <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{categoryLabel(service.category)}</p>
                     <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
                     <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
                   </div>
@@ -306,7 +314,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                     <p>Deposit to hold slot: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
                   </div>
                   <div className="mt-5 flex items-center justify-between gap-3 border-t border-stone-100 pt-4">
-                    <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')} <span className="font-normal text-stone-500">total</span></span>
+                    <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')} <span className="font-normal text-stone-600">total</span></span>
                     <button type="button" disabled={access.isExpired} onClick={() => setSelectedService(service)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50">
                       {service.category.endsWith('_rental') ? 'Reserve rental slot' : 'Book appointment'} <ArrowUpRight size={14} />
                     </button>
@@ -319,7 +327,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
         )}
       </section>
 
-      <footer className="border-t border-stone-200 px-4 py-8 text-center text-xs text-stone-500">
+      <footer className="border-t border-stone-200 px-4 py-8 text-center text-xs text-stone-600">
         <p className="font-display text-lg text-ink">{provider.name}</p>
         <p className="mt-1">{provider.studioAddress}</p>
         <p className="mt-3"><a href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Contact on WhatsApp <ArrowUpRight size={12} /></a></p>
