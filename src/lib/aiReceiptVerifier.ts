@@ -73,7 +73,9 @@ function parseAnalysis(text: string | undefined): ReceiptAnalysis {
 
 async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysis> {
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
+  if (!apiKey) {
+    throw new Error('Automatic receipt verification is unavailable because GEMINI_API_KEY is not configured. No automatic approval was made; please have the studio review this receipt manually.');
+  }
   const ai = new GoogleGenAI({ apiKey });
   const prompt = [
     'Verify this image as evidence of a completed bank or mobile-wallet transfer. Do not infer unreadable values.',
@@ -102,8 +104,17 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
         config,
       });
       return parseAnalysis(fallback.text);
-    } catch {
-      throw primaryError;
+    } catch (fallbackError) {
+      const primaryMessage = (primaryError instanceof Error ? primaryError.message : String(primaryError)).slice(0, 300);
+      const fallbackMessage = (fallbackError instanceof Error ? fallbackError.message : String(fallbackError)).slice(0, 300);
+      const diagnostic = `Automatic receipt verification failed. Primary model (gemini-3.5-flash-lite): ${primaryMessage}; fallback model (gemini-3.8-flash): ${fallbackMessage}. No automatic approval was made; please have the studio review this receipt manually.`;
+      console.error('[aiReceiptVerifier] Both Gemini receipt verification attempts failed.', {
+        primaryModel: 'gemini-3.5-flash-lite',
+        primaryError: primaryMessage,
+        fallbackModel: 'gemini-3.8-flash',
+        fallbackError: fallbackMessage,
+      });
+      throw new Error(diagnostic);
     }
   }
 }
@@ -117,10 +128,17 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
   try {
     analysis = await analyze(input);
   } catch (error) {
+    const note = error instanceof Error
+      ? error.message
+      : 'Automatic receipt verification failed. No automatic approval was made; please have the studio review this receipt manually.';
+    console.error('[aiReceiptVerifier] Receipt was not auto-approved because verification failed.', {
+      bookingId: input.bookingId,
+      error: note,
+    });
     return {
       approved: false,
       transactionRef: null,
-      note: error instanceof Error ? error.message : 'Receipt verification could not be completed.',
+      note: note.slice(0, 1000),
     };
   }
 

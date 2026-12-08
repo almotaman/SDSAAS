@@ -28,14 +28,37 @@ function cairoToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
+function bookingStatusOf(booking: Booking & Models.Row): string | undefined {
+  return booking.bookingStatus || (booking as Booking & Models.Row & { status?: string }).status;
+}
+
+function confirmationReply(booking: Booking & Models.Row, provider: Provider & Models.Row): string {
+  const pass = booking.qrToken ? ` Your check-in pass: https://www.zahya.tech/check-in/${encodeURIComponent(booking.qrToken)}` : '';
+  return `Your appointment at ${provider.name} is already confirmed for ${booking.bookingDate} at ${booking.startTime}.${pass}`;
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ providerId: string }> }) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (secret && request.headers.get('x-telegram-bot-api-secret-token') !== secret) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   }
+  let providerIdForLog = 'unknown';
+  let stage = 'initialize webhook';
+  let providerForReply: (Provider & Models.Row) | undefined;
+  let appForRecovery: ReturnType<typeof getAppwriteServerServices> | undefined;
+  let messageForReply: TelegramMessage | undefined;
+  let replyToChat: ((text: string) => Promise<void>) | undefined;
+  let isPhotoReceipt = false;
+  let receiptAttached = false;
+  let replyAttempted = false;
+  let bookingIdForLog: string | undefined;
   try {
     const { providerId } = await params;
+    providerIdForLog = providerId;
+    stage = 'initialize Appwrite server client';
     const app = getAppwriteServerServices();
+    appForRecovery = app;
+    stage = 'load provider';
     let provider: (Provider & Models.Row) | undefined;
     try {
       provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', providerId);
@@ -44,55 +67,98 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       provider = matches.rows[0];
     }
     if (!provider?.telegramBotToken) return NextResponse.json({ ok: true });
+    providerForReply = provider;
+    stage = 'parse Telegram update';
     const update = await request.json() as { message?: TelegramMessage };
     const message = update.message;
     if (!message) return NextResponse.json({ ok: true });
+    messageForReply = message;
+    replyToChat = async (text: string) => {
+      try {
+        await sendTelegramMessage(provider!.telegramBotToken!, message.chat.id, text);
+        replyAttempted = true;
+      } catch (replyError) {
+        replyAttempted = false;
+        throw replyError;
+      }
+    };
     const chatId = String(message.chat.id);
 
     if (message.text && /^\/(start|menu)(?:@\w+)?(?:\s|$)/i.test(message.text)) {
+      stage = 'send Telegram welcome menu';
       await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Welcome to ${provider.name}! How can we help you today?`, menuMarkup(provider.slug));
       return NextResponse.json({ ok: true });
     }
 
     if (!message.photo?.length || !message.from) return NextResponse.json({ ok: true });
+    isPhotoReceipt = true;
     const userId = String(message.from.id);
+    stage = 'load provider bookings';
     const providerBookings = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [Query.equal('providerId', provider.$id)]);
-    const pending = providerBookings.filter((booking) => booking.bookingStatus === 'pending' && (booking.telegramChatId === chatId || booking.telegramUserId === userId))
+    const pending = providerBookings.filter((booking) => bookingStatusOf(booking) === 'pending' && (booking.telegramChatId === chatId || booking.telegramUserId === userId))
       .sort((left, right) => (right.$createdAt ?? '').localeCompare(left.$createdAt ?? ''))[0];
     if (!pending) {
       const confirmed = providerBookings
         .filter((booking) => (booking.telegramChatId === chatId || booking.telegramUserId === userId) &&
-          (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in') && booking.bookingDate >= cairoToday())
+          (bookingStatusOf(booking) === 'confirmed' || bookingStatusOf(booking) === 'checked_in') && booking.bookingDate >= cairoToday())
         .sort((left, right) => `${left.bookingDate} ${left.startTime}`.localeCompare(`${right.bookingDate} ${right.startTime}`))[0];
       if (confirmed) {
-        const pass = confirmed.qrToken ? ` Your check-in pass: https://www.zahya.tech/check-in/${encodeURIComponent(confirmed.qrToken)}` : '';
-        await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Your appointment at ${provider.name} is already confirmed for ${confirmed.bookingDate} at ${confirmed.startTime}.${pass}`);
+        await replyToChat(confirmationReply(confirmed, provider));
         return NextResponse.json({ ok: true });
       }
-      await sendTelegramMessage(provider.telegramBotToken, message.chat.id, 'Please book an appointment first. Send /start to choose an available time slot.');
+      await replyToChat('Please book an appointment first. Send /start to choose an available time slot.');
       return NextResponse.json({ ok: true });
     }
+    bookingIdForLog = pending.$id;
 
+    stage = 'download Telegram photo';
     const largestPhoto = [...message.photo].sort((left, right) => right.width * right.height - left.width * left.height)[0];
     const { buffer, mimeType } = await downloadTelegramFile(provider.telegramBotToken, largestPhoto.file_id);
     if (!mimeType.startsWith('image/')) throw new Error('Telegram receipt is not an image.');
     const extension = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+    stage = 'upload receipt to booking-receipts';
     const receiptFile = await app.storage.createFile(
       app.receiptsBucketId,
       ID.unique(),
       InputFile.fromBuffer(buffer, `telegram-receipt.${extension}`),
     );
+    bookingIdForLog = pending.$id;
     const receiptUrl = getReceiptViewUrl(receiptFile.$id);
-    await app.tablesDB.updateRow({
-      databaseId: app.databaseId,
-      tableId: 'bookings',
-      rowId: pending.$id,
-      data: { depositReceiptUrl: receiptUrl, depositStatus: 'pending_review', telegramChatId: chatId, telegramUserId: userId },
-    });
+    stage = 'attach uploaded receipt to booking';
+    try {
+      await app.tablesDB.updateRow({
+        databaseId: app.databaseId,
+        tableId: 'bookings',
+        rowId: pending.$id,
+        data: { depositReceiptUrl: receiptUrl, depositStatus: 'pending_review', telegramChatId: chatId, telegramUserId: userId },
+      });
+      receiptAttached = true;
+    } catch (updateError) {
+      console.error('[telegram-webhook] Booking receipt update failed; removing uploaded receipt file.', {
+        providerId,
+        bookingId: pending.$id,
+        receiptFileId: receiptFile.$id,
+        error: updateError,
+      });
+      try {
+        await app.storage.deleteFile(app.receiptsBucketId, receiptFile.$id);
+      } catch (cleanupError) {
+        console.error('[telegram-webhook] Failed to delete orphaned receipt file after booking update failure.', {
+          providerId,
+          bookingId: pending.$id,
+          receiptFileId: receiptFile.$id,
+          error: cleanupError,
+        });
+      }
+      await replyToChat('We could not attach your receipt to the booking just now. Please send the screenshot again in a moment.');
+      return NextResponse.json({ ok: true });
+    }
 
+    stage = 'load booking service for verification';
     const service = await app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', pending.serviceId);
     const currencyMatch = /(?:^|\n)Telegram currency: (EGP|SDG)(?:$|\n)/.exec(pending.notes ?? '');
     const currency = currencyMatch?.[1] === 'EGP' ? 'EGP' : currencyMatch?.[1] === 'SDG' ? 'SDG' : (provider.currencyMode === 'EGP' ? 'EGP' : 'SDG');
+    stage = 'verify receipt with Gemini';
     const aiResult = await verifyDepositReceiptWithAI({
       imageBuffer: buffer,
       mimeType,
@@ -107,9 +173,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       bookingId: pending.$id,
     });
 
+    stage = 'recheck booking state after receipt verification';
+    const latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', pending.$id);
+    const latestStatus = bookingStatusOf(latest);
+    if (latestStatus !== 'pending') {
+      if (latestStatus === 'confirmed' || latestStatus === 'checked_in') {
+        await replyToChat(confirmationReply(latest, provider));
+      } else {
+        await replyToChat(`Your receipt was received, but this appointment is now ${latestStatus || 'no longer pending'}. We left the booking unchanged. Please contact ${provider.name} if you need help.`);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     if (provider.autoApproveDeposits === true && aiResult.approved) {
-      const latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', pending.$id);
-      if (latest.bookingStatus !== 'pending') return NextResponse.json({ ok: true });
+      stage = 'save AI-approved booking confirmation';
       const qrToken = crypto.randomUUID();
       const confirmed = await app.tablesDB.updateRow<Booking & Models.Row>({
         databaseId: app.databaseId,
@@ -124,8 +201,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           aiVerificationNote: `AI_APPROVED: ${aiResult.note}`.slice(0, 1000),
         },
       });
+      stage = 'send confirmed booking details to Telegram';
       await sendTelegramBookingConfirmation(provider, confirmed as Booking, service);
     } else {
+      stage = 'save AI verification result for manual review';
       await app.tablesDB.updateRow({
         databaseId: app.databaseId,
         tableId: 'bookings',
@@ -137,18 +216,56 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       });
       if (!aiResult.approved) {
         const reason = aiResult.note.trim().slice(0, 600) || 'The receipt did not contain enough information to verify the transfer.';
-        await sendTelegramMessage(
-          provider.telegramBotToken,
-          message.chat.id,
+        stage = 'send receipt rejection explanation to Telegram';
+        await replyToChat(
           `We couldn't automatically approve this receipt: ${reason}\n\nPlease send a clear screenshot of the completed transfer showing the amount, recipient, and transaction reference. ${provider.name} can still review it manually.`,
         );
       } else {
-        await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Receipt received! The transfer details look valid, and we've sent it to ${provider.name} for review. We'll send your confirmation and QR pass here shortly.`);
+        stage = 'send manual-review confirmation to Telegram';
+        await replyToChat(`Receipt received! The transfer details look valid, and we've sent it to ${provider.name} for review. We'll send your confirmation and QR pass here shortly.`);
       }
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
-    console.error('Telegram webhook failed', error);
+    console.error('[telegram-webhook] Receipt update failed.', {
+      providerId: providerIdForLog,
+      bookingId: bookingIdForLog,
+      chatId: messageForReply?.chat.id,
+      stage,
+      error,
+    });
+    if (isPhotoReceipt && replyToChat && !replyAttempted) {
+      let recoveryMessage = receiptAttached
+        ? `We received your receipt, but automatic processing did not finish. ${providerForReply?.name ?? 'The studio'} can review it manually; please wait for an update before sending it again.`
+        : 'We could not finish saving your receipt. Please try sending the screenshot again in a moment.';
+      if (receiptAttached && appForRecovery && bookingIdForLog && providerForReply) {
+        try {
+          const latest = await appForRecovery.tablesDB.getRow<Booking & Models.Row>(appForRecovery.databaseId, 'bookings', bookingIdForLog);
+          const latestStatus = bookingStatusOf(latest);
+          if (latestStatus === 'confirmed' || latestStatus === 'checked_in') {
+            recoveryMessage = confirmationReply(latest, providerForReply);
+          }
+        } catch (recoveryError) {
+          console.error('[telegram-webhook] Could not reload booking state while preparing error reply.', {
+            providerId: providerIdForLog,
+            bookingId: bookingIdForLog,
+            stage,
+            error: recoveryError,
+          });
+        }
+      }
+      try {
+        await replyToChat(recoveryMessage);
+      } catch (replyError) {
+        console.error('[telegram-webhook] Could not send receipt-processing error reply.', {
+          providerId: providerIdForLog,
+          bookingId: bookingIdForLog,
+          chatId: messageForReply?.chat.id,
+          stage,
+          error: replyError,
+        });
+      }
+    }
     // Acknowledge authenticated updates so Telegram does not retry indefinitely.
     return NextResponse.json({ ok: true });
   }
