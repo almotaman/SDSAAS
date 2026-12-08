@@ -121,7 +121,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           qrToken,
           qrStatus: 'active',
           ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
-          aiVerificationNote: aiResult.note,
+          aiVerificationNote: `AI_APPROVED: ${aiResult.note}`.slice(0, 1000),
         },
       });
       await sendTelegramBookingConfirmation(provider, confirmed as Booking, service);
@@ -131,11 +131,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         tableId: 'bookings',
         rowId: pending.$id,
         data: {
-          aiVerificationNote: aiResult.note,
+          aiVerificationNote: `${aiResult.approved ? 'AI_APPROVED' : 'AI_REJECTED'}: ${aiResult.note}`.slice(0, 1000),
           ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
         },
       });
-      await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Receipt received! We've sent it to ${provider.name} for quick verification and will send your confirmation & QR pass here shortly.`);
+      if (!aiResult.approved) {
+        const reason = aiResult.note.trim().slice(0, 600) || 'The receipt did not contain enough information to verify the transfer.';
+        await sendTelegramMessage(
+          provider.telegramBotToken,
+          message.chat.id,
+          `We couldn't automatically approve this receipt: ${reason}\n\nPlease send a clear screenshot of the completed transfer showing the amount, recipient, and transaction reference. ${provider.name} can still review it manually.`,
+        );
+      } else {
+        await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Receipt received! The transfer details look valid, and we've sent it to ${provider.name} for review. We'll send your confirmation and QR pass here shortly.`);
+      }
     }
     return NextResponse.json({ ok: true });
   } catch (error) {

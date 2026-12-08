@@ -1678,6 +1678,19 @@ function BookingDetails({
               <span className="rounded-full bg-stone-100 px-3 py-1 text-[10px] font-semibold text-stone-600">No receipt uploaded yet</span>
             )}
           </div>
+          {(booking.aiVerificationNote || booking.depositStatus === 'verified') && (() => {
+            const rawNote = booking.aiVerificationNote?.trim() ?? '';
+            const isRejected = rawNote.startsWith('AI_REJECTED:') || (booking.bookingStatus === 'pending' && !rawNote.startsWith('AI_APPROVED:') && booking.depositStatus !== 'verified');
+            const note = rawNote.replace(/^AI_(?:APPROVED|REJECTED):\s*/i, '');
+            return (
+              <div className={`mt-3 rounded-xl border p-3 ${isRejected ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${isRejected ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
+                  {isRejected ? 'AI Rejected — Manual Review' : 'AI Approved'}
+                </span>
+                {note && <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{note}</p>}
+              </div>
+            );
+          })()}
           {booking.depositReceiptUrl && (
             <div className="mt-3">
               {receiptLoading ? (
