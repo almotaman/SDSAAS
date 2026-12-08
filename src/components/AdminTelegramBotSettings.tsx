@@ -10,6 +10,7 @@ export default function AdminTelegramBotSettings({ provider, onUpdated }: { prov
   const [autoApprove, setAutoApprove] = useState(provider.autoApproveDeposits ?? false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [webhookUrl, setWebhookUrl] = useState('');
   useEffect(() => {
     setToken(provider.telegramBotToken ?? '');
     setUsername(provider.telegramBotUsername ?? '');
@@ -19,11 +20,12 @@ export default function AdminTelegramBotSettings({ provider, onUpdated }: { prov
   async function save() {
     setBusy(true); setMessage('');
     try {
-      const result = await adminFetch<{ provider: Provider }>('/api/admin/provider', {
+      const result = await adminFetch<{ provider: Provider; webhookUrl?: string }>('/api/admin/provider', {
         method: 'PATCH',
         body: JSON.stringify({ telegramBotToken: token.trim(), telegramBotUsername: username.trim(), autoApproveDeposits: autoApprove }),
       });
       onUpdated(result.provider);
+      setWebhookUrl(result.webhookUrl ?? '');
       setMessage('Bot connected and webhook registered successfully.');
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Could not connect this bot.');
@@ -44,6 +46,7 @@ export default function AdminTelegramBotSettings({ provider, onUpdated }: { prov
       </label>
       <button type="button" disabled={busy || !token.trim()} onClick={() => void save()} className="primary-button mt-5 min-h-11 bg-ink px-5 disabled:opacity-50">{busy ? 'Connecting…' : 'Save & Connect Bot'}</button>
       {message && <p role="status" className="mt-3 text-sm text-stone-700">{message}</p>}
+      {webhookUrl && <p className="mt-2 break-all text-xs text-stone-600">Registered webhook: <code>{webhookUrl}</code></p>}
     </section>
   );
 }

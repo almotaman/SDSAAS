@@ -116,10 +116,10 @@ export async function downloadTelegramFile(botToken: string, fileId: string): Pr
   return { buffer: Buffer.from(await response.arrayBuffer()), mimeType: response.headers.get('content-type')?.split(';')[0] || 'application/octet-stream' };
 }
 
-export async function setTelegramWebhook(botToken: string, webhookUrl: string, secretToken: string) {
+export async function setTelegramWebhook(botToken: string, webhookUrl: string, secretToken?: string) {
   return callTelegram<boolean>(botToken, 'setWebhook', {
     url: webhookUrl,
-    secret_token: secretToken,
     drop_pending_updates: true,
+    ...(secretToken ? { secret_token: secretToken } : {}),
   });
 }

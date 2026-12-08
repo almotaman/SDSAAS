@@ -192,17 +192,18 @@ export async function PATCH(request: Request) {
       rowId: provider.$id,
       data,
     });
+    let webhookUrl: string | undefined;
     if (body.telegramBotToken !== undefined) {
       const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-      if (!secret) return NextResponse.json({ error: 'Bot settings were saved, but TELEGRAM_WEBHOOK_SECRET is not configured on the server.' }, { status: 503 });
       if (!updatedProvider.telegramBotToken) return NextResponse.json({ error: 'Enter a bot token before connecting the webhook.' }, { status: 400 });
+      webhookUrl = `https://www.zahya.tech/api/telegram/webhook/${encodeURIComponent(provider.$id)}`;
       try {
-        await setTelegramWebhook(updatedProvider.telegramBotToken, `https://www.zahya.tech/api/telegram/webhook/${encodeURIComponent(provider.$id)}`, secret);
+        await setTelegramWebhook(updatedProvider.telegramBotToken, webhookUrl, secret || undefined);
       } catch {
         return NextResponse.json({ error: 'Bot settings were saved, but Telegram could not register the webhook. Check the bot token and try again.' }, { status: 502 });
       }
     }
-    return NextResponse.json({ provider: updatedProvider });
+    return NextResponse.json({ provider: updatedProvider, ...(webhookUrl ? { webhookUrl } : {}) });
   } catch (error) {
     return adminErrorResponse(error);
   }

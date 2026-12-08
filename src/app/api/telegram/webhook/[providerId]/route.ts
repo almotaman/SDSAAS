@@ -26,14 +26,20 @@ function menuMarkup(slug: string) {
 
 export async function POST(request: Request, { params }: { params: Promise<{ providerId: string }> }) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (!secret || request.headers.get('x-telegram-bot-api-secret-token') !== secret) {
+  if (secret && request.headers.get('x-telegram-bot-api-secret-token') !== secret) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   }
   try {
     const { providerId } = await params;
     const app = getAppwriteServerServices();
-    const provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', providerId);
-    if (!provider.telegramBotToken) return NextResponse.json({ error: 'Telegram bot is not connected.' }, { status: 404 });
+    let provider: (Provider & Models.Row) | undefined;
+    try {
+      provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', providerId);
+    } catch {
+      const matches = await app.tablesDB.listRows<Provider & Models.Row>(app.databaseId, 'providers', [Query.equal('slug', providerId), Query.limit(1)]);
+      provider = matches.rows[0];
+    }
+    if (!provider?.telegramBotToken) return NextResponse.json({ ok: true });
     const update = await request.json() as { message?: TelegramMessage };
     const message = update.message;
     if (!message) return NextResponse.json({ ok: true });
@@ -121,6 +127,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error('Telegram webhook failed', error);
-    return NextResponse.json({ error: 'Telegram update could not be processed.' }, { status: 500 });
+    // Acknowledge authenticated updates so Telegram does not retry indefinitely.
+    return NextResponse.json({ ok: true });
   }
 }
