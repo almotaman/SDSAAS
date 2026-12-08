@@ -4,6 +4,7 @@ import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import type { Booking, BookingStatus, DepositStatus } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
+import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
 
 const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
 const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'expired'];
@@ -24,7 +25,7 @@ export async function PATCH(
         return NextResponse.json({ error: 'Choose a valid deposit status.' }, { status: 400 });
       }
       data.depositStatus = body.depositStatus as DepositStatus;
-      if (data.depositStatus === 'verified' && !existing.qrToken) {
+      if (data.depositStatus === 'verified' && (!existing.qrToken || Boolean(existing.telegramChatId))) {
         (data as Partial<Booking>).qrToken = crypto.randomUUID();
         (data as Partial<Booking>).qrStatus = 'active';
       }
@@ -51,7 +52,16 @@ export async function PATCH(
       rowId: bookingId,
       data,
     });
-    return NextResponse.json({ booking });
+    let telegramWarning: string | undefined;
+    if (data.depositStatus === 'verified' && existing.telegramChatId && context.provider.telegramBotToken) {
+      try {
+        const service = await tablesDB.getRow<import('@/types/booking').Service & Models.Row>(databaseId, 'services', booking.serviceId);
+        await sendTelegramBookingConfirmation(context.provider, booking, service);
+      } catch {
+        telegramWarning = 'Booking approved, but Telegram could not send the pass message.';
+      }
+    }
+    return NextResponse.json({ booking, ...(telegramWarning ? { telegramWarning } : {}) });
   } catch (error) {
     return adminErrorResponse(error);
   }

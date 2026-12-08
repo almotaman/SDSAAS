@@ -44,6 +44,9 @@ export interface Provider extends AppwriteRecord {
   renewalReceiptUrl?: string;
   renewalSubmittedAt?: string;
   renewalPlan?: string;
+  telegramBotToken?: string;
+  telegramBotUsername?: string;
+  autoApproveDeposits?: boolean;
 }
 
 export interface Service extends AppwriteRecord {
@@ -92,6 +95,10 @@ export interface Booking extends AppwriteRecord {
   depositStatus: DepositStatus;
   bookingStatus: BookingStatus;
   notes?: string;
+  telegramChatId?: string;
+  telegramUserId?: string;
+  depositTransactionRef?: string;
+  aiVerificationNote?: string;
 }
 
 export interface WorkingHours {

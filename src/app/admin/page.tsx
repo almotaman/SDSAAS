@@ -15,6 +15,7 @@ import AdminBilling from '@/components/AdminBilling';
 import { getProviderAccessState } from '@/lib/subscription';
 import BookingQrScanner from '@/components/BookingQrScanner';
 import AdminTeam from '@/components/AdminTeam';
+import AdminTelegramBotSettings from '@/components/AdminTelegramBotSettings';
 
 type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings' | 'billing' | 'team';
 interface AdminUser { $id: string; email: string; name: string }
@@ -995,6 +996,9 @@ export default function AdminDashboardPage() {
                 ) : 'SAVE ALL CHANGES'}
               </button>
             </form>
+            <div className="mt-6">
+              <AdminTelegramBotSettings provider={data.provider} onUpdated={(provider) => setData((current) => current ? { ...current, provider } : current)} />
+            </div>
           </section>
         )}
       </div>

@@ -1,0 +1,126 @@
+import { NextResponse } from 'next/server';
+import { ID, Query, type Models } from 'node-appwrite';
+import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { verifyTelegramInitData, sendTelegramMessage } from '@/lib/telegram';
+import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
+import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
+import { calculateDepositAmount, generateAvailableTimeSlots, type Booking, type Provider, type Service } from '@/types/booking';
+import { servicePriceLines } from '@/lib/currencyPricing';
+import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import { getProviderAccessState } from '@/lib/subscription';
+
+function cairoToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ providerSlug: string }> }) {
+  try {
+    const { providerSlug } = await params;
+    const body = await request.json() as Record<string, unknown>;
+    const initData = typeof body.initData === 'string' ? body.initData : '';
+    const action = String(body.action ?? '');
+    const app = getAppwriteServerServices();
+    const providers = await listAllRows<Provider & Models.Row>(app.tablesDB, app.databaseId, 'providers', [Query.equal('slug', providerSlug)]);
+    const provider = providers.find((row) => row.isActive);
+    if (!provider?.telegramBotToken) return NextResponse.json({ error: 'This Telegram mini app is unavailable.' }, { status: 404 });
+    const user = verifyTelegramInitData(initData, provider.telegramBotToken);
+    if (!user) return NextResponse.json({ error: 'Telegram sign-in expired. Close and reopen the mini app.' }, { status: 401 });
+    const telegramUserId = String(user.id);
+    const chatId = String(user.id);
+
+    if (action === 'list') {
+      const rows = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [Query.equal('providerId', provider.$id)]);
+      const bookings = rows.filter((row) => row.telegramUserId === telegramUserId && row.bookingDate >= cairoToday() && (row.bookingStatus === 'pending' || row.bookingStatus === 'confirmed'))
+        .sort((a, b) => `${a.bookingDate} ${a.startTime}`.localeCompare(`${b.bookingDate} ${b.startTime}`));
+      return NextResponse.json({ bookings: bookings.map(({ $id, bookingDate, startTime, endTime, bookingStatus, serviceId }) => ({ $id, bookingDate, startTime, endTime, bookingStatus, serviceId })) });
+    }
+
+    if (action === 'cancel') {
+      const bookingId = String(body.bookingId ?? '');
+      const booking = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
+      if (booking.providerId !== provider.$id || booking.telegramUserId !== telegramUserId || !['pending', 'confirmed'].includes(booking.bookingStatus) || booking.bookingDate < cairoToday()) {
+        return NextResponse.json({ error: 'This booking can no longer be cancelled here.' }, { status: 403 });
+      }
+      await deleteBookingReceipt(booking);
+      await app.tablesDB.deleteRow(app.databaseId, 'bookings', booking.$id);
+      await sendTelegramMessage(provider.telegramBotToken, chatId, `Your ${booking.bookingDate} appointment at ${provider.name} has been cancelled.`);
+      return NextResponse.json({ ok: true, close: true });
+    }
+
+    if (action !== 'book' && action !== 'edit') return NextResponse.json({ error: 'Choose a valid mini app action.' }, { status: 400 });
+    if (getProviderAccessState(provider).isExpired) return NextResponse.json({ error: 'This studio is temporarily not accepting online bookings.' }, { status: 403 });
+    const serviceId = String(body.serviceId ?? '');
+    const bookingDate = String(body.bookingDate ?? '');
+    const startTime = String(body.startTime ?? '');
+    const currency = String(body.currency ?? 'SDG');
+    const service = await app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', serviceId);
+    if (!service.isActive || service.providerId !== provider.$id) return NextResponse.json({ error: 'This service is unavailable.' }, { status: 404 });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || bookingDate < cairoToday() || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
+      return NextResponse.json({ error: 'Choose a valid date and time.' }, { status: 400 });
+    }
+    const priceLine = servicePriceLines(provider, service).find((line) => line.currency === currency);
+    if (!priceLine) return NextResponse.json({ error: 'Choose a currency offered for this service.' }, { status: 400 });
+
+    let rescheduleBooking: (Booking & Models.Row) | undefined;
+    if (action === 'edit') {
+      rescheduleBooking = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', String(body.bookingId ?? ''));
+      if (rescheduleBooking.providerId !== provider.$id || rescheduleBooking.telegramUserId !== telegramUserId || !['pending', 'confirmed'].includes(rescheduleBooking.bookingStatus) || rescheduleBooking.bookingDate < cairoToday()) {
+        return NextResponse.json({ error: 'Only upcoming pending bookings can be rescheduled here.' }, { status: 403 });
+      }
+      if (rescheduleBooking.serviceId !== service.$id) return NextResponse.json({ error: 'Choose the service from your existing booking.' }, { status: 400 });
+    }
+    const bookings = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [
+      Query.equal('providerId', provider.$id), Query.equal('bookingDate', bookingDate),
+    ]);
+    const services = await listAllRows<Service & Models.Row>(app.tablesDB, app.databaseId, 'services', [Query.equal('providerId', provider.$id)]);
+    const available = generateAvailableTimeSlots({
+      provider, service, date: bookingDate, workingHours: WORKING_HOURS,
+      bookings: bookings.filter((row) => row.$id !== rescheduleBooking?.$id),
+      bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])),
+    }).some((slot) => slot.startTime === startTime);
+    if (!available) return NextResponse.json({ error: 'That slot is no longer available. Choose another time.' }, { status: 409 });
+
+    if (rescheduleBooking) {
+      const endTime = generateAvailableTimeSlots({ provider, service, date: bookingDate, workingHours: WORKING_HOURS, bookings: bookings.filter((row) => row.$id !== rescheduleBooking!.$id), bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])) }).find((slot) => slot.startTime === startTime)!.endTime;
+      await app.tablesDB.updateRow({ databaseId: app.databaseId, tableId: 'bookings', rowId: rescheduleBooking.$id, data: { bookingDate, startTime, endTime } });
+      await sendTelegramMessage(provider.telegramBotToken, chatId, `Your ${service.title} appointment has been moved to ${bookingDate} at ${startTime}.`);
+      return NextResponse.json({ ok: true, close: true });
+    }
+
+    const price = priceLine.amount;
+    const depositRequired = Math.min(price, service.depositAmount > 0 ? service.depositAmount : calculateDepositAmount(price, provider.depositPercent));
+    const pending = depositRequired > 0;
+    const endTime = generateAvailableTimeSlots({ provider, service, date: bookingDate, workingHours: WORKING_HOURS, bookings, bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])) }).find((slot) => slot.startTime === startTime)!.endTime;
+    const qrToken = crypto.randomUUID();
+    const bookingData = {
+      providerId: provider.$id, serviceId: service.$id,
+      clientName: `${user.first_name} ${user.last_name ?? ''}`.trim(),
+      clientWhatsapp: `Telegram:${telegramUserId}`,
+      bookingDate, startTime, endTime, locationMode: 'studio',
+      totalPrice: price, depositRequired,
+      depositStatus: pending ? 'unpaid' : 'verified',
+      bookingStatus: pending ? 'pending' : 'confirmed',
+      qrToken, qrStatus: 'active',
+      telegramChatId: chatId, telegramUserId,
+      notes: `Telegram currency: ${currency}`,
+    } satisfies Partial<Booking>;
+    const created = await app.tablesDB.createRow<Booking & Models.Row>({ databaseId: app.databaseId, tableId: 'bookings', rowId: ID.unique(), data: bookingData });
+    if (pending) {
+      const payment = [
+        `Your ${service.title} slot is held pending deposit confirmation.`,
+        `Deposit: ${depositRequired} ${currency}.`,
+        `InstaPay: ${provider.instapayHandle || 'not provided'}`,
+        `Vodafone Cash: ${provider.vodafoneCashNumber || 'not provided'}`,
+        `Bankak: ${provider.bankakAccount || 'not provided'}`,
+        'Please send the deposit and reply here with a screenshot of your receipt.',
+      ].join('\n');
+      await sendTelegramMessage(provider.telegramBotToken, chatId, payment);
+    } else {
+      await sendTelegramBookingConfirmation(provider, created, service);
+    }
+    return NextResponse.json({ ok: true, close: true, bookingId: created.$id });
+  } catch (error) {
+    console.error('Telegram Mini App request failed', error);
+    return NextResponse.json({ error: error instanceof Error ? error.message : 'Could not update your booking.' }, { status: 500 });
+  }
+}

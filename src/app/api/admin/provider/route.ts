@@ -6,6 +6,7 @@ import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
 import { isReservedProviderSlug, normalizeProviderSlug } from '@/lib/providerSlug';
 import { normalizeInstagramHandle } from '@/lib/socialLinks';
+import { setTelegramWebhook } from '@/lib/telegram';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -27,6 +28,18 @@ export async function PATCH(request: Request) {
     if (body.currencyMode !== undefined) {
       if (!['EGP','SDG','BOTH'].includes(String(body.currencyMode))) return NextResponse.json({error:'Choose EGP, SDG, or BOTH.'},{status:400});
       data.currencyMode = body.currencyMode as Provider['currencyMode'];
+    }
+    if (body.telegramBotToken !== undefined) {
+      if (typeof body.telegramBotToken !== 'string' || body.telegramBotToken.trim().length > 255) return NextResponse.json({ error: 'Enter a valid Telegram bot token.' }, { status: 400 });
+      data.telegramBotToken = body.telegramBotToken.trim();
+    }
+    if (body.telegramBotUsername !== undefined) {
+      if (typeof body.telegramBotUsername !== 'string' || body.telegramBotUsername.trim().replace(/^@/, '').length > 128) return NextResponse.json({ error: 'Enter a valid Telegram bot username.' }, { status: 400 });
+      data.telegramBotUsername = body.telegramBotUsername.trim().replace(/^@/, '');
+    }
+    if (body.autoApproveDeposits !== undefined) {
+      if (typeof body.autoApproveDeposits !== 'boolean') return NextResponse.json({ error: 'Choose whether valid receipts may be auto-approved.' }, { status: 400 });
+      data.autoApproveDeposits = body.autoApproveDeposits;
     }
 
     if (body.name !== undefined) {
@@ -179,6 +192,16 @@ export async function PATCH(request: Request) {
       rowId: provider.$id,
       data,
     });
+    if (body.telegramBotToken !== undefined) {
+      const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
+      if (!secret) return NextResponse.json({ error: 'Bot settings were saved, but TELEGRAM_WEBHOOK_SECRET is not configured on the server.' }, { status: 503 });
+      if (!updatedProvider.telegramBotToken) return NextResponse.json({ error: 'Enter a bot token before connecting the webhook.' }, { status: 400 });
+      try {
+        await setTelegramWebhook(updatedProvider.telegramBotToken, `https://www.zahya.tech/api/telegram/webhook/${encodeURIComponent(provider.$id)}`, secret);
+      } catch {
+        return NextResponse.json({ error: 'Bot settings were saved, but Telegram could not register the webhook. Check the bot token and try again.' }, { status: 502 });
+      }
+    }
     return NextResponse.json({ provider: updatedProvider });
   } catch (error) {
     return adminErrorResponse(error);

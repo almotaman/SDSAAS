@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@google/genai": "^3.8.0",
     "@vercel/speed-insights": "^2.1.1",
     "@zxing/browser": "^0.2.1",
     "appwrite": "^29.5.0",

@@ -95,7 +95,12 @@ export async function findProviderBySlug(slug: string): Promise<Provider | null>
   );
   const provider = result.rows.find((row) => row.isActive);
   if (!provider) return null;
-  const { ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, ...publicProvider } = provider;
+  const {
+    ownerUserId: _ownerUserId,
+    ownerEmail: _ownerEmail,
+    telegramBotToken: _telegramBotToken,
+    ...publicProvider
+  } = provider;
   return publicProvider;
 }
 
@@ -144,7 +149,7 @@ export async function listActiveProviders(): Promise<Provider[]> {
   );
   return providers
     .filter((provider) => provider.isActive)
-    .map(({ ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, ...provider }) => provider);
+    .map(({ ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, telegramBotToken: _telegramBotToken, ...provider }) => provider);
 }
 
 export function getReceiptViewUrl(fileId: string): string {
