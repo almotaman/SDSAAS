@@ -9,6 +9,9 @@ import { generateTimeSlotOptions, type Provider, type Service } from '@/types/bo
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
 import { cleanupExpiredBookings } from '@/lib/cleanupExpiredBookings';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ slug: string }> },
@@ -59,9 +62,9 @@ export async function GET(
       bookedServiceBuffers,
     });
 
-    return NextResponse.json({ slots });
+    return NextResponse.json({ slots }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not check availability.';
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json({ error: message }, { status: 500, headers: { 'Cache-Control': 'no-store, max-age=0' } });
   }
 }

@@ -24,6 +24,10 @@ function menuMarkup(slug: string) {
   ]] };
 }
 
+function cairoToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ providerId: string }> }) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (secret && request.headers.get('x-telegram-bot-api-secret-token') !== secret) {
@@ -56,6 +60,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const pending = providerBookings.filter((booking) => booking.bookingStatus === 'pending' && (booking.telegramChatId === chatId || booking.telegramUserId === userId))
       .sort((left, right) => (right.$createdAt ?? '').localeCompare(left.$createdAt ?? ''))[0];
     if (!pending) {
+      const confirmed = providerBookings
+        .filter((booking) => (booking.telegramChatId === chatId || booking.telegramUserId === userId) &&
+          (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in') && booking.bookingDate >= cairoToday())
+        .sort((left, right) => `${left.bookingDate} ${left.startTime}`.localeCompare(`${right.bookingDate} ${right.startTime}`))[0];
+      if (confirmed) {
+        const pass = confirmed.qrToken ? ` Your check-in pass: https://www.zahya.tech/check-in/${encodeURIComponent(confirmed.qrToken)}` : '';
+        await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Your appointment at ${provider.name} is already confirmed for ${confirmed.bookingDate} at ${confirmed.startTime}.${pass}`);
+        return NextResponse.json({ ok: true });
+      }
       await sendTelegramMessage(provider.telegramBotToken, message.chat.id, 'Please book an appointment first. Send /start to choose an available time slot.');
       return NextResponse.json({ ok: true });
     }

@@ -45,7 +45,7 @@ export default function TelegramMiniApp({ provider, services, mode }: Props) {
     if (mode !== 'book' && mode !== 'edit') return;
     const targetService = mode === 'edit' ? services.find((entry) => entry.$id === bookings.find((booking) => booking.$id === selectedBooking)?.serviceId) : service;
     if (!targetService || !date) { setSlots([]); return; }
-    void fetch(`/api/providers/${encodeURIComponent(provider.$id)}/availability/?${new URLSearchParams({ date, serviceId: targetService.$id })}`)
+    void fetch(`/api/slots?${new URLSearchParams({ providerId: provider.$id, date, serviceId: targetService.$id })}`, { cache: 'no-store' })
       .then((response) => response.json())
       .then((data) => setSlots((data.slots ?? []).map((slot: { startTime: string }) => slot.startTime)))
       .catch(() => setSlots([]));

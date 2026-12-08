@@ -112,9 +112,10 @@ export default function BookingDrawer({
       setSlots([]);
 
       try {
-        const query = new URLSearchParams({ date, serviceId: service.$id });
+        const query = new URLSearchParams({ providerId: provider.$id, date, serviceId: service.$id });
         const response = await fetch(
-          `/api/providers/${encodeURIComponent(provider.$id)}/availability/?${query}`,
+          `/api/slots?${query}`,
+          { cache: 'no-store' },
         );
         const result = (await response.json()) as {
           slots?: TimeSlotOption[];

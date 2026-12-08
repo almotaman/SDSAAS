@@ -77,6 +77,8 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
   const ai = new GoogleGenAI({ apiKey });
   const prompt = [
     'Verify this image as evidence of a completed bank or mobile-wallet transfer. Do not infer unreadable values.',
+    'Reject QR codes, barcodes, logos, banners, flyers, random photos, and any non-receipt image. Also reject screenshots that do not clearly show a completed transfer confirmation with amount, currency, recipient details, successful status, and a timestamp or transaction reference.',
+    'For any QR code, barcode, non-receipt, incomplete screenshot, or unclear transfer, set isValidReceipt=false, isSuccessfulTransfer=false, confidence="low", and explain the missing proof in reason.',
     `Expected amount: ${input.expectedAmount} ${input.currency}.`,
     `Booking created at (ISO 8601): ${input.bookingCreatedAt}. The transfer timestamp must be strictly after this time.`,
     `Studio payment handles: ${JSON.stringify(input.studioPaymentHandles)}. Recipient must match one of these handles or the clearly corresponding account holder.`,
@@ -140,6 +142,8 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
 
   const approved = Boolean(
     !duplicate &&
+    transactionRef !== null &&
+    transactionRef.length > 0 &&
     analysis.isValidReceipt &&
     analysis.isSuccessfulTransfer &&
     analysis.extractedCurrency === input.currency &&
