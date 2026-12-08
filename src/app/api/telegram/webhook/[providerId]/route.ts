@@ -37,6 +37,18 @@ function confirmationReply(booking: Booking & Models.Row, provider: Provider & M
   return `Your appointment at ${provider.name} is already confirmed for ${booking.bookingDate} at ${booking.startTime}.${pass}`;
 }
 
+function errorDetails(error: unknown): { message: string; code?: number | string; type?: string } {
+  if (error && typeof error === 'object') {
+    const value = error as { message?: unknown; code?: unknown; type?: unknown };
+    return {
+      message: typeof value.message === 'string' ? value.message : 'Unknown Appwrite error.',
+      ...(typeof value.code === 'number' || typeof value.code === 'string' ? { code: value.code } : {}),
+      ...(typeof value.type === 'string' ? { type: value.type } : {}),
+    };
+  }
+  return { message: typeof error === 'string' ? error : 'Unknown Appwrite error.' };
+}
+
 export async function POST(request: Request, { params }: { params: Promise<{ providerId: string }> }) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
   if (secret && request.headers.get('x-telegram-bot-api-secret-token') !== secret) {
@@ -130,15 +142,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         databaseId: app.databaseId,
         tableId: 'bookings',
         rowId: pending.$id,
-        data: { depositReceiptUrl: receiptUrl, depositStatus: 'pending_review', telegramChatId: chatId, telegramUserId: userId },
+        // The Telegram IDs were already used to match this booking. Keep this
+        // receipt write limited to the two fields required by the admin preview.
+        data: { depositReceiptUrl: receiptUrl, depositStatus: 'pending_review' },
       });
       receiptAttached = true;
     } catch (updateError) {
+      const details = errorDetails(updateError);
       console.error('[telegram-webhook] Booking receipt update failed; removing uploaded receipt file.', {
         providerId,
         bookingId: pending.$id,
         receiptFileId: receiptFile.$id,
-        error: updateError,
+        appwriteCode: details.code,
+        appwriteType: details.type,
+        errorMessage: details.message,
       });
       try {
         await app.storage.deleteFile(app.receiptsBucketId, receiptFile.$id);
@@ -150,7 +167,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           error: cleanupError,
         });
       }
-      await replyToChat('We could not attach your receipt to the booking just now. Please send the screenshot again in a moment.');
+      const reference = details.code ? ` (reference ${details.code})` : '';
+      await replyToChat(`We could not attach your receipt to the booking just now${reference}. Please send the screenshot again in a moment.`);
       return NextResponse.json({ ok: true });
     }
 
@@ -227,12 +245,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     }
     return NextResponse.json({ ok: true });
   } catch (error) {
+    const details = errorDetails(error);
     console.error('[telegram-webhook] Receipt update failed.', {
       providerId: providerIdForLog,
       bookingId: bookingIdForLog,
       chatId: messageForReply?.chat.id,
       stage,
-      error,
+      appwriteCode: details.code,
+      appwriteType: details.type,
+      errorMessage: details.message,
     });
     if (isPhotoReceipt && replyToChat && !replyAttempted) {
       let recoveryMessage = receiptAttached
