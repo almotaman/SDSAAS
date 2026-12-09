@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Provider } from '../types/booking.ts';
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
-import { sanitizePublicProvider, sanitizeSuperadminProvider } from './providerPublic.ts';
+import { sanitizeAdminProvider, sanitizePublicProvider, sanitizeSuperadminProvider } from './providerPublic.ts';
 import {
   OPS_LOCKOUT_MS,
   OPS_MAX_FAILED_ATTEMPTS,
@@ -208,5 +208,20 @@ test('sanitizeSuperadminProvider strips all bot tokens, secrets, hashes, and exp
     'opsOwnerLockState',
   ]) {
     assert.equal(forbidden in superProj, false, `Superadmin payload leaked ${forbidden}`);
+  }
+
+  const adminProj = sanitizeAdminProvider(fullProvider);
+  assert.equal(adminProj.opsTelegramBotToken, '••••••••');
+  assert.equal(adminProj.hasOpsBotConfigured, true);
+  assert.equal(adminProj.hasOpsPasscode, true);
+  assert.equal(adminProj.hasOpsOwnerLinked, true);
+  for (const forbidden of [
+    'opsWebhookSecret',
+    'opsOwnerLinkToken',
+    'opsOwnerPasscodeHash',
+    'opsOwnerUnlockedUntil',
+    'opsOwnerLockState',
+  ]) {
+    assert.equal(forbidden in adminProj, false, `Admin payload leaked ${forbidden}`);
   }
 });
