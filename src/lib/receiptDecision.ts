@@ -43,7 +43,11 @@ export function decideReceipt(
   expectedAmount: number,
   currency: 'EGP' | 'SDG',
   bookingCreatedAt: string,
-  options: { hasConfiguredPaymentHandles: boolean; duplicateReference?: boolean } = { hasConfiguredPaymentHandles: true },
+  options: {
+    hasConfiguredPaymentHandles: boolean;
+    duplicateReference?: boolean;
+    requireTimestampAfterCreatedAt?: boolean;
+  } = { hasConfiguredPaymentHandles: true },
 ): ReceiptDecisionResult {
   const transactionRef = analysis.transactionRef?.trim()
     ? Array.from(analysis.transactionRef.trim()).slice(0, 128).join('')
@@ -82,7 +86,7 @@ export function decideReceipt(
     return {
       decision: 'unverified',
       transactionRef,
-      note: 'This transaction reference has already been used on another confirmed booking.',
+      note: 'This transaction reference has already appeared on another payment.',
       userMessage: 'We could not verify this transaction reference. Please contact the studio before sending another payment.',
     };
   }
@@ -96,9 +100,11 @@ export function decideReceipt(
   ) {
     const transactionTime = parseTransferTimestamp(analysis.transactionTimestamp);
     const bookingTime = Date.parse(bookingCreatedAt);
-    const timestampIsAfterBooking = Number.isFinite(transactionTime) &&
-      Number.isFinite(bookingTime) && transactionTime > bookingTime;
-    if (transactionRef && timestampIsAfterBooking && analysis.confidence === 'high') {
+    const timestampIsAllowed = Number.isFinite(transactionTime) && (
+      options.requireTimestampAfterCreatedAt === false ||
+      (Number.isFinite(bookingTime) && transactionTime > bookingTime)
+    );
+    if (transactionRef && timestampIsAllowed && analysis.confidence === 'high') {
       return {
         decision: 'verified',
         transactionRef,

@@ -17,6 +17,17 @@ export interface VerifyDepositReceiptInput {
     bankak?: string;
   };
   bookingId?: string;
+  referenceScope?: 'bookings' | 'subscription_payments';
+  requireTimestampAfterCreatedAt?: boolean;
+}
+
+export interface VerifiedDepositReceipt extends ReceiptDecisionResult {
+  extractedAmount: number | null;
+  extractedCurrency: ReceiptAnalysis['extractedCurrency'];
+  transactionTimestamp: string | null;
+  recipientStatus: ReceiptAnalysis['recipientStatus'];
+  evidenceType: ReceiptAnalysis['evidenceType'];
+  duplicateReference: boolean;
 }
 
 const receiptSchema: Schema = {
@@ -65,15 +76,18 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
     throw new Error('Automatic receipt verification is unavailable because GEMINI_API_KEY is not configured. No automatic approval was made; please have the studio review this receipt manually.');
   }
   const ai = new GoogleGenAI({ apiKey });
+  const isSubscriptionReceipt = input.referenceScope === 'subscription_payments';
   const prompt = [
     'Assess this image as evidence of a bank, mobile-wallet, or payment-app transfer. This includes a photo of a Vodafone Cash, InstaPay, or other wallet SMS/push notification shown on another phone screen. Do not infer unreadable values.',
     'Set evidenceType="payment_receipt" for a recognizable payment receipt, "wallet_notification" for a recognizable transfer SMS/push or wallet notification, "not_payment" when the image is clearly unrelated to a payment (including a logo or brand graphic by itself, QR code, flyer, selfie, beauty/fashion photo, meme, or random image), and "unclear" only when you genuinely cannot identify what the image shows.',
     'A payment brand logo alone is not a receipt or transfer notification. Missing timestamp, transaction ID, amount, recipient, unclear success status, or low image quality does not by itself prove the image is unrelated; use unknown/unclear values instead.',
-    'Set transferStatus="failed" only when the image clearly says the transfer failed; use "unclear" when success cannot be established. Set recipientStatus="mismatch" only when visible recipient details clearly conflict with the configured studio payment handles; otherwise use "unknown" when absent or unreadable.',
+    'Set transferStatus="failed" only when the image clearly says the transfer failed; use "unclear" when success cannot be established. Set recipientStatus="mismatch" only when visible recipient details clearly conflict with the configured payment handles; otherwise use "unknown" when absent or unreadable.',
     'Extract the exact transferred amount and currency when visible. Extract a transaction timestamp as ISO 8601 when possible and a transaction reference only when visibly present. Never invent either value.',
-    `Expected amount: ${input.expectedAmount} ${input.currency}.`,
-    `Booking created at (ISO 8601): ${input.bookingCreatedAt}.`,
-    `Studio payment handles: ${JSON.stringify(input.studioPaymentHandles)}. Recipient must match one of these handles or the clearly corresponding account holder.`,
+    `Expected amount for this ${isSubscriptionReceipt ? 'subscription plan' : 'booking'}: ${input.expectedAmount} ${input.currency}.`,
+    isSubscriptionReceipt
+      ? `Subscription receipt submitted at (ISO 8601): ${input.bookingCreatedAt}. Its transfer timestamp may predate this submission; do not reject a genuine transfer only for that reason.`
+      : `Booking created at (ISO 8601): ${input.bookingCreatedAt}. The transfer timestamp must be after this time for automatic verification.`,
+    `${isSubscriptionReceipt ? 'Configured platform' : 'Studio'} payment handles: ${JSON.stringify(input.studioPaymentHandles)}. Recipient must match one of these handles or the clearly corresponding account holder.`,
     'Use confidence="high" only when the visible evidence and extracted details are clear. Use UNKNOWN currency when it cannot be identified as EGP or SDG. Return only the requested JSON object.',
   ].join('\n');
   const imagePart = { inlineData: { mimeType: input.mimeType, data: input.imageBuffer.toString('base64') } };
@@ -113,12 +127,7 @@ function truncateCodePoints(value: string, maxCodePoints: number): string {
   return chars.length <= maxCodePoints ? value : chars.slice(0, maxCodePoints).join('');
 }
 
-export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInput): Promise<{
-  decision: ReceiptDecisionResult['decision'];
-  transactionRef: string | null;
-  note: string;
-  userMessage: string;
-}> {
+export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInput): Promise<VerifiedDepositReceipt> {
   let analysis: ReceiptAnalysis;
   try {
     analysis = await analyze(input);
@@ -135,6 +144,12 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
       transactionRef: null,
       note: truncateCodePoints(note, 1000),
       userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
+      extractedAmount: null,
+      extractedCurrency: 'UNKNOWN',
+      transactionTimestamp: null,
+      recipientStatus: 'unknown',
+      evidenceType: 'unclear',
+      duplicateReference: false,
     };
   }
 
@@ -144,18 +159,39 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
   if (transactionRef) {
     try {
       const { tablesDB, databaseId } = getAppwriteServerServices();
-      const bookings = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', []);
-      duplicate = bookings.some((booking) =>
-        booking.$id !== input.bookingId &&
-        booking.depositTransactionRef?.trim().toLowerCase() === transactionRef.toLowerCase() &&
-        (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),
-      );
+      if (input.referenceScope === 'subscription_payments') {
+        const payments = await listAllRows<Models.Row & { transactionRef?: string }>(tablesDB, databaseId, 'subscription_payments', []);
+        duplicate = payments.some((payment) =>
+          payment.$id !== input.bookingId &&
+          payment.transactionRef?.trim().toLowerCase() === transactionRef.toLowerCase(),
+        );
+        if (!duplicate) {
+          const bookings = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', []);
+          duplicate = bookings.some((booking) =>
+            booking.depositTransactionRef?.trim().toLowerCase() === transactionRef.toLowerCase() &&
+            (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),
+          );
+        }
+      } else {
+        const bookings = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', []);
+        duplicate = bookings.some((booking) =>
+          booking.$id !== input.bookingId &&
+          booking.depositTransactionRef?.trim().toLowerCase() === transactionRef.toLowerCase() &&
+          (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),
+        );
+      }
     } catch {
       return {
         decision: 'unverified',
         transactionRef,
         note: 'Could not check whether this transaction reference was used before.',
         userMessage: 'We could not verify this transaction reference. Please contact the studio for help.',
+        extractedAmount: analysis.extractedAmount,
+        extractedCurrency: analysis.extractedCurrency,
+        transactionTimestamp: analysis.transactionTimestamp,
+        recipientStatus: analysis.recipientStatus,
+        evidenceType: analysis.evidenceType,
+        duplicateReference: false,
       };
     }
   }
@@ -168,7 +204,17 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
     {
       hasConfiguredPaymentHandles: Object.values(input.studioPaymentHandles).some((handle) => Boolean(handle?.trim())),
       duplicateReference: duplicate,
+      requireTimestampAfterCreatedAt: input.requireTimestampAfterCreatedAt,
     },
   );
-  return { ...result, note: truncateCodePoints(result.note, 1000) };
+  return {
+    ...result,
+    note: truncateCodePoints(result.note, 1000),
+    extractedAmount: analysis.extractedAmount,
+    extractedCurrency: analysis.extractedCurrency,
+    transactionTimestamp: analysis.transactionTimestamp,
+    recipientStatus: analysis.recipientStatus,
+    evidenceType: analysis.evidenceType,
+    duplicateReference: duplicate,
+  };
 }

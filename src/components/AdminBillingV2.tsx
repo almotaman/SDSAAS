@@ -1,0 +1,297 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Upload } from 'lucide-react';
+import { adminFetch, createAdminJwt } from '@/lib/adminClient';
+import { getProviderAccessState } from '@/lib/subscription';
+import type { Provider } from '@/types/booking';
+
+type Plan = 'monthly' | 'yearly';
+type ProgressStep = 'uploading' | 'verifying' | 'finalizing';
+interface PlatformSettings {
+  monthlyPriceText?: string;
+  annualPriceText?: string;
+  monthlyPriceAmount?: string;
+  annualPriceAmount?: string;
+  platformInstapay?: string;
+  platformVodafoneCash?: string;
+  platformBankak?: string;
+  platformWhatsapp?: string;
+}
+interface BillingPayment {
+  $id: string;
+  plan: Plan;
+  priceAmount: number;
+  currency: 'EGP' | 'SDG' | 'UNKNOWN';
+  submittedAt: string;
+  status: 'pending_review' | 'rejected' | 'approved' | 'processing';
+  aiDecision: 'verified' | 'rejected' | 'manual_review' | 'unverified';
+  userMessage: string;
+  rejectionReason: string;
+}
+interface RenewalResponse {
+  provider?: Provider;
+  payment?: BillingPayment & { activatedPeriodEnd?: string };
+}
+interface StreamEvent {
+  type: 'progress' | 'result' | 'error';
+  step?: ProgressStep;
+  message?: string;
+  data?: RenewalResponse;
+  uncertain?: boolean;
+}
+
+const STEP_COPY: Record<ProgressStep, string> = {
+  uploading: 'Uploading receipt...',
+  verifying: 'Verifying receipt with AI...',
+  finalizing: 'Finalizing subscription review...',
+};
+
+function statusStyle(payment: BillingPayment): { label: string; className: string; icon: typeof CheckCircle2 } {
+  if (payment.status === 'approved') {
+    return { label: 'AI Verified — Plan Active', className: 'border-emerald-200 bg-emerald-50 text-emerald-950', icon: CheckCircle2 };
+  }
+  if (payment.status === 'rejected' || payment.aiDecision === 'rejected') {
+    return { label: 'Receipt Not Verified', className: 'border-rose-200 bg-rose-50 text-rose-950', icon: AlertCircle };
+  }
+  return { label: 'Pending Manual Review', className: 'border-amber-200 bg-amber-50 text-amber-950', icon: Clock3 };
+}
+
+export default function AdminBillingV2({ provider, onUpdated }: { provider: Provider; onUpdated: (provider: Provider) => void }) {
+  const [settings, setSettings] = useState<PlatformSettings | null>(null);
+  const [payments, setPayments] = useState<BillingPayment[]>([]);
+  const [plan, setPlan] = useState<Plan>('monthly');
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<ProgressStep>('uploading');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [slow, setSlow] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const access = getProviderAccessState(provider);
+
+  const refreshPayments = useCallback(async () => {
+    try {
+      const result = await adminFetch<{ payments: BillingPayment[] }>('/api/admin/billing/renewal');
+      setPayments(result.payments);
+    } catch {
+      setPayments([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void fetch('/api/platform-settings', { cache: 'no-store' })
+      .then((response) => response.json())
+      .then((value: PlatformSettings) => setSettings(value))
+      .catch(() => setSettings(null));
+    void refreshPayments();
+  }, [refreshPayments]);
+
+  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
+    const selected = event.target.files?.[0] ?? null;
+    setFile(selected);
+    setError('');
+    setMessage('');
+  }
+
+  async function submitReceipt() {
+    if (!file) {
+      setError('Choose a receipt image before continuing.');
+      fileInput.current?.focus();
+      return;
+    }
+    setBusy(true);
+    setStep('uploading');
+    setSlow(false);
+    setMessage('');
+    setError('');
+    const slowTimer = window.setTimeout(() => setSlow(true), 25000);
+    try {
+      const jwt = await createAdminJwt();
+      const form = new FormData();
+      form.set('receipt', file);
+      form.set('plan', plan);
+      const response = await fetch('/api/admin/billing/renewal?progress=1', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/x-ndjson, application/json' },
+        body: form,
+        cache: 'no-store',
+      });
+      let payload: RenewalResponse | null = null;
+      let streamError = '';
+      if (response.body && response.headers.get('content-type')?.includes('ndjson')) {
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let pending = '';
+        const consume = (line: string) => {
+          if (!line.trim()) return;
+          const event = JSON.parse(line) as StreamEvent;
+          if (event.type === 'progress' && event.step) setStep(event.step);
+          if (event.type === 'result') payload = event.data ?? null;
+          if (event.type === 'error') streamError = event.message || 'The receipt could not be submitted.';
+        };
+        while (true) {
+          const { value, done } = await reader.read();
+          pending += decoder.decode(value, { stream: !done });
+          const lines = pending.split('\n');
+          pending = lines.pop() ?? '';
+          lines.forEach(consume);
+          if (done) break;
+        }
+        consume(pending);
+      } else {
+        const body = await response.json() as RenewalResponse & { error?: string };
+        if (!response.ok) streamError = body.error || 'The receipt could not be submitted.';
+        else payload = body;
+      }
+      if (streamError) throw new Error(streamError);
+      if (!response.ok || !payload?.payment) {
+        throw new Error('We could not confirm whether your receipt was received. Check Billing before uploading again.');
+      }
+      if (payload.provider) onUpdated(payload.provider);
+      const resultPayment = payload.payment;
+      if (resultPayment.status === 'approved') setMessage(resultPayment.userMessage || 'Your plan is active.');
+      else if (resultPayment.status === 'rejected') setError(resultPayment.userMessage || 'Receipt not verified. Please upload a clearer receipt.');
+      else setMessage(resultPayment.userMessage || 'Receipt received. The Zahya team will review it before activating your plan.');
+      setFile(null);
+      if (fileInput.current) fileInput.current.value = '';
+      await refreshPayments();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'The receipt could not be submitted.');
+      await refreshPayments();
+    } finally {
+      window.clearTimeout(slowTimer);
+      setSlow(false);
+      setBusy(false);
+    }
+  }
+
+  const latestPayment = payments[0];
+  const priceText = plan === 'monthly' ? settings?.monthlyPriceText : settings?.annualPriceText;
+  const accessMessage = access.isPendingReview
+    ? 'Subscription Payment Pending Review'
+    : access.isExpired
+      ? 'Your current subscription period has ended.'
+      : access.isActive
+        ? `Your current access remains active${Number.isFinite(access.daysRemaining) ? ` for ${access.daysRemaining} more days` : ''}.`
+        : 'Subscription status is being checked.';
+
+  return (
+    <section className="space-y-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+      <header>
+        <p className="text-xs font-bold uppercase tracking-[0.18em] text-stone-500">Subscription billing</p>
+        <h2 className="mt-2 text-2xl font-bold text-stone-950">Renew your Zahya plan</h2>
+        <p className="mt-2 text-sm text-stone-600">{accessMessage}</p>
+      </header>
+
+      {latestPayment && (() => {
+        const style = statusStyle(latestPayment);
+        const Icon = style.icon;
+        return (
+          <div className={`rounded-2xl border p-4 ${style.className}`} role="status">
+            <div className="flex items-start gap-3">
+              <Icon size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
+              <div>
+                <h3 className="font-bold">{style.label}</h3>
+                <p className="mt-1 text-sm leading-6">{latestPayment.rejectionReason || latestPayment.userMessage}</p>
+                <p className="mt-2 text-xs opacity-80">{latestPayment.plan === 'monthly' ? 'Monthly' : 'Yearly'} plan · {new Date(latestPayment.submittedAt).toLocaleString()}</p>
+                {(latestPayment.status === 'rejected' || latestPayment.aiDecision === 'rejected') && (
+                  <button
+                    type="button"
+                    onClick={() => fileInput.current?.click()}
+                    className="mt-3 rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-bold text-rose-900 hover:bg-rose-100"
+                  >
+                    Re-upload Clearer Receipt
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        {(['monthly', 'yearly'] as const).map((value) => {
+          const label = value === 'monthly' ? 'Monthly plan' : 'Yearly plan';
+          const detail = value === 'monthly' ? settings?.monthlyPriceText : settings?.annualPriceText;
+          return (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setPlan(value)}
+              aria-pressed={plan === value}
+              className={`rounded-2xl border p-4 text-left transition ${plan === value ? 'border-ink bg-stone-100 ring-2 ring-ink' : 'border-stone-200 hover:border-stone-400'}`}
+            >
+              <span className="block font-bold text-stone-950">{label}</span>
+              <span className="mt-1 block text-sm text-stone-600">{detail || (value === 'monthly' ? 'Monthly subscription' : 'Annual subscription')}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="rounded-2xl bg-stone-50 p-4">
+        <h3 className="font-bold text-stone-900">Zahya platform payment details</h3>
+        <div className="mt-2 grid gap-2 text-sm text-stone-700 sm:grid-cols-2">
+          {settings?.platformInstapay && <p><strong>InstaPay:</strong> {settings.platformInstapay}</p>}
+          {settings?.platformVodafoneCash && <p><strong>Vodafone Cash:</strong> {settings.platformVodafoneCash}</p>}
+          {settings?.platformBankak && <p><strong>Bankak:</strong> {settings.platformBankak}</p>}
+          {!settings?.platformInstapay && !settings?.platformVodafoneCash && !settings?.platformBankak && <p>Payment instructions are being updated. You can still submit a receipt for manual review.</p>}
+        </div>
+      </div>
+
+      <div className="space-y-3">
+        <label className="block text-sm font-semibold text-stone-800" htmlFor="subscription-receipt">Transfer receipt image</label>
+        <input
+          ref={fileInput}
+          id="subscription-receipt"
+          type="file"
+          accept="image/*"
+          disabled={busy}
+          onChange={chooseFile}
+          className="block w-full rounded-xl border border-stone-300 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:font-semibold"
+        />
+        {file && <p className="text-xs text-stone-600">Selected: {file.name}</p>}
+        {priceText && <p className="text-xs text-stone-500">Selected plan price: {priceText}</p>}
+
+        {busy && (
+          <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-950" role="status" aria-live="polite">
+            <div className="flex items-center gap-2 font-bold"><LoaderCircle className="animate-spin" size={18} />{STEP_COPY[step]}</div>
+            <ol className="mt-3 grid gap-1 text-xs sm:grid-cols-3">
+              {(['uploading', 'verifying', 'finalizing'] as const).map((current) => (
+                <li key={current} className={current === step ? 'font-bold text-blue-950' : 'text-blue-800/70'}>
+                  {current === step ? '● ' : '○ '}{STEP_COPY[current].replace('...', '')}
+                </li>
+              ))}
+            </ol>
+            {slow && <p className="mt-3 text-sm">This is taking longer than usual. Keep this page open; do not upload again while the request is still running.</p>}
+          </div>
+        )}
+        {error && <p className="rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-900" role="alert">{error}</p>}
+        {message && <p className="rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-900" role="status">{message}</p>}
+        <button
+          type="button"
+          onClick={() => void submitReceipt()}
+          disabled={busy}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Upload size={18} />}
+          {busy ? STEP_COPY[step] : 'Upload receipt for verification'}
+        </button>
+      </div>
+
+      {payments.length > 1 && (
+        <div className="border-t border-stone-200 pt-4">
+          <h3 className="font-bold text-stone-900">Previous subscription receipts</h3>
+          <ul className="mt-2 space-y-2">
+            {payments.slice(1).map((payment) => (
+              <li key={payment.$id} className="flex items-center justify-between gap-3 text-sm text-stone-600">
+                <span>{payment.plan === 'monthly' ? 'Monthly' : 'Yearly'} · {new Date(payment.submittedAt).toLocaleDateString()}</span>
+                <span className="font-semibold">{payment.status === 'approved' ? 'Approved' : payment.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  );
+}

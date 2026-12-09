@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+// @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
+import { extendSubscriptionPeriod, getSubscriptionPlanPrice, isSubscriptionPaymentReviewable, subscriptionPaymentStatusFor } from './subscriptionPayments.ts';
+
+const now = new Date('2026-12-09T12:00:00.000Z');
+
+test('reads the selected plan amount and currency from platform settings', () => {
+  const settings = {
+    monthlyPriceAmount: '450',
+    annualPriceAmount: '4500',
+    monthlyPriceText: '450 EGP per month',
+    annualPriceText: '4,500 EGP per year',
+  };
+
+  assert.deepEqual(getSubscriptionPlanPrice(settings, 'monthly'), { amount: 450, currency: 'EGP' });
+  assert.deepEqual(getSubscriptionPlanPrice(settings, 'yearly'), { amount: 4500, currency: 'EGP' });
+  assert.equal(getSubscriptionPlanPrice({ ...settings, annualPriceText: '4,500' }, 'yearly'), null);
+});
+
+test('auto-approval requires a verified, non-duplicate receipt', () => {
+  assert.equal(subscriptionPaymentStatusFor({ decision: 'verified', duplicateReference: false }, true), 'approved');
+  assert.equal(subscriptionPaymentStatusFor({ decision: 'verified', duplicateReference: true }, true), 'pending_review');
+  assert.equal(subscriptionPaymentStatusFor({ decision: 'manual_review', duplicateReference: false }, true), 'pending_review');
+  assert.equal(subscriptionPaymentStatusFor({ decision: 'rejected', duplicateReference: false }, true), 'rejected');
+});
+
+test('extends from the later of now or the existing paid period end', () => {
+  assert.equal(
+    extendSubscriptionPeriod('2026-12-20T12:00:00.000Z', 'monthly', now),
+    '2027-01-19T12:00:00.000Z',
+  );
+  assert.equal(
+    extendSubscriptionPeriod('2026-12-01T12:00:00.000Z', 'yearly', now),
+    '2027-12-09T12:00:00.000Z',
+  );
+  assert.equal(
+    extendSubscriptionPeriod(undefined, 'monthly', now, '2026-12-20T12:00:00.000Z'),
+    '2027-01-19T12:00:00.000Z',
+  );
+});
+
+test('pending and AI-rejected payments can be reviewed, but approved payments cannot be activated twice', () => {
+  assert.equal(isSubscriptionPaymentReviewable('pending_review'), true);
+  assert.equal(isSubscriptionPaymentReviewable('rejected'), true);
+  assert.equal(isSubscriptionPaymentReviewable('rejected', '2026-12-09T12:00:00.000Z'), false);
+  assert.equal(isSubscriptionPaymentReviewable('approved'), false);
+});

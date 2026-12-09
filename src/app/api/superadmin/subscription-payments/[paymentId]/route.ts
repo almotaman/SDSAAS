@@ -1,0 +1,85 @@
+import { NextResponse } from 'next/server';
+import type { Models } from 'node-appwrite';
+import { requireSuperadmin } from '@/lib/superadminAuth';
+import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import {
+  extendSubscriptionPeriod,
+  isSubscriptionPaymentReviewable,
+} from '@/lib/subscriptionPayments';
+import {
+  commitSubscriptionPaymentReview,
+  getSubscriptionPayment,
+} from '@/lib/subscriptionPaymentStore';
+import type { Provider } from '@/types/booking';
+
+export async function POST(request: Request, { params }: { params: Promise<{ paymentId: string }> }) {
+  try {
+    await requireSuperadmin(request);
+    const { paymentId } = await params;
+    const body = await request.json() as { action?: string; reason?: string };
+    if (body.action !== 'approve' && body.action !== 'reject') {
+      return NextResponse.json({ error: 'Choose approve or reject.' }, { status: 400 });
+    }
+    const payment = await getSubscriptionPayment(paymentId);
+    if (!isSubscriptionPaymentReviewable(payment.status, payment.reviewedAt)) {
+      return NextResponse.json({ error: 'This payment has already been processed.' }, { status: 409 });
+    }
+    const app = getAppwriteServerServices();
+    const provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', payment.providerId);
+    const reviewedAt = new Date().toISOString();
+
+    if (body.action === 'approve') {
+      if (payment.duplicateReference) {
+        return NextResponse.json({ error: 'This receipt uses a transaction reference already seen on another subscription payment.' }, { status: 409 });
+      }
+      const currentPeriodEnd = extendSubscriptionPeriod(provider.currentPeriodEnd, payment.plan, new Date(), provider.trialEndsAt);
+      await commitSubscriptionPaymentReview(payment.$id, {
+        status: 'approved',
+        userMessage: 'Your subscription receipt was approved. Your plan is active now.',
+        rejectionReason: '',
+        reviewedAt,
+        reviewedBy: 'superadmin',
+        activatedPeriodEnd: currentPeriodEnd,
+      }, provider.$id, {
+        subscriptionStatus: 'active',
+        currentPeriodEnd,
+        renewalReceiptUrl: '',
+        renewalSubmittedAt: '',
+        renewalPlan: '',
+      });
+      return NextResponse.json({ ok: true, status: 'approved', currentPeriodEnd });
+    }
+
+    const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+    if (reason.length < 4) {
+      return NextResponse.json({ error: 'Enter a clear rejection reason of at least four characters.' }, { status: 400 });
+    }
+    const restoredStatus = provider.subscriptionStatus === 'pending_renewal'
+      ? (() => {
+        const now = Date.now();
+        const paidEnd = provider.currentPeriodEnd ? Date.parse(provider.currentPeriodEnd) : Number.NaN;
+        const trialEnd = provider.trialEndsAt ? Date.parse(provider.trialEndsAt) : Number.NaN;
+        if (Number.isFinite(paidEnd)) return paidEnd > now ? 'active' : 'expired';
+        if (Number.isFinite(trialEnd)) return trialEnd + 86400000 > now ? 'trialing' : 'expired';
+        return 'expired';
+      })()
+      : provider.subscriptionStatus;
+    const userMessage = `Your subscription receipt was not approved: ${reason}. Please upload a clearer receipt or contact Zahya support.`;
+    await commitSubscriptionPaymentReview(payment.$id, {
+      status: 'rejected',
+      rejectionReason: reason,
+      userMessage,
+      reviewedAt,
+      reviewedBy: 'superadmin',
+    }, provider.$id, {
+      subscriptionStatus: restoredStatus,
+      renewalReceiptUrl: '',
+      renewalSubmittedAt: '',
+      renewalPlan: '',
+    });
+    return NextResponse.json({ ok: true, status: 'rejected', userMessage });
+  } catch (error) {
+    const status = (error as { status?: number })?.status || 500;
+    return NextResponse.json({ error: status === 401 || status === 403 ? 'Forbidden.' : 'The subscription review could not be saved.' }, { status });
+  }
+}

@@ -19,6 +19,14 @@ test('verifies complete successful payment evidence', () => {
   assert.equal(decideReceipt(completeReceipt, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'verified');
 });
 
+test('allows complete subscription evidence whose timestamp predates upload', () => {
+  const result = decideReceipt(completeReceipt, 400, 'EGP', '2026-12-09T13:00:00.000Z', {
+    hasConfiguredPaymentHandles: true,
+    requireTimestampAfterCreatedAt: false,
+  });
+  assert.equal(result.decision, 'verified');
+});
+
 test('routes wallet notifications missing an ID or timestamp to manual review', () => {
   const notification = {
     ...completeReceipt,

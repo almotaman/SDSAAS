@@ -99,6 +99,9 @@ export async function findProviderBySlug(slug: string): Promise<Provider | null>
     ownerUserId: _ownerUserId,
     ownerEmail: _ownerEmail,
     telegramBotToken: _telegramBotToken,
+    renewalReceiptUrl: _renewalReceiptUrl,
+    renewalSubmittedAt: _renewalSubmittedAt,
+    renewalPlan: _renewalPlan,
     ...publicProvider
   } = provider;
   return publicProvider;
@@ -115,7 +118,14 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
     ]),
   ]);
 
-  const { ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, ...publicProvider } = provider;
+  const {
+    ownerUserId: _ownerUserId,
+    ownerEmail: _ownerEmail,
+    renewalReceiptUrl: _renewalReceiptUrl,
+    renewalSubmittedAt: _renewalSubmittedAt,
+    renewalPlan: _renewalPlan,
+    ...publicProvider
+  } = provider;
   return {
     provider: publicProvider,
     services: serviceRows.filter((service) => service.isActive),
@@ -149,7 +159,15 @@ export async function listActiveProviders(): Promise<Provider[]> {
   );
   return providers
     .filter((provider) => provider.isActive)
-    .map(({ ownerUserId: _ownerUserId, ownerEmail: _ownerEmail, telegramBotToken: _telegramBotToken, ...provider }) => provider);
+    .map(({
+      ownerUserId: _ownerUserId,
+      ownerEmail: _ownerEmail,
+      telegramBotToken: _telegramBotToken,
+      renewalReceiptUrl: _renewalReceiptUrl,
+      renewalSubmittedAt: _renewalSubmittedAt,
+      renewalPlan: _renewalPlan,
+      ...provider
+    }) => provider);
 }
 
 export function getReceiptViewUrl(fileId: string): string {

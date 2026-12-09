@@ -7,6 +7,10 @@ export type BookingProgressEvent =
 
 export type ReportBookingProgress = (step: BookingProgressStep) => void;
 
+export interface BookingProgressResponseOptions {
+  uncertainMessage?: string;
+}
+
 const STEP_MESSAGES: Record<BookingProgressStep, string> = {
   uploading: 'Uploading receipt...',
   verifying: 'Verifying receipt with AI...',
@@ -15,6 +19,7 @@ const STEP_MESSAGES: Record<BookingProgressStep, string> = {
 
 export function createBookingProgressResponse(
   run: (report: ReportBookingProgress) => Promise<Response>,
+  options: BookingProgressResponseOptions = {},
 ): Response {
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
@@ -38,7 +43,7 @@ export function createBookingProgressResponse(
             send({
               type: 'error',
               message: response.status >= 500
-                ? 'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.'
+                ? options.uncertainMessage ?? 'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.'
                 : typeof body.error === 'string' ? body.error : 'We could not complete this request.',
               uncertain: response.status >= 500,
             });
@@ -48,7 +53,7 @@ export function createBookingProgressResponse(
         } catch {
           send({
             type: 'error',
-            message: 'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
+            message: options.uncertainMessage ?? 'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
             uncertain: true,
           });
         } finally {
