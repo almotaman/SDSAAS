@@ -1,7 +1,7 @@
 'use client';
 
-import { CalendarDays, Check, Clock3, LoaderCircle, Upload, X } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, CalendarDays, Check, Clock3, Hourglass, LoaderCircle, Upload, X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
 import { categoryLabel } from '@/lib/categories';
@@ -23,6 +23,7 @@ interface BookingDrawerProps {
 }
 
 interface BookingConfirmation {
+  bookingId: string;
   date: string;
   startTime: string;
   endTime: string;
@@ -34,10 +35,12 @@ interface BookingConfirmation {
   depositStatus: 'unpaid' | 'pending_review' | 'verified';
   bookingStatus: 'pending' | 'confirmed';
   verificationMessage?: string;
+  receiptOutcome: 'verified' | 'rejected' | 'manual_review' | 'none';
+  receiptAccessToken: string;
+  qrPassUrl?: string;
 }
 
 interface BookingResponse extends Omit<BookingConfirmation, 'date'> {
-  bookingId: string;
   bookingDate: string;
 }
 
@@ -92,6 +95,9 @@ export default function BookingDrawer({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
+  const [replacingReceipt, setReplacingReceipt] = useState(false);
+  const [replacementError, setReplacementError] = useState('');
+  const replacementInput = useRef<HTMLInputElement>(null);
 
   const depositRequired = Math.min(
     service.fullPrice,
@@ -194,6 +200,7 @@ export default function BookingDrawer({
       const result = (await response.json()) as BookingResponse & { error?: string };
       if (!response.ok) throw new Error(result.error ?? 'Could not create the booking.');
       setConfirmation({
+        bookingId: result.bookingId,
         date: result.bookingDate,
         startTime: result.startTime,
         endTime: result.endTime,
@@ -205,11 +212,56 @@ export default function BookingDrawer({
         depositStatus: result.depositStatus,
         bookingStatus: result.bookingStatus,
         verificationMessage: result.verificationMessage,
+        receiptOutcome: result.receiptOutcome,
+        receiptAccessToken: result.receiptAccessToken,
+        qrPassUrl: result.qrPassUrl,
       });
     } catch (submitError) {
       setError(getErrorMessage(submitError));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function replaceReceipt(file: File) {
+    if (!confirmation) return;
+    const extension = file.name.split('.').pop()?.toLowerCase();
+    if (!extension || !RECEIPT_EXTENSIONS.has(extension) ||
+      (file.type !== 'application/pdf' && !file.type.startsWith('image/'))) {
+      setReplacementError('Upload a supported image or PDF receipt.');
+      return;
+    }
+    if (file.size > MAX_RECEIPT_SIZE) {
+      setReplacementError('The receipt must be 20 MB or smaller.');
+      return;
+    }
+
+    setReplacementError('');
+    setReplacingReceipt(true);
+    try {
+      const requestData = new FormData();
+      requestData.set('receipt', file);
+      requestData.set('receiptAccessToken', confirmation.receiptAccessToken);
+      const response = await fetch(`/api/bookings/${encodeURIComponent(confirmation.bookingId)}/receipt`, {
+        method: 'POST',
+        body: requestData,
+      });
+      const result = await response.json() as Partial<BookingResponse> & { error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Could not verify the replacement receipt.');
+      setConfirmation((current) => current ? {
+        ...current,
+        bookingStatus: result.bookingStatus ?? current.bookingStatus,
+        depositStatus: result.depositStatus ?? current.depositStatus,
+        receiptOutcome: result.receiptOutcome ?? current.receiptOutcome,
+        receiptAccessToken: result.receiptAccessToken ?? current.receiptAccessToken,
+        verificationMessage: result.verificationMessage ?? current.verificationMessage,
+        qrPassUrl: result.qrPassUrl ?? current.qrPassUrl,
+      } : current);
+    } catch (uploadError) {
+      setReplacementError(getErrorMessage(uploadError));
+    } finally {
+      setReplacingReceipt(false);
+      if (replacementInput.current) replacementInput.current.value = '';
     }
   }
 
@@ -230,6 +282,9 @@ export default function BookingDrawer({
         }, service.title, provider, 'clientToProvider'),
       )
     : '';
+  const isConfirmed = confirmation?.bookingStatus === 'confirmed' && confirmation.depositStatus === 'verified';
+  const isReceiptRejected = confirmation?.receiptOutcome === 'rejected';
+  const isReceiptPending = Boolean(confirmation && !isConfirmed && confirmation.receiptOutcome !== 'none');
 
   return (
     <div className="fixed inset-0 z-50">
@@ -250,7 +305,7 @@ export default function BookingDrawer({
           <div>
             <p className="eyebrow">{provider.name}</p>
             <h2 id="booking-title" className="font-display text-2xl">
-              {confirmation ? 'Request received' : 'Book an appointment or rental slot'}
+              {confirmation ? (isConfirmed ? 'Booking Confirmed!' : 'Request received') : 'Book an appointment or rental slot'}
             </h2>
           </div>
           <button type="button" onClick={onClose} className="icon-button" aria-label="Close">
@@ -260,14 +315,84 @@ export default function BookingDrawer({
 
         {confirmation ? (
           <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
-            <div className="grid h-16 w-16 place-items-center rounded-full bg-[var(--accent)] text-white">
-              <Check size={27} />
+            <div className={`grid h-16 w-16 place-items-center rounded-full ${isConfirmed ? 'bg-emerald-100 text-emerald-700' : isReceiptRejected ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
+              {isConfirmed ? <Check size={27} /> : isReceiptRejected ? <AlertCircle size={27} /> : <Hourglass size={25} />}
             </div>
-            <p className="eyebrow mt-6">{confirmation.bookingStatus === 'confirmed' ? 'Booking confirmed' : 'Pending confirmation'}</p>
-            <h3 className="mt-2 font-display text-3xl">{service.title}</h3>
-            <p className="mt-3 max-w-md text-sm leading-6 text-stone-600">
-              {confirmation.verificationMessage ?? 'Your booking request has been sent to the studio for confirmation.'}
-            </p>
+            <p className="eyebrow mt-6">{isConfirmed ? 'Booking confirmed' : isReceiptRejected ? 'Receipt not verified' : 'Pending owner confirmation'}</p>
+            <h3 className="mt-2 font-display text-3xl font-bold">
+              {isConfirmed ? 'Booking Confirmed!' : isReceiptRejected ? 'Receipt Not Verified' : 'Pending Owner Confirmation'}
+            </h3>
+            <p className="mt-2 text-sm font-medium text-stone-600">{service.title}</p>
+            {isConfirmed ? (
+              <div role="status" className="mt-4 w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left text-sm leading-6 text-emerald-950">
+                <p className="font-semibold">Your deposit was verified automatically, and your booking is confirmed.</p>
+                {confirmation.qrPassUrl && (
+                  <a className="mt-3 inline-flex font-semibold underline underline-offset-4" href={confirmation.qrPassUrl} target="_blank" rel="noreferrer">
+                    Open your QR check-in pass
+                  </a>
+                )}
+              </div>
+            ) : isReceiptRejected ? (
+              <div role="alert" className="mt-4 w-full rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-left text-sm leading-6 text-rose-950">
+                <p className="font-bold">{confirmation.verificationMessage ?? 'This receipt could not be verified.'}</p>
+                {confirmation.bookingStatus === 'pending' && (
+                  <>
+                    <input
+                      ref={replacementInput}
+                      type="file"
+                      accept="image/*,application/pdf"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void replaceReceipt(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={replacingReceipt}
+                      onClick={() => replacementInput.current?.click()}
+                      className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-rose-700 px-5 font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                    >
+                      {replacingReceipt ? 'Checking replacement…' : 'Re-upload Clearer Receipt'}
+                    </button>
+                    {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
+                  </>
+                )}
+              </div>
+            ) : isReceiptPending ? (
+              <div role="status" className="mt-4 w-full rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-left text-sm leading-6 text-amber-950">
+                <p className="font-semibold">
+                  {confirmation.verificationMessage ?? "We received your transfer notification. Because it doesn't include a full transaction ID or timestamp, the studio owner will confirm the transfer arrived and send your confirmation shortly."}
+                </p>
+                {confirmation.bookingStatus === 'pending' && (
+                  <>
+                    <input
+                      ref={replacementInput}
+                      type="file"
+                      accept="image/*,application/pdf"
+                      className="sr-only"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (file) void replaceReceipt(file);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      disabled={replacingReceipt}
+                      onClick={() => replacementInput.current?.click()}
+                      className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-amber-800 px-5 font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+                    >
+                      {replacingReceipt ? 'Checking replacement…' : 'Upload a Clearer Receipt (Optional)'}
+                    </button>
+                    {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
+                  </>
+                )}
+              </div>
+            ) : (
+              <p className="mt-3 max-w-md text-sm leading-6 text-stone-600">
+                {confirmation.verificationMessage ?? 'Your booking request has been sent to the studio for confirmation.'}
+              </p>
+            )}
             <div className="my-7 w-full rounded-2xl bg-white p-5 text-left text-sm">
               <p className="flex justify-between gap-4"><span className="text-stone-500">Date</span><span>{confirmation.date}</span></p>
               <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Time</span><span>{confirmation.startTime}–{confirmation.endTime}</span></p>

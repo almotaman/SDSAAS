@@ -3,6 +3,7 @@ import { GoogleGenAI, Type, type Schema } from '@google/genai';
 import type { Models } from 'node-appwrite';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
 import type { Booking } from '@/types/booking';
+import { decideReceipt, type ReceiptAnalysis, type ReceiptDecisionResult } from '@/lib/receiptDecision';
 
 export interface VerifyDepositReceiptInput {
   imageBuffer: Buffer;
@@ -18,40 +19,26 @@ export interface VerifyDepositReceiptInput {
   bookingId?: string;
 }
 
-interface ReceiptAnalysis {
-  isValidReceipt: boolean;
-  isSuccessfulTransfer: boolean;
-  extractedAmount: number | null;
-  extractedCurrency: 'EGP' | 'SDG' | 'UNKNOWN';
-  amountMatches: boolean;
-  recipientMatches: boolean;
-  timestampIsAfterBooking: boolean;
-  transactionRef: string | null;
-  confidence: 'high' | 'medium' | 'low';
-  reason: string;
-}
-
 const receiptSchema: Schema = {
   type: Type.OBJECT,
   properties: {
-    isValidReceipt: { type: Type.BOOLEAN },
-    isSuccessfulTransfer: { type: Type.BOOLEAN },
+    evidenceType: { type: Type.STRING, format: 'enum', enum: ['payment_receipt', 'wallet_notification', 'not_payment', 'unclear'] },
+    transferStatus: { type: Type.STRING, format: 'enum', enum: ['successful', 'failed', 'unclear'] },
     extractedAmount: { type: Type.NUMBER, nullable: true },
     extractedCurrency: { type: Type.STRING, format: 'enum', enum: ['EGP', 'SDG', 'UNKNOWN'] },
-    amountMatches: { type: Type.BOOLEAN },
-    recipientMatches: { type: Type.BOOLEAN },
-    timestampIsAfterBooking: { type: Type.BOOLEAN },
+    recipientStatus: { type: Type.STRING, format: 'enum', enum: ['match', 'mismatch', 'unknown'] },
+    transactionTimestamp: { type: Type.STRING, nullable: true },
     transactionRef: { type: Type.STRING, nullable: true },
     confidence: { type: Type.STRING, format: 'enum', enum: ['high', 'medium', 'low'] },
     reason: { type: Type.STRING },
   },
   required: [
-    'isValidReceipt', 'isSuccessfulTransfer', 'extractedAmount', 'extractedCurrency',
-    'amountMatches', 'recipientMatches', 'timestampIsAfterBooking', 'transactionRef', 'confidence', 'reason',
+    'evidenceType', 'transferStatus', 'extractedAmount', 'extractedCurrency',
+    'recipientStatus', 'transactionTimestamp', 'transactionRef', 'confidence', 'reason',
   ],
   propertyOrdering: [
-    'isValidReceipt', 'isSuccessfulTransfer', 'extractedAmount', 'extractedCurrency',
-    'amountMatches', 'recipientMatches', 'timestampIsAfterBooking', 'transactionRef', 'confidence', 'reason',
+    'evidenceType', 'transferStatus', 'extractedAmount', 'extractedCurrency',
+    'recipientStatus', 'transactionTimestamp', 'transactionRef', 'confidence', 'reason',
   ],
 };
 
@@ -59,13 +46,14 @@ function parseAnalysis(text: string | undefined): ReceiptAnalysis {
   if (!text) throw new Error('Gemini returned an empty receipt analysis.');
   const parsed = JSON.parse(text) as ReceiptAnalysis;
   if (
-    typeof parsed.isValidReceipt !== 'boolean' ||
-    typeof parsed.isSuccessfulTransfer !== 'boolean' ||
-    typeof parsed.amountMatches !== 'boolean' ||
-    typeof parsed.recipientMatches !== 'boolean' ||
-    typeof parsed.timestampIsAfterBooking !== 'boolean' ||
+    !['payment_receipt', 'wallet_notification', 'not_payment', 'unclear'].includes(parsed.evidenceType) ||
+    !['successful', 'failed', 'unclear'].includes(parsed.transferStatus) ||
+    !['match', 'mismatch', 'unknown'].includes(parsed.recipientStatus) ||
     !['EGP', 'SDG', 'UNKNOWN'].includes(parsed.extractedCurrency) ||
     !['high', 'medium', 'low'].includes(parsed.confidence) ||
+    (parsed.extractedAmount !== null && (typeof parsed.extractedAmount !== 'number' || !Number.isFinite(parsed.extractedAmount))) ||
+    (parsed.transactionTimestamp !== null && typeof parsed.transactionTimestamp !== 'string') ||
+    (parsed.transactionRef !== null && typeof parsed.transactionRef !== 'string') ||
     typeof parsed.reason !== 'string'
   ) throw new Error('Gemini returned an invalid receipt analysis.');
   return parsed;
@@ -78,14 +66,15 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
   }
   const ai = new GoogleGenAI({ apiKey });
   const prompt = [
-    'Verify this image as evidence of a completed bank or mobile-wallet transfer. Do not infer unreadable values.',
-    'Reject QR codes, barcodes, logos, banners, flyers, random photos, and any non-receipt image. Also reject screenshots that do not clearly show a completed transfer confirmation with amount, currency, recipient details, successful status, and a timestamp or transaction reference.',
-    'For any QR code, barcode, non-receipt, incomplete screenshot, or unclear transfer, set isValidReceipt=false, isSuccessfulTransfer=false, confidence="low", and explain the missing proof in reason.',
+    'Assess this image as evidence of a bank, mobile-wallet, or payment-app transfer. This includes a photo of a Vodafone Cash, InstaPay, or other wallet SMS/push notification shown on another phone screen. Do not infer unreadable values.',
+    'Set evidenceType="payment_receipt" for a receipt, "wallet_notification" for a transfer SMS/push or wallet notification, "not_payment" only when the image is clearly unrelated to a payment (such as a QR code, logo, flyer, or random photo), and "unclear" when you cannot tell.',
+    'Missing timestamp, transaction ID, amount, recipient, unclear success status, or low image quality is NOT a reason to call the image not_payment. Use unknown/unclear values and explain the missing information so the studio can review it manually.',
+    'Set transferStatus="failed" only when the image clearly says the transfer failed; use "unclear" when success cannot be established. Set recipientStatus="mismatch" only when visible recipient details clearly conflict with the configured studio payment handles; otherwise use "unknown" when absent or unreadable.',
+    'Extract the exact transferred amount and currency when visible. Extract a transaction timestamp as ISO 8601 when possible and a transaction reference only when visibly present. Never invent either value.',
     `Expected amount: ${input.expectedAmount} ${input.currency}.`,
-    `Booking created at (ISO 8601): ${input.bookingCreatedAt}. The transfer timestamp must be strictly after this time.`,
+    `Booking created at (ISO 8601): ${input.bookingCreatedAt}.`,
     `Studio payment handles: ${JSON.stringify(input.studioPaymentHandles)}. Recipient must match one of these handles or the clearly corresponding account holder.`,
-    'Set each match boolean only when the receipt visibly supports it. Mark confidence high only when all key fields are clearly legible.',
-    'Use UNKNOWN currency when not legible or not EGP/SDG. Return only the requested JSON object.',
+    'Use confidence="high" only when the visible evidence and extracted details are clear. Use UNKNOWN currency when it cannot be identified as EGP or SDG. Return only the requested JSON object.',
   ].join('\n');
   const imagePart = { inlineData: { mimeType: input.mimeType, data: input.imageBuffer.toString('base64') } };
   const config = { responseMimeType: 'application/json', responseSchema: receiptSchema };
@@ -125,7 +114,7 @@ function truncateCodePoints(value: string, maxCodePoints: number): string {
 }
 
 export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInput): Promise<{
-  approved: boolean;
+  decision: ReceiptDecisionResult['decision'];
   transactionRef: string | null;
   note: string;
   userMessage: string;
@@ -142,10 +131,10 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
       error: note,
     });
     return {
-      approved: false,
+      decision: 'manual_review',
       transactionRef: null,
       note: truncateCodePoints(note, 1000),
-      userMessage: 'We could not verify the transfer automatically.',
+      userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
     };
   }
 
@@ -163,37 +152,23 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
       );
     } catch {
       return {
-        approved: false,
+        decision: 'manual_review',
         transactionRef,
         note: 'Could not check whether this transaction reference was used before.',
-        userMessage: 'We could not verify the transfer automatically.',
+        userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
       };
     }
   }
 
-  const approved = Boolean(
-    !duplicate &&
-    transactionRef !== null &&
-    transactionRef.length > 0 &&
-    analysis.isValidReceipt &&
-    analysis.isSuccessfulTransfer &&
-    analysis.extractedCurrency === input.currency &&
-    analysis.amountMatches &&
-    analysis.recipientMatches &&
-    analysis.timestampIsAfterBooking &&
-    analysis.confidence === 'high',
+  const result = decideReceipt(
+    { ...analysis, transactionRef },
+    input.expectedAmount,
+    input.currency,
+    input.bookingCreatedAt,
+    {
+      hasConfiguredPaymentHandles: Object.values(input.studioPaymentHandles).some((handle) => Boolean(handle?.trim())),
+      duplicateReference: duplicate,
+    },
   );
-  const note = duplicate
-    ? 'This transaction reference has already been used on a confirmed booking.'
-    : analysis.reason;
-  const userMessage = duplicate
-    ? 'Transaction reference could not be verified.'
-    : !analysis.isValidReceipt || !analysis.isSuccessfulTransfer
-      ? 'The image does not appear to be a valid transfer receipt.'
-      : !analysis.amountMatches || !analysis.recipientMatches || analysis.extractedCurrency !== input.currency
-        ? 'Transfer amount or recipient details did not match.'
-        : !transactionRef || !analysis.timestampIsAfterBooking || analysis.confidence !== 'high'
-          ? 'Transaction reference could not be verified.'
-          : 'We could not verify the transfer automatically.';
-  return { approved, transactionRef, note: truncateCodePoints(note, 1000), userMessage };
+  return { ...result, note: truncateCodePoints(result.note, 1000) };
 }

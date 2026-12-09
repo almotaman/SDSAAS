@@ -18,6 +18,8 @@ import type { Models } from 'node-appwrite';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
 import { getProviderAccessState } from '@/lib/subscription';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
+import { createBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
+import { formatAiVerificationNote, type ReceiptDecision } from '@/lib/receiptDecision';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 const RECEIPT_EXTENSIONS = new Set([
@@ -183,14 +185,16 @@ export async function POST(request: Request) {
     let bookingStatus: Booking['bookingStatus'] = 'pending';
     let depositStatus: Booking['depositStatus'] = uploadedFileId ? 'pending_review' : 'unpaid';
     let verificationMessage: string | undefined;
+    let receiptOutcome: ReceiptDecision | 'none' = 'none';
+    let qrPassUrl: string | undefined;
     if (receipt && uploadedFileId) {
       const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
       const currency = currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
       let aiResult = {
-        approved: false,
+        decision: 'manual_review' as ReceiptDecision,
         transactionRef: null as string | null,
         note: 'Automatic verification was not performed for this receipt. Manual review is required.',
-        userMessage: 'We could not verify the transfer automatically.',
+        userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
       };
 
       if (receipt.type.startsWith('image/')) {
@@ -214,10 +218,10 @@ export async function POST(request: Request) {
             error: verificationError,
           });
           aiResult = {
-            approved: false,
+            decision: 'manual_review',
             transactionRef: null,
             note: verificationError instanceof Error ? verificationError.message : 'Receipt verification could not be completed.',
-            userMessage: 'We could not verify the transfer automatically.',
+            userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
           };
         }
       }
@@ -225,7 +229,7 @@ export async function POST(request: Request) {
       try {
         const latest = await tablesDB.getRow<Booking & Models.Row>(databaseId, 'bookings', booking.$id);
         if (latest.bookingStatus === 'pending') {
-          const autoApproved = provider.autoApproveDeposits === true && aiResult.approved;
+          const autoApproved = provider.autoApproveDeposits === true && aiResult.decision === 'verified';
           bookingStatus = autoApproved ? 'confirmed' : 'pending';
           depositStatus = autoApproved ? 'verified' : 'pending_review';
           const updated = await tablesDB.updateRow<Booking & Models.Row>({
@@ -236,31 +240,42 @@ export async function POST(request: Request) {
               bookingStatus,
               depositStatus,
               ...(autoApproved ? { qrStatus: 'active' as const } : {}),
-              aiVerificationNote: `${aiResult.approved ? 'AI_APPROVED' : 'AI_REJECTED'}: ${aiResult.note}`.slice(0, 1000),
+              aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
               ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
             },
           });
           bookingStatus = updated.bookingStatus;
           depositStatus = updated.depositStatus;
+          if (bookingStatus === 'confirmed' && updated.qrToken) {
+            qrPassUrl = new URL(`/check-in/${encodeURIComponent(updated.qrToken)}`, request.url).toString();
+          }
+          receiptOutcome = aiResult.decision;
         } else {
           bookingStatus = latest.bookingStatus;
           depositStatus = latest.depositStatus;
+          receiptOutcome = latest.depositStatus === 'verified' ? 'verified' : 'manual_review';
+          if (latest.bookingStatus === 'confirmed' && latest.qrToken) {
+            qrPassUrl = new URL(`/check-in/${encodeURIComponent(latest.qrToken)}`, request.url).toString();
+          }
         }
       } catch (verificationUpdateError) {
         console.error('[bookings] Receipt was saved but verification status could not be updated.', {
           bookingId: booking.$id,
           error: verificationUpdateError,
         });
+        receiptOutcome = 'manual_review';
       }
 
       if (bookingStatus === 'confirmed' && depositStatus === 'verified') {
-        verificationMessage = 'Your receipt was verified and your booking is confirmed.';
-      } else if (aiResult.approved) {
-        verificationMessage = `Your receipt was verified and is queued for ${provider.name} to review. We will update you when the booking is confirmed.`;
+        verificationMessage = 'Your deposit was verified automatically and your booking is confirmed.';
+      } else if (receiptOutcome === 'rejected') {
+        verificationMessage = `${aiResult.userMessage} You can upload a replacement receipt here, or message ${provider.name} on WhatsApp.`;
+      } else if (receiptOutcome === 'verified') {
+        verificationMessage = 'Your transfer details were verified. The studio owner will confirm your booking shortly.';
       } else if (receipt.type === 'application/pdf') {
         verificationMessage = `Your receipt is queued for ${provider.name} to review. Please wait for the studio team to update you.`;
       } else {
-        verificationMessage = `${aiResult.userMessage} Please send a clearer transfer screenshot showing the amount, recipient, and transaction reference, or wait for the ${provider.name} team to review it manually.`;
+        verificationMessage = aiResult.userMessage;
       }
     }
 
@@ -274,6 +289,9 @@ export async function POST(request: Request) {
       locationMode,
       bookingStatus,
       depositStatus,
+      receiptOutcome,
+      receiptAccessToken: createBookingReceiptAccessToken(booking.$id),
+      ...(qrPassUrl ? { qrPassUrl } : {}),
       ...(verificationMessage ? { verificationMessage } : {}),
     });
   } catch (error) {

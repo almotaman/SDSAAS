@@ -6,6 +6,7 @@ import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 import { downloadTelegramFile, sendTelegramMessage } from '@/lib/telegram';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
+import { formatAiVerificationNote } from '@/lib/receiptDecision';
 import type { Booking, Provider, Service } from '@/types/booking';
 
 const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
@@ -272,7 +273,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       ? truncateCodePoints(aiResult.transactionRef.trim(), 128)
       : undefined;
 
-    if (provider.autoApproveDeposits === true && aiResult.approved) {
+    if (provider.autoApproveDeposits === true && aiResult.decision === 'verified') {
       stage = 'save AI-approved booking confirmation';
       const qrToken = crypto.randomUUID();
       const confirmed = await app.tablesDB.updateRow<Booking & Models.Row>({
@@ -286,7 +287,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           qrStatus: 'active',
           ...(!latest.telegramChatId ? { telegramChatId: truncateCodePoints(chatId, 64) } : {}),
           ...(boundedTransactionRef ? { depositTransactionRef: boundedTransactionRef } : {}),
-          aiVerificationNote: truncateCodePoints(`AI_APPROVED: ${aiResult.note}`, 1000),
+          aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
         },
       });
       stage = 'send confirmed booking details to Telegram';
@@ -298,18 +299,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         tableId: 'bookings',
         rowId: pending.$id,
         data: {
-          aiVerificationNote: truncateCodePoints(`${aiResult.approved ? 'AI_APPROVED' : 'AI_REJECTED'}: ${aiResult.note}`, 1000),
+          aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
           ...(boundedTransactionRef ? { depositTransactionRef: boundedTransactionRef } : {}),
         },
       });
-      if (!aiResult.approved) {
+      if (aiResult.decision === 'rejected') {
         stage = 'send receipt rejection explanation to Telegram';
         await replyToChat(
           `${aiResult.userMessage}\n\nPlease send a clearer transfer screenshot showing the amount, recipient, and transaction reference, or wait for the ${provider.name} team to review it manually.`,
         );
       } else {
         stage = 'send manual-review confirmation to Telegram';
-        await replyToChat(`Receipt received! The transfer details look valid, and we've sent it to ${provider.name} for review. Please wait for the studio team to review it; we'll send your confirmation and QR pass here shortly.`);
+        const reviewMessage = aiResult.decision === 'verified'
+          ? 'Your transfer details were verified, but the studio owner must confirm the booking.'
+          : aiResult.userMessage;
+        await replyToChat(`${reviewMessage} We will send your confirmation and QR pass here after the studio team reviews it.`);
       }
     }
     return NextResponse.json({ ok: true });

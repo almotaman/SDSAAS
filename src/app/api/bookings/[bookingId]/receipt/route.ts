@@ -1,0 +1,177 @@
+import { NextResponse } from 'next/server';
+import type { Models } from 'node-appwrite';
+import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
+import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
+import { getAppwriteServerServices, getReceiptViewUrl, ID } from '@/lib/appwriteServer';
+import { isValidBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
+import { formatAiVerificationNote, type ReceiptDecision, type ReceiptDecisionResult } from '@/lib/receiptDecision';
+import type { Booking, Provider, Service } from '@/types/booking';
+
+const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
+const RECEIPT_EXTENSIONS = new Set([
+  'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'bmp', 'tif', 'tiff', 'pdf',
+]);
+
+function receiptCurrency(service: Service, provider: Provider): 'EGP' | 'SDG' {
+  const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
+  return currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
+}
+
+function manualReviewResult(): ReceiptDecisionResult {
+  return {
+    decision: 'manual_review' as const,
+    transactionRef: null,
+    note: 'Automatic receipt verification could not be completed. The studio owner must review the receipt.',
+    userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+  };
+}
+
+export async function POST(request: Request, { params }: { params: Promise<{ bookingId: string }> }) {
+  const { bookingId } = await params;
+  let uploadedFileId: string | undefined;
+  let uploadedReceiptUrl: string | undefined;
+  let receiptAttached = false;
+
+  try {
+    const contentLength = Number(request.headers.get('content-length') ?? 0);
+    if (contentLength > MAX_RECEIPT_SIZE + 1024 * 1024) {
+      return NextResponse.json({ error: 'The receipt image is too large.' }, { status: 413 });
+    }
+
+    const formData = await request.formData();
+    const accessToken = String(formData.get('receiptAccessToken') ?? '');
+    if (!isValidBookingReceiptAccessToken(bookingId, accessToken)) {
+      return NextResponse.json({ error: 'This receipt upload is not authorized.' }, { status: 401 });
+    }
+
+    const receiptEntry = formData.get('receipt');
+    const receipt = receiptEntry instanceof File && receiptEntry.size > 0 ? receiptEntry : undefined;
+    const extension = receipt?.name.split('.').pop()?.toLowerCase();
+    if (!receipt || receipt.size > MAX_RECEIPT_SIZE || !extension || !RECEIPT_EXTENSIONS.has(extension) ||
+      (!receipt.type.startsWith('image/') && receipt.type !== 'application/pdf')) {
+      return NextResponse.json({ error: 'Upload a supported image or PDF receipt up to 20 MB.' }, { status: 400 });
+    }
+
+    const app = getAppwriteServerServices();
+    const booking = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
+    if (booking.bookingStatus !== 'pending') {
+      return NextResponse.json({ error: 'This booking can no longer accept a receipt replacement.' }, { status: 409 });
+    }
+    const [provider, service] = await Promise.all([
+      app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', booking.providerId),
+      app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', booking.serviceId),
+    ]);
+
+    const uploaded = await app.storage.createFile(app.receiptsBucketId, ID.unique(), receipt);
+    uploadedFileId = uploaded.$id;
+    const latestBeforeAttach = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
+    if (latestBeforeAttach.bookingStatus !== 'pending') {
+      await app.storage.deleteFile(app.receiptsBucketId, uploadedFileId);
+      uploadedFileId = undefined;
+      return NextResponse.json({ error: 'This booking can no longer accept a receipt replacement.' }, { status: 409 });
+    }
+
+    const previousReceipt = latestBeforeAttach.depositReceiptUrl;
+    uploadedReceiptUrl = getReceiptViewUrl(uploadedFileId);
+    await app.tablesDB.updateRow({
+      databaseId: app.databaseId,
+      tableId: 'bookings',
+      rowId: bookingId,
+      data: {
+        depositReceiptUrl: uploadedReceiptUrl,
+        depositStatus: 'pending_review',
+      },
+    });
+    receiptAttached = true;
+
+    if (previousReceipt && previousReceipt !== uploadedReceiptUrl) {
+      try {
+        await deleteBookingReceipt({ depositReceiptUrl: previousReceipt });
+      } catch (cleanupError) {
+        console.warn('[booking-receipt] Could not remove the superseded receipt.', { bookingId, error: cleanupError });
+      }
+    }
+
+    let aiResult = manualReviewResult();
+    if (receipt.type.startsWith('image/')) {
+      try {
+        aiResult = await verifyDepositReceiptWithAI({
+          imageBuffer: Buffer.from(await receipt.arrayBuffer()),
+          mimeType: receipt.type,
+          expectedAmount: booking.depositRequired,
+          currency: receiptCurrency(service, provider),
+          bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
+          studioPaymentHandles: {
+            instapay: provider.instapayHandle,
+            vodafoneCash: provider.vodafoneCashNumber,
+            bankak: provider.bankakAccount,
+          },
+          bookingId: booking.$id,
+        });
+      } catch (verificationError) {
+        console.error('[booking-receipt] Receipt verification could not be completed.', { bookingId, error: verificationError });
+      }
+    }
+
+    let latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
+    let outcome: ReceiptDecision = aiResult.decision;
+    if (latest.bookingStatus === 'pending') {
+      const autoApprove = provider.autoApproveDeposits === true && aiResult.decision === 'verified';
+      const qrToken = autoApprove ? latest.qrToken || crypto.randomUUID() : undefined;
+      latest = await app.tablesDB.updateRow<Booking & Models.Row>({
+        databaseId: app.databaseId,
+        tableId: 'bookings',
+        rowId: bookingId,
+        data: {
+          bookingStatus: autoApprove ? 'confirmed' : 'pending',
+          depositStatus: autoApprove ? 'verified' : 'pending_review',
+          aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
+          ...(autoApprove && qrToken ? { qrToken, qrStatus: 'active' as const } : {}),
+          ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
+        },
+      });
+    } else {
+      outcome = latest.depositStatus === 'verified' ? 'verified' : 'manual_review';
+    }
+
+    let verificationMessage: string;
+    if (latest.bookingStatus === 'confirmed' && latest.depositStatus === 'verified') {
+      verificationMessage = 'Your deposit was verified automatically and your booking is confirmed.';
+      outcome = 'verified';
+    } else if (outcome === 'rejected') {
+      verificationMessage = `${aiResult.userMessage} You can upload another image, or message ${provider.name} on WhatsApp.`;
+    } else if (outcome === 'verified') {
+      verificationMessage = 'Your transfer details were verified. The studio owner will confirm your booking shortly.';
+    } else if (aiResult.decision === 'manual_review') {
+      verificationMessage = aiResult.userMessage;
+    } else {
+      verificationMessage = 'Your receipt is with the studio team for manual review. We will update you when the booking is confirmed.';
+    }
+
+    return NextResponse.json({
+      bookingId,
+      bookingStatus: latest.bookingStatus,
+      depositStatus: latest.depositStatus,
+      receiptOutcome: outcome,
+      receiptAccessToken: accessToken,
+      verificationMessage,
+      ...(latest.bookingStatus === 'confirmed' && latest.qrToken
+        ? { qrPassUrl: new URL(`/check-in/${encodeURIComponent(latest.qrToken)}`, request.url).toString() }
+        : {}),
+    });
+  } catch (error) {
+    if (uploadedFileId && !receiptAttached) {
+      try {
+        const app = getAppwriteServerServices();
+        const latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
+        if (latest.depositReceiptUrl !== uploadedReceiptUrl) {
+          await app.storage.deleteFile(app.receiptsBucketId, uploadedFileId);
+        }
+      } catch (cleanupError) {
+        console.error('[booking-receipt] Could not safely determine whether an uploaded receipt is attached.', { bookingId, cleanupError });
+      }
+    }
+    console.error('[booking-receipt] Replacement receipt processing failed.', { bookingId, error });
+    return NextResponse.json({ error: 'We could not finish processing this image. Please try again or contact the studio.' }, { status: 500 });
+  }
+}
