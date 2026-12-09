@@ -211,7 +211,9 @@ test('sanitizeSuperadminProvider strips all bot tokens, secrets, hashes, and exp
   }
 
   const adminProj = sanitizeAdminProvider(fullProvider);
+  assert.equal(adminProj.telegramBotToken, '••••••••');
   assert.equal(adminProj.opsTelegramBotToken, '••••••••');
+  assert.equal(adminProj.hasCustomerBotConfigured, true);
   assert.equal(adminProj.hasOpsBotConfigured, true);
   assert.equal(adminProj.hasOpsPasscode, true);
   assert.equal(adminProj.hasOpsOwnerLinked, true);

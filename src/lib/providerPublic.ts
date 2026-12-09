@@ -24,11 +24,14 @@ export function sanitizePublicProvider(provider: Provider): Provider {
 }
 
 export function sanitizeAdminProvider(provider: Provider): Provider & {
+  hasCustomerBotConfigured: boolean;
   hasOpsPasscode: boolean;
   hasOpsOwnerLinked: boolean;
   hasOpsBotConfigured: boolean;
 } {
   const {
+    telegramBotToken,
+    opsTelegramBotToken,
     opsWebhookSecret: _opsWebhookSecret,
     opsOwnerLinkToken: _opsOwnerLinkToken,
     opsOwnerPasscodeHash,
@@ -38,10 +41,12 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
   } = provider;
   return {
     ...safeProvider,
-    opsTelegramBotToken: provider.opsTelegramBotToken ? '••••••••' : '',
+    telegramBotToken: telegramBotToken ? '••••••••' : '',
+    opsTelegramBotToken: opsTelegramBotToken ? '••••••••' : '',
+    hasCustomerBotConfigured: Boolean(telegramBotToken && provider.telegramBotUsername),
     hasOpsPasscode: Boolean(opsOwnerPasscodeHash),
     hasOpsOwnerLinked: Boolean(provider.opsOwnerTelegramUserId && provider.opsOwnerTelegramChatId),
-    hasOpsBotConfigured: Boolean(provider.opsTelegramBotToken && provider.opsTelegramBotUsername),
+    hasOpsBotConfigured: Boolean(opsTelegramBotToken && provider.opsTelegramBotUsername),
   };
 }
 
