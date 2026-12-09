@@ -67,8 +67,8 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
   const ai = new GoogleGenAI({ apiKey });
   const prompt = [
     'Assess this image as evidence of a bank, mobile-wallet, or payment-app transfer. This includes a photo of a Vodafone Cash, InstaPay, or other wallet SMS/push notification shown on another phone screen. Do not infer unreadable values.',
-    'Set evidenceType="payment_receipt" for a receipt, "wallet_notification" for a transfer SMS/push or wallet notification, "not_payment" only when the image is clearly unrelated to a payment (such as a QR code, logo, flyer, or random photo), and "unclear" when you cannot tell.',
-    'Missing timestamp, transaction ID, amount, recipient, unclear success status, or low image quality is NOT a reason to call the image not_payment. Use unknown/unclear values and explain the missing information so the studio can review it manually.',
+    'Set evidenceType="payment_receipt" for a recognizable payment receipt, "wallet_notification" for a recognizable transfer SMS/push or wallet notification, "not_payment" when the image is clearly unrelated to a payment (including a logo or brand graphic by itself, QR code, flyer, selfie, beauty/fashion photo, meme, or random image), and "unclear" only when you genuinely cannot identify what the image shows.',
+    'A payment brand logo alone is not a receipt or transfer notification. Missing timestamp, transaction ID, amount, recipient, unclear success status, or low image quality does not by itself prove the image is unrelated; use unknown/unclear values instead.',
     'Set transferStatus="failed" only when the image clearly says the transfer failed; use "unclear" when success cannot be established. Set recipientStatus="mismatch" only when visible recipient details clearly conflict with the configured studio payment handles; otherwise use "unknown" when absent or unreadable.',
     'Extract the exact transferred amount and currency when visible. Extract a transaction timestamp as ISO 8601 when possible and a transaction reference only when visibly present. Never invent either value.',
     `Expected amount: ${input.expectedAmount} ${input.currency}.`,
@@ -131,10 +131,10 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
       error: note,
     });
     return {
-      decision: 'manual_review',
+      decision: 'unverified',
       transactionRef: null,
       note: truncateCodePoints(note, 1000),
-      userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+      userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
     };
   }
 
@@ -152,10 +152,10 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
       );
     } catch {
       return {
-        decision: 'manual_review',
+        decision: 'unverified',
         transactionRef,
         note: 'Could not check whether this transaction reference was used before.',
-        userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+        userMessage: 'We could not verify this transaction reference. Please contact the studio for help.',
       };
     }
   }

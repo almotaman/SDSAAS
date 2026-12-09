@@ -14,6 +14,7 @@ import {
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
+import type { BookingProgressEvent, BookingProgressStep } from '@/lib/bookingProgress';
 
 interface BookingDrawerProps {
   provider: Provider;
@@ -35,13 +36,137 @@ interface BookingConfirmation {
   depositStatus: 'unpaid' | 'pending_review' | 'verified';
   bookingStatus: 'pending' | 'confirmed';
   verificationMessage?: string;
-  receiptOutcome: 'verified' | 'rejected' | 'manual_review' | 'none';
+  receiptOutcome: 'verified' | 'rejected' | 'manual_review' | 'unverified' | 'none';
   receiptAccessToken: string;
   qrPassUrl?: string;
 }
 
 interface BookingResponse extends Omit<BookingConfirmation, 'date'> {
   bookingDate: string;
+}
+
+class BookingRequestError extends Error {
+  constructor(message: string, readonly uncertain: boolean) {
+    super(message);
+  }
+}
+
+async function postWithProgress<T>(
+  url: string,
+  body: FormData,
+  onProgress: (step: BookingProgressStep) => void,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, { method: 'POST', body });
+  } catch {
+    throw new BookingRequestError(
+      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
+      true,
+    );
+  }
+
+  if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    const result = await response.json().catch(() => ({})) as T & { error?: string };
+    if (!response.ok) throw new BookingRequestError(result.error ?? 'We could not complete this request.', false);
+    return result;
+  }
+
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new BookingRequestError(
+      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
+      true,
+    );
+  }
+
+  const decoder = new TextDecoder();
+  let buffered = '';
+  let result: T | undefined;
+  let failure: Extract<BookingProgressEvent, { type: 'error' }> | undefined;
+  const processLine = (line: string) => {
+    if (!line.trim()) return;
+    let event: BookingProgressEvent;
+    try {
+      event = JSON.parse(line) as BookingProgressEvent;
+    } catch {
+      throw new BookingRequestError(
+        'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
+        true,
+      );
+    }
+    if (event.type === 'progress') onProgress(event.step);
+    else if (event.type === 'result') result = event.data as T;
+    else failure = event;
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      buffered += decoder.decode(value, { stream: !done });
+      const lines = buffered.split('\n');
+      buffered = lines.pop() ?? '';
+      lines.forEach(processLine);
+      if (done) break;
+    }
+    processLine(buffered);
+  } catch (streamError) {
+    if (streamError instanceof BookingRequestError) throw streamError;
+    throw new BookingRequestError(
+      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
+      true,
+    );
+  }
+
+  if (failure) throw new BookingRequestError(failure.message, failure.uncertain);
+  if (result === undefined) {
+    throw new BookingRequestError(
+      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
+      true,
+    );
+  }
+  return result;
+}
+
+function BookingProgressPanel({
+  step,
+  slow,
+  replacement = false,
+  hasReceipt = true,
+}: {
+  step: BookingProgressStep;
+  slow: boolean;
+  replacement?: boolean;
+  hasReceipt?: boolean;
+}) {
+  const steps: { id: BookingProgressStep; label: string }[] = hasReceipt || replacement
+    ? [
+        { id: 'uploading', label: 'Uploading receipt...' },
+        { id: 'verifying', label: 'Verifying receipt with AI...' },
+        { id: 'finalizing', label: replacement ? 'Updating booking...' : 'Finalizing booking...' },
+      ]
+    : [
+        { id: 'uploading', label: 'Submitting booking details...' },
+        { id: 'finalizing', label: 'Finalizing booking...' },
+      ];
+  const activeIndex = steps.findIndex((item) => item.id === step);
+
+  return (
+    <div role="status" aria-live="polite" aria-busy="true" className="rounded-2xl border border-[var(--accent)]/30 bg-white p-4 text-left">
+      <p className="mb-3 text-sm font-bold text-stone-900">{replacement ? 'Receipt replacement progress' : 'Booking progress'}</p>
+      <ol className="space-y-2">
+        {steps.map((item, index) => (
+          <li key={item.id} aria-current={index === activeIndex ? 'step' : undefined} className={`flex items-center gap-2 text-sm ${index <= activeIndex ? 'font-semibold text-stone-900' : 'text-stone-400'}`}>
+            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-stone-100 text-xs">
+              {index < activeIndex ? <Check size={13} /> : index === activeIndex ? <LoaderCircle size={14} className="animate-spin" /> : index + 1}
+            </span>
+            {item.label}
+          </li>
+        ))}
+      </ol>
+      {slow && <p className="mt-3 text-xs leading-5 text-amber-900">This is taking longer than usual. Please keep this window open; do not submit again while we finish checking.</p>}
+    </div>
+  );
 }
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
@@ -97,6 +222,12 @@ export default function BookingDrawer({
   const [confirmation, setConfirmation] = useState<BookingConfirmation | null>(null);
   const [replacingReceipt, setReplacingReceipt] = useState(false);
   const [replacementError, setReplacementError] = useState('');
+  const [progressStep, setProgressStep] = useState<BookingProgressStep | null>(null);
+  const [slowRequest, setSlowRequest] = useState(false);
+  const [bookingHasReceipt, setBookingHasReceipt] = useState(false);
+  const [submissionUncertain, setSubmissionUncertain] = useState(false);
+  const [replacementUncertain, setReplacementUncertain] = useState(false);
+  const requestInFlight = useRef(false);
   const replacementInput = useRef<HTMLInputElement>(null);
 
   const depositRequired = Math.min(
@@ -148,6 +279,7 @@ export default function BookingDrawer({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (requestInFlight.current || submissionUncertain) return;
     setError('');
 
     if (!selectedTime) {
@@ -182,7 +314,12 @@ export default function BookingDrawer({
       return;
     }
 
+    requestInFlight.current = true;
     setSubmitting(true);
+    setBookingHasReceipt(Boolean(receiptFile));
+    setProgressStep('uploading');
+    setSlowRequest(false);
+    const slowTimer = window.setTimeout(() => setSlowRequest(true), 12000);
     try {
       const requestData = new FormData();
       requestData.set('providerId', provider.$id);
@@ -196,9 +333,11 @@ export default function BookingDrawer({
       if (notes) requestData.set('notes', notes);
       if (receiptFile) requestData.set('receipt', receiptFile);
 
-      const response = await fetch('/api/bookings/', { method: 'POST', body: requestData });
-      const result = (await response.json()) as BookingResponse & { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Could not create the booking.');
+      const result = await postWithProgress<BookingResponse>(
+        '/api/bookings/?progress=1',
+        requestData,
+        setProgressStep,
+      );
       setConfirmation({
         bookingId: result.bookingId,
         date: result.bookingDate,
@@ -217,14 +356,19 @@ export default function BookingDrawer({
         qrPassUrl: result.qrPassUrl,
       });
     } catch (submitError) {
+      if (submitError instanceof BookingRequestError && submitError.uncertain) setSubmissionUncertain(true);
       setError(getErrorMessage(submitError));
     } finally {
+      window.clearTimeout(slowTimer);
+      requestInFlight.current = false;
       setSubmitting(false);
+      setProgressStep(null);
+      setSlowRequest(false);
     }
   }
 
   async function replaceReceipt(file: File) {
-    if (!confirmation) return;
+    if (!confirmation || requestInFlight.current || replacementUncertain) return;
     const extension = file.name.split('.').pop()?.toLowerCase();
     if (!extension || !RECEIPT_EXTENSIONS.has(extension) ||
       (file.type !== 'application/pdf' && !file.type.startsWith('image/'))) {
@@ -237,17 +381,20 @@ export default function BookingDrawer({
     }
 
     setReplacementError('');
+    requestInFlight.current = true;
     setReplacingReceipt(true);
+    setProgressStep('uploading');
+    setSlowRequest(false);
+    const slowTimer = window.setTimeout(() => setSlowRequest(true), 12000);
     try {
       const requestData = new FormData();
       requestData.set('receipt', file);
       requestData.set('receiptAccessToken', confirmation.receiptAccessToken);
-      const response = await fetch(`/api/bookings/${encodeURIComponent(confirmation.bookingId)}/receipt`, {
-        method: 'POST',
-        body: requestData,
-      });
-      const result = await response.json() as Partial<BookingResponse> & { error?: string };
-      if (!response.ok) throw new Error(result.error ?? 'Could not verify the replacement receipt.');
+      const result = await postWithProgress<Partial<BookingResponse>>(
+        `/api/bookings/${encodeURIComponent(confirmation.bookingId)}/receipt?progress=1`,
+        requestData,
+        setProgressStep,
+      );
       setConfirmation((current) => current ? {
         ...current,
         bookingStatus: result.bookingStatus ?? current.bookingStatus,
@@ -258,9 +405,14 @@ export default function BookingDrawer({
         qrPassUrl: result.qrPassUrl ?? current.qrPassUrl,
       } : current);
     } catch (uploadError) {
+      if (uploadError instanceof BookingRequestError && uploadError.uncertain) setReplacementUncertain(true);
       setReplacementError(getErrorMessage(uploadError));
     } finally {
+      window.clearTimeout(slowTimer);
+      requestInFlight.current = false;
       setReplacingReceipt(false);
+      setProgressStep(null);
+      setSlowRequest(false);
       if (replacementInput.current) replacementInput.current.value = '';
     }
   }
@@ -284,14 +436,20 @@ export default function BookingDrawer({
     : '';
   const isConfirmed = confirmation?.bookingStatus === 'confirmed' && confirmation.depositStatus === 'verified';
   const isReceiptRejected = confirmation?.receiptOutcome === 'rejected';
-  const isReceiptPending = Boolean(confirmation && !isConfirmed && confirmation.receiptOutcome !== 'none');
+  const isReceiptUnverified = confirmation?.receiptOutcome === 'unverified';
+  const isReceiptPending = Boolean(confirmation && !isConfirmed && ['verified', 'manual_review'].includes(confirmation.receiptOutcome));
+  const requestBusy = submitting || replacingReceipt;
+  const closeIfIdle = () => {
+    if (!requestInFlight.current) onClose();
+  };
 
   return (
     <div className="fixed inset-0 z-50">
       <button
         type="button"
         aria-label="Close booking"
-        onClick={onClose}
+        onClick={closeIfIdle}
+        disabled={requestBusy}
         className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]"
       />
       <aside
@@ -308,21 +466,26 @@ export default function BookingDrawer({
               {confirmation ? (isConfirmed ? 'Booking Confirmed!' : 'Request received') : 'Book an appointment or rental slot'}
             </h2>
           </div>
-          <button type="button" onClick={onClose} className="icon-button" aria-label="Close">
+          <button type="button" onClick={closeIfIdle} disabled={requestBusy} className="icon-button disabled:cursor-not-allowed disabled:opacity-50" aria-label="Close">
             <X size={19} />
           </button>
         </div>
 
         {confirmation ? (
           <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
-            <div className={`grid h-16 w-16 place-items-center rounded-full ${isConfirmed ? 'bg-emerald-100 text-emerald-700' : isReceiptRejected ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
-              {isConfirmed ? <Check size={27} /> : isReceiptRejected ? <AlertCircle size={27} /> : <Hourglass size={25} />}
+            <div className={`grid h-16 w-16 place-items-center rounded-full ${isConfirmed ? 'bg-emerald-100 text-emerald-700' : isReceiptRejected || isReceiptUnverified ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
+              {isConfirmed ? <Check size={27} /> : isReceiptRejected || isReceiptUnverified ? <AlertCircle size={27} /> : <Hourglass size={25} />}
             </div>
-            <p className="eyebrow mt-6">{isConfirmed ? 'Booking confirmed' : isReceiptRejected ? 'Receipt not verified' : 'Pending owner confirmation'}</p>
+            <p className="eyebrow mt-6">{isConfirmed ? 'Booking confirmed' : isReceiptRejected ? 'Receipt not verified' : isReceiptUnverified ? 'Receipt needs a clearer image' : 'Pending owner confirmation'}</p>
             <h3 className="mt-2 font-display text-3xl font-bold">
-              {isConfirmed ? 'Booking Confirmed!' : isReceiptRejected ? 'Receipt Not Verified' : 'Pending Owner Confirmation'}
+              {isConfirmed ? 'Booking Confirmed!' : isReceiptRejected ? 'Receipt Not Verified' : isReceiptUnverified ? 'Could Not Verify Receipt' : 'Pending Owner Confirmation'}
             </h3>
             <p className="mt-2 text-sm font-medium text-stone-600">{service.title}</p>
+            {replacingReceipt && progressStep && (
+              <div className="mt-4 w-full">
+                <BookingProgressPanel step={progressStep} slow={slowRequest} replacement />
+              </div>
+            )}
             {isConfirmed ? (
               <div role="status" className="mt-4 w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left text-sm leading-6 text-emerald-950">
                 <p className="font-semibold">Your deposit was verified automatically, and your booking is confirmed.</p>
@@ -332,8 +495,8 @@ export default function BookingDrawer({
                   </a>
                 )}
               </div>
-            ) : isReceiptRejected ? (
-              <div role="alert" className="mt-4 w-full rounded-2xl border-2 border-rose-300 bg-rose-50 p-4 text-left text-sm leading-6 text-rose-950">
+            ) : isReceiptRejected || isReceiptUnverified ? (
+              <div role="alert" className={`mt-4 w-full rounded-2xl border-2 p-4 text-left text-sm leading-6 ${isReceiptRejected ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'}`}>
                 <p className="font-bold">{confirmation.verificationMessage ?? 'This receipt could not be verified.'}</p>
                 {confirmation.bookingStatus === 'pending' && (
                   <>
@@ -342,6 +505,7 @@ export default function BookingDrawer({
                       type="file"
                       accept="image/*,application/pdf"
                       className="sr-only"
+                      disabled={replacingReceipt || replacementUncertain}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (file) void replaceReceipt(file);
@@ -349,11 +513,11 @@ export default function BookingDrawer({
                     />
                     <button
                       type="button"
-                      disabled={replacingReceipt}
+                      disabled={replacingReceipt || replacementUncertain}
                       onClick={() => replacementInput.current?.click()}
-                      className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-rose-700 px-5 font-semibold text-white hover:bg-rose-800 disabled:opacity-60"
+                      className={`mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${isReceiptRejected ? 'bg-rose-700 hover:bg-rose-800' : 'bg-amber-800 hover:bg-amber-900'}`}
                     >
-                      {replacingReceipt ? 'Checking replacement…' : 'Re-upload Clearer Receipt'}
+                      {replacingReceipt ? 'Checking replacement…' : replacementUncertain ? 'Contact studio before retrying' : 'Re-upload Clearer Receipt'}
                     </button>
                     {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
                   </>
@@ -371,6 +535,7 @@ export default function BookingDrawer({
                       type="file"
                       accept="image/*,application/pdf"
                       className="sr-only"
+                      disabled={replacingReceipt || replacementUncertain}
                       onChange={(event) => {
                         const file = event.target.files?.[0];
                         if (file) void replaceReceipt(file);
@@ -378,11 +543,11 @@ export default function BookingDrawer({
                     />
                     <button
                       type="button"
-                      disabled={replacingReceipt}
+                      disabled={replacingReceipt || replacementUncertain}
                       onClick={() => replacementInput.current?.click()}
                       className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-amber-800 px-5 font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
                     >
-                      {replacingReceipt ? 'Checking replacement…' : 'Upload a Clearer Receipt (Optional)'}
+                      {replacingReceipt ? 'Checking replacement…' : replacementUncertain ? 'Contact studio before retrying' : 'Upload a Clearer Receipt (Optional)'}
                     </button>
                     {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
                   </>
@@ -421,7 +586,7 @@ export default function BookingDrawer({
             >
               Message {provider.name} on WhatsApp
             </a>
-            <button type="button" onClick={onClose} className="mt-4 text-sm text-stone-500 underline underline-offset-4">
+            <button type="button" onClick={closeIfIdle} disabled={requestBusy} className="mt-4 text-sm text-stone-500 underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50">
               Continue browsing
             </button>
           </div>
@@ -575,13 +740,18 @@ export default function BookingDrawer({
             </div>
 
             <div className="border-t border-stone-200 bg-paper px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
+              {submitting && progressStep && (
+                <div className="mb-3">
+                  <BookingProgressPanel step={progressStep} slow={slowRequest} hasReceipt={bookingHasReceipt} />
+                </div>
+              )}
               {error && <p role="alert" className="mb-3 text-xs text-rose-700">{error}</p>}
               <button
                 type="submit"
-                disabled={submitting || availabilityLoading || Boolean(availabilityError) || !availableSlots.length}
+                disabled={submitting || submissionUncertain || availabilityLoading || Boolean(availabilityError) || !availableSlots.length}
                 className="primary-button w-full disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submitting ? 'Sending booking request…' : 'Send booking request'}
+                {submissionUncertain ? 'Contact studio before retrying' : submitting ? 'Processing booking…' : 'Send booking request'}
               </button>
               <p className="mt-2 text-center text-[10px] text-stone-500">Your appointment or rental request stays pending until the provider confirms it.</p>
             </div>

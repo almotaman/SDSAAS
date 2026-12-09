@@ -1687,12 +1687,13 @@ function BookingDetails({
           {(booking.aiVerificationNote || booking.depositStatus === 'verified') && (() => {
             const rawNote = booking.aiVerificationNote?.trim() ?? '';
             const isRejected = rawNote.startsWith('AI_REJECTED:');
-            const isReview = rawNote.startsWith('AI_REVIEW:') || (booking.bookingStatus === 'pending' && !rawNote.startsWith('AI_APPROVED:') && !isRejected && booking.depositStatus !== 'verified');
-            const note = rawNote.replace(/^AI_(?:APPROVED|REJECTED|REVIEW):\s*/i, '');
+            const isUnverified = rawNote.startsWith('AI_UNVERIFIED:');
+            const isReview = rawNote.startsWith('AI_REVIEW:') || (booking.bookingStatus === 'pending' && !rawNote.startsWith('AI_APPROVED:') && !isRejected && !isUnverified && booking.depositStatus !== 'verified');
+            const note = rawNote.replace(/^AI_(?:APPROVED|REJECTED|REVIEW|UNVERIFIED):\s*/i, '');
             return (
-              <div className={`mt-3 rounded-xl border p-3 ${isRejected || isReview ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
-                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${isRejected || isReview ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
-                  {isRejected ? 'AI Rejected — Manual Review' : isReview ? 'Manual Review' : 'AI Approved'}
+              <div className={`mt-3 rounded-xl border p-3 ${isRejected || isReview || isUnverified ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${isRejected || isReview || isUnverified ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
+                  {isRejected ? 'AI Rejected — Receipt Not Accepted' : isReview ? 'Manual Review' : isUnverified ? 'Not Verified — Clearer Receipt Needed' : 'AI Approved'}
                 </span>
                 {note && <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{note}</p>}
               </div>

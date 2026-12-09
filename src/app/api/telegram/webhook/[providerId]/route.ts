@@ -306,14 +306,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       if (aiResult.decision === 'rejected') {
         stage = 'send receipt rejection explanation to Telegram';
         await replyToChat(
-          `${aiResult.userMessage}\n\nPlease send a clearer transfer screenshot showing the amount, recipient, and transaction reference, or wait for the ${provider.name} team to review it manually.`,
+          `${aiResult.userMessage}\n\nPlease send a clear transfer screenshot showing the amount, recipient, and transaction reference, or contact ${provider.name} on WhatsApp.`,
         );
-      } else {
+      } else if (aiResult.decision === 'manual_review' || aiResult.decision === 'verified') {
         stage = 'send manual-review confirmation to Telegram';
         const reviewMessage = aiResult.decision === 'verified'
           ? 'Your transfer details were verified, but the studio owner must confirm the booking.'
           : aiResult.userMessage;
         await replyToChat(`${reviewMessage} We will send your confirmation and QR pass here after the studio team reviews it.`);
+      } else {
+        stage = 'send receipt verification guidance to Telegram';
+        await replyToChat(`${aiResult.userMessage} Your booking is not confirmed until the payment can be verified.`);
       }
     }
     return NextResponse.json({ ok: true });

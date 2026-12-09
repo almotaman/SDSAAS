@@ -5,6 +5,7 @@ import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 import { getAppwriteServerServices, getReceiptViewUrl, ID } from '@/lib/appwriteServer';
 import { isValidBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
 import { formatAiVerificationNote, type ReceiptDecision, type ReceiptDecisionResult } from '@/lib/receiptDecision';
+import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib/bookingProgress';
 import type { Booking, Provider, Service } from '@/types/booking';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
@@ -19,20 +20,32 @@ function receiptCurrency(service: Service, provider: Provider): 'EGP' | 'SDG' {
 
 function manualReviewResult(): ReceiptDecisionResult {
   return {
-    decision: 'manual_review' as const,
+    decision: 'unverified' as const,
     transactionRef: null,
-    note: 'Automatic receipt verification could not be completed. The studio owner must review the receipt.',
-    userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+    note: 'Automatic receipt verification could not be completed.',
+    userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
   };
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ bookingId: string }> }) {
+  if (new URL(request.url).searchParams.get('progress') === '1') {
+    return createBookingProgressResponse((report) => processReplacementReceipt(request, params, report));
+  }
+  return processReplacementReceipt(request, params);
+}
+
+async function processReplacementReceipt(
+  request: Request,
+  params: Promise<{ bookingId: string }>,
+  report?: ReportBookingProgress,
+): Promise<Response> {
   const { bookingId } = await params;
   let uploadedFileId: string | undefined;
   let uploadedReceiptUrl: string | undefined;
   let receiptAttached = false;
 
   try {
+    report?.('uploading');
     const contentLength = Number(request.headers.get('content-length') ?? 0);
     if (contentLength > MAX_RECEIPT_SIZE + 1024 * 1024) {
       return NextResponse.json({ error: 'The receipt image is too large.' }, { status: 413 });
@@ -83,6 +96,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ boo
       },
     });
     receiptAttached = true;
+    if (receipt.type.startsWith('image/')) report?.('verifying');
+    else report?.('finalizing');
 
     if (previousReceipt && previousReceipt !== uploadedReceiptUrl) {
       try {
@@ -113,6 +128,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ boo
       }
     }
 
+    report?.('finalizing');
     let latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
     let outcome: ReceiptDecision = aiResult.decision;
     if (latest.bookingStatus === 'pending') {
@@ -131,7 +147,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ boo
         },
       });
     } else {
-      outcome = latest.depositStatus === 'verified' ? 'verified' : 'manual_review';
+      outcome = latest.depositStatus === 'verified' ? 'verified' : 'unverified';
     }
 
     let verificationMessage: string;
@@ -142,7 +158,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ boo
       verificationMessage = `${aiResult.userMessage} You can upload another image, or message ${provider.name} on WhatsApp.`;
     } else if (outcome === 'verified') {
       verificationMessage = 'Your transfer details were verified. The studio owner will confirm your booking shortly.';
-    } else if (aiResult.decision === 'manual_review') {
+    } else if (aiResult.decision === 'manual_review' || aiResult.decision === 'unverified') {
       verificationMessage = aiResult.userMessage;
     } else {
       verificationMessage = 'Your receipt is with the studio team for manual review. We will update you when the booking is confirmed.';

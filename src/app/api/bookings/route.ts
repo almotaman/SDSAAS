@@ -20,6 +20,7 @@ import { getProviderAccessState } from '@/lib/subscription';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { createBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
 import { formatAiVerificationNote, type ReceiptDecision } from '@/lib/receiptDecision';
+import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib/bookingProgress';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 const RECEIPT_EXTENSIONS = new Set([
@@ -41,9 +42,17 @@ function isValidText(value: string, maximumLength: number): boolean {
 }
 
 export async function POST(request: Request) {
+  if (new URL(request.url).searchParams.get('progress') === '1') {
+    return createBookingProgressResponse((report) => processBooking(request, report));
+  }
+  return processBooking(request);
+}
+
+async function processBooking(request: Request, report?: ReportBookingProgress): Promise<Response> {
   let uploadedFileId: string | undefined;
   let bookingCreated = false;
   try {
+    report?.('uploading');
     const contentLength = Number(request.headers.get('content-length') ?? 0);
     if (contentLength > MAX_RECEIPT_SIZE + 1024 * 1024) {
       return NextResponse.json({ error: 'The booking request is too large.' }, { status: 413 });
@@ -181,6 +190,8 @@ export async function POST(request: Request) {
       data: bookingData,
     });
     bookingCreated = true;
+    if (receipt && receipt.type.startsWith('image/')) report?.('verifying');
+    else report?.('finalizing');
 
     let bookingStatus: Booking['bookingStatus'] = 'pending';
     let depositStatus: Booking['depositStatus'] = uploadedFileId ? 'pending_review' : 'unpaid';
@@ -191,10 +202,10 @@ export async function POST(request: Request) {
       const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
       const currency = currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
       let aiResult = {
-        decision: 'manual_review' as ReceiptDecision,
+        decision: 'unverified' as ReceiptDecision,
         transactionRef: null as string | null,
-        note: 'Automatic verification was not performed for this receipt. Manual review is required.',
-        userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+        note: 'Automatic verification was not performed for this receipt.',
+        userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
       };
 
       if (receipt.type.startsWith('image/')) {
@@ -218,14 +229,15 @@ export async function POST(request: Request) {
             error: verificationError,
           });
           aiResult = {
-            decision: 'manual_review',
+            decision: 'unverified',
             transactionRef: null,
             note: verificationError instanceof Error ? verificationError.message : 'Receipt verification could not be completed.',
-            userMessage: 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+            userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
           };
         }
       }
 
+      report?.('finalizing');
       try {
         const latest = await tablesDB.getRow<Booking & Models.Row>(databaseId, 'bookings', booking.$id);
         if (latest.bookingStatus === 'pending') {
@@ -253,7 +265,7 @@ export async function POST(request: Request) {
         } else {
           bookingStatus = latest.bookingStatus;
           depositStatus = latest.depositStatus;
-          receiptOutcome = latest.depositStatus === 'verified' ? 'verified' : 'manual_review';
+          receiptOutcome = latest.depositStatus === 'verified' ? 'verified' : 'unverified';
           if (latest.bookingStatus === 'confirmed' && latest.qrToken) {
             qrPassUrl = new URL(`/check-in/${encodeURIComponent(latest.qrToken)}`, request.url).toString();
           }
@@ -263,7 +275,7 @@ export async function POST(request: Request) {
           bookingId: booking.$id,
           error: verificationUpdateError,
         });
-        receiptOutcome = 'manual_review';
+        receiptOutcome = 'unverified';
       }
 
       if (bookingStatus === 'confirmed' && depositStatus === 'verified') {

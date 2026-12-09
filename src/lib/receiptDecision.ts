@@ -1,5 +1,5 @@
 export type ReceiptEvidenceType = 'payment_receipt' | 'wallet_notification' | 'not_payment' | 'unclear';
-export type ReceiptDecision = 'verified' | 'rejected' | 'manual_review';
+export type ReceiptDecision = 'verified' | 'rejected' | 'manual_review' | 'unverified';
 
 export interface ReceiptAnalysis {
   evidenceType: ReceiptEvidenceType;
@@ -21,7 +21,13 @@ export interface ReceiptDecisionResult {
 }
 
 export function formatAiVerificationNote(decision: ReceiptDecision, note: string): string {
-  const prefix = decision === 'verified' ? 'AI_APPROVED' : decision === 'rejected' ? 'AI_REJECTED' : 'AI_REVIEW';
+  const prefix = decision === 'verified'
+    ? 'AI_APPROVED'
+    : decision === 'rejected'
+      ? 'AI_REJECTED'
+      : decision === 'manual_review'
+        ? 'AI_REVIEW'
+        : 'AI_UNVERIFIED';
   return Array.from(`${prefix}: ${note}`).slice(0, 1000).join('');
 }
 
@@ -64,7 +70,7 @@ export function decideReceipt(
       userMessage: 'The recipient details do not match the studio payment details.',
     };
   }
-  if (isPaymentEvidence && analysis.transferStatus === 'successful' && amountIsComparable && analysis.extractedAmount! < expectedAmount) {
+  if (isPaymentEvidence && amountIsComparable && analysis.extractedAmount! < expectedAmount) {
     return {
       decision: 'rejected',
       transactionRef,
@@ -74,10 +80,10 @@ export function decideReceipt(
   }
   if (options.duplicateReference) {
     return {
-      decision: 'manual_review',
+      decision: 'unverified',
       transactionRef,
       note: 'This transaction reference has already been used on another confirmed booking.',
-      userMessage: 'We received your receipt, but the studio owner needs to review the transfer before confirming your booking.',
+      userMessage: 'We could not verify this transaction reference. Please contact the studio before sending another payment.',
     };
   }
 
@@ -102,16 +108,27 @@ export function decideReceipt(
     }
   }
 
-  const missingNotificationDetails = analysis.evidenceType === 'wallet_notification' &&
+  const missingTransactionDetails = isPaymentEvidence &&
+    analysis.transferStatus !== 'failed' &&
     (!transactionRef || !Number.isFinite(parseTransferTimestamp(analysis.transactionTimestamp)));
+  if (missingTransactionDetails) {
+    const note = 'A payment receipt or transfer notification was detected without a verifiable transaction ID or timestamp, so the studio owner will confirm receipt of the funds.';
+    return {
+      decision: 'manual_review',
+      transactionRef,
+      note,
+      userMessage: analysis.evidenceType === 'wallet_notification'
+        ? "We received your transfer notification. Because it doesn't include a full transaction ID or timestamp, the studio owner will confirm the transfer arrived and send your confirmation shortly."
+        : 'We received your payment receipt. It is missing a clear transaction ID or timestamp, so the studio owner will confirm the transfer arrived and send your confirmation shortly.',
+    };
+  }
+
   return {
-    decision: 'manual_review',
+    decision: 'unverified',
     transactionRef,
-    note: missingNotificationDetails
-      ? 'A wallet/SMS notification was detected without a verifiable transaction ID or timestamp, so the studio owner will confirm receipt of the funds.'
-      : analysis.reason || 'The transfer evidence needs confirmation by the studio owner.',
-    userMessage: missingNotificationDetails
-      ? "We received your transfer notification. Because it doesn't include a full transaction ID or timestamp, the studio owner will confirm the transfer arrived and send your confirmation shortly."
-      : 'We received your receipt. The studio owner will review the transfer and confirm your booking shortly.',
+    note: analysis.reason || 'The payment details could not be verified from this image.',
+    userMessage: analysis.evidenceType === 'unclear'
+      ? 'We could not identify a clear payment receipt or transfer notification in this image. Please upload a clearer image or contact the studio for help.'
+      : 'We could not verify a completed transfer from this image. Please upload a clearer receipt or contact the studio for help.',
   };
 }
