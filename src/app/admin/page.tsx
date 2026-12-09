@@ -10,6 +10,7 @@ import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
+import { formatDurationLabel, parseBookingNotes } from '@/lib/multiServiceBooking';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type BookingStatus, type PortfolioItem, type Provider, type Service } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
@@ -1091,6 +1092,7 @@ export default function AdminDashboardPage() {
           booking={selectedBooking}
           provider={data.provider}
           service={selectedService}
+          services={data.services}
           busy={updatingBookingId === selectedBooking.$id}
           receiptPreview={receiptPreview?.bookingId === selectedBooking.$id ? receiptPreview : null}
           receiptLoading={receiptLoading}
@@ -1523,24 +1525,42 @@ function BookingCalendar({
       .sort((left, right) => left.startTime.localeCompare(right.startTime));
     return (
       <div className="space-y-2">
-        {dayBookings.length ? dayBookings.map((booking) => (
+        {dayBookings.length ? dayBookings.map((booking) => {
+          const details = parseBookingNotes(booking.notes, services, booking.serviceId);
+          const primaryTitle = details.serviceNames[0] ?? services.find((service) => service.$id === booking.serviceId)?.title ?? 'Service';
+          const extraCount = Math.max(0, details.serviceNames.length - 1);
+          return (
           <button key={booking.$id} type="button" onClick={() => onSelect(booking)}
             className={`block w-full rounded-xl border p-3 text-left transition ${bookingColors(booking)}`}>
             <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
-              <span className="inline-flex items-center gap-1"><Clock3 size={12} />{booking.startTime}–{booking.endTime}</span>
+              <span className="inline-flex items-center gap-1">
+                <Clock3 size={12} />{booking.startTime}–{booking.endTime}
+                {details.totalDurationMinutes ? <span className="font-normal opacity-80">({formatDurationLabel(details.totalDurationMinutes)})</span> : null}
+              </span>
               <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
                 {booking.locationMode === 'home' ? 'Home' : 'Studio'}
               </span>
             </span>
             <span className="mt-2 block truncate text-sm font-semibold">{booking.clientName}</span>
-            <span className="mt-0.5 block truncate text-[11px] opacity-80">
-              {services.find((service) => service.$id === booking.serviceId)?.title ?? 'Service'}
+            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-85">
+              <span className="truncate">{primaryTitle}</span>
+              {extraCount > 0 && (
+                <span className="shrink-0 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-stone-800">
+                  +{extraCount} more
+                </span>
+              )}
             </span>
+            {details.specialistName && (
+              <span className="mt-1 block truncate text-[10px] font-medium opacity-75">
+                Specialist: {details.specialistName}
+              </span>
+            )}
             <span className="mt-2 inline-flex rounded-full bg-white/70 px-2 py-1 text-[9px] font-semibold">
               {bookingStatusLabel(booking)}
             </span>
           </button>
-        )) : (
+          );
+        }) : (
           <p className="rounded-xl bg-white/70 px-3 py-5 text-center text-sm text-stone-500">No appointments today.</p>
         )}
       </div>
@@ -1612,6 +1632,7 @@ function BookingDetails({
   booking,
   provider,
   service,
+  services,
   busy,
   receiptPreview,
   receiptLoading,
@@ -1622,6 +1643,7 @@ function BookingDetails({
   booking: Booking;
   provider: Provider;
   service?: Service;
+  services: Service[];
   busy: boolean;
   receiptPreview: { url: string; label: string; isImage: boolean } | null;
   receiptLoading: boolean;
@@ -1629,17 +1651,19 @@ function BookingDetails({
   onClose: () => void;
   onAction: (patch: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>>) => void;
 }) {
+  const parsedDetails = parseBookingNotes(booking.notes, services, booking.serviceId);
+  const serviceSummaryTitle = parsedDetails.serviceNames.join(' + ') || service?.title || 'Service or rental';
   const [pendingAction, setPendingAction] = useState<'completed' | 'cancelled' | null>(null);
   const [receiptImageLoading, setReceiptImageLoading] = useState(true);
   const [receiptImageError, setReceiptImageError] = useState(false);
   const [messageDraft, setMessageDraft] = useState(() =>
-    buildBookingWhatsAppMessage(booking, service?.title ?? 'Service or rental', provider),
+    buildBookingWhatsAppMessage(booking, serviceSummaryTitle, provider),
   );
   const [isMessageEdited, setIsMessageEdited] = useState(false);
   const [phoneCopied, setPhoneCopied] = useState(false);
   const [phoneCopyError, setPhoneCopyError] = useState('');
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
-  const actionService = service?.title ?? 'Service or rental';
+  const actionService = serviceSummaryTitle;
   const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
   const whatsapp = bookingWhatsAppUrl(booking.clientWhatsapp, messageDraft);
 
@@ -1713,9 +1737,35 @@ function BookingDetails({
 
         <div className={`rounded-2xl border p-4 ${bookingColors(booking)}`}>
           <p className="eyebrow mb-3">Who & When</p>
-          <p className="font-display text-xl">{service?.title ?? 'Service or rental'}</p>
+          {parsedDetails.serviceNames.length > 1 ? (
+            <div className="mb-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-display text-xl">{parsedDetails.serviceNames.length} Services</p>
+                {parsedDetails.totalDurationMinutes ? (
+                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold text-stone-800">
+                    {formatDurationLabel(parsedDetails.totalDurationMinutes)} total
+                  </span>
+                ) : null}
+              </div>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {parsedDetails.serviceNames.map((title, idx) => (
+                  <li key={`${title}-${idx}`} className="rounded-full bg-white/85 px-2.5 py-1 text-xs font-semibold text-stone-800">
+                    {title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="font-display text-xl">{serviceSummaryTitle}</p>
+          )}
           <p className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} />{dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
-          <p className="mt-2 flex items-center gap-2 text-sm font-semibold"><Clock3 size={16} />{booking.startTime}–{booking.endTime}</p>
+          <p className="mt-2 flex items-center gap-2 text-sm font-semibold">
+            <Clock3 size={16} />{booking.startTime}–{booking.endTime}
+            {parsedDetails.totalDurationMinutes ? <span className="text-xs font-normal opacity-80">({formatDurationLabel(parsedDetails.totalDurationMinutes)})</span> : null}
+          </p>
+          {parsedDetails.specialistName && (
+            <p className="mt-2 text-xs font-semibold">Preferred specialist: <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-stone-800">{parsedDetails.specialistName}</span></p>
+          )}
           <span className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
             {booking.locationMode === 'home' ? 'Home' : 'Studio'}
           </span>
@@ -1729,7 +1779,12 @@ function BookingDetails({
             <p className="mt-2 flex justify-between gap-3 text-sm"><span className="text-stone-500">Deposit</span><strong>{formatPrice(booking.depositRequired)}</strong></p>
             <p className="mt-2 flex justify-between gap-3 text-base font-bold"><span>Left to pay</span><span>{formatPrice(remainingBalance)}</span></p>
           </div>
-          {booking.notes && <p className="rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-600">{booking.notes}</p>}
+          {parsedDetails.clientNotes && (
+            <div className="rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-600">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Client prep notes</p>
+              <p className="mt-1 whitespace-pre-wrap">{parsedDetails.clientNotes}</p>
+            </div>
+          )}
         </div>
 
         <section className="mt-4 rounded-2xl border border-stone-200 bg-white p-4" aria-labelledby="deposit-receipt-heading">

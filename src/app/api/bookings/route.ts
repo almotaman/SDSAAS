@@ -1,14 +1,15 @@
 import { NextResponse } from 'next/server';
+import QRCode from 'qrcode';
 import {
   getAppwriteServerServices,
-  getReceiptViewUrl,
   getProviderAvailability,
+  getReceiptViewUrl,
   ID,
   listAllRows,
+  listProviderPublicSpecialists,
   Query,
 } from '@/lib/appwriteServer';
 import {
-  calculateDepositAmount,
   generateAvailableTimeSlots,
   type Booking,
   type Provider,
@@ -25,11 +26,33 @@ import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote, type ReceiptDecision } from '@/lib/receiptDecision';
 import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib/bookingProgress';
+import {
+  buildCompositeSlotService,
+  computeMultiServiceQuote,
+  formatBookingNotes,
+  resolveSelectedServices,
+  sanitizeSelectedServiceIds,
+  type PublicSpecialist,
+} from '@/lib/multiServiceBooking';
+import { sendTelegramMessage, verifyTelegramInitData } from '@/lib/telegram';
+import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 
 function isValidText(value: string, maximumLength: number): boolean {
   return value.length > 0 && value.length <= maximumLength;
+}
+
+async function generateQrDataUrl(qrPassUrl: string): Promise<string | undefined> {
+  try {
+    return await QRCode.toDataURL(qrPassUrl, {
+      width: 260,
+      margin: 2,
+      color: { dark: '#201916', light: '#ffffff' },
+    });
+  } catch {
+    return undefined;
+  }
 }
 
 export async function POST(request: Request) {
@@ -53,7 +76,12 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
 
     const formData = await request.formData();
     const providerId = String(formData.get('providerId') ?? '');
-    const serviceId = String(formData.get('serviceId') ?? '');
+    const serviceIdsEntries = formData.getAll('serviceIds');
+    const serviceIdFallback = formData.get('serviceId');
+    const parsedServiceIds = sanitizeSelectedServiceIds(
+      serviceIdsEntries.length > 0 ? serviceIdsEntries : undefined,
+      serviceIdFallback,
+    );
     const bookingDate = String(formData.get('bookingDate') ?? '');
     const startTime = String(formData.get('startTime') ?? '');
     const clientName = String(formData.get('clientName') ?? '').trim();
@@ -61,12 +89,24 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     const locationMode = String(formData.get('locationMode') ?? '');
     const clientAddress = String(formData.get('clientAddress') ?? '').trim();
     const notes = String(formData.get('notes') ?? '').trim();
+    const rawSpecialistId = String(formData.get('specialistId') ?? '').trim();
+    const specialistId = rawSpecialistId && rawSpecialistId !== 'any' ? rawSpecialistId : '';
+    const rawCurrency = String(formData.get('currency') ?? '').trim().toUpperCase();
+    const requestedCurrency: 'EGP' | 'SDG' | undefined =
+      rawCurrency === 'EGP' || rawCurrency === 'SDG' ? rawCurrency : undefined;
+    const telegramInitData = String(formData.get('telegramInitData') ?? '').trim();
     const receiptEntry = formData.get('receipt');
     const receipt = receiptEntry instanceof File && receiptEntry.size > 0 ? receiptEntry : undefined;
 
+    if (rawCurrency && !requestedCurrency) {
+      return NextResponse.json({ error: 'Choose a valid currency.' }, { status: 400 });
+    }
+    if (specialistId && !isValidAppwriteId(specialistId)) {
+      return NextResponse.json({ error: 'Choose a valid specialist.' }, { status: 400 });
+    }
     if (
       !isValidAppwriteId(providerId) ||
-      !isValidAppwriteId(serviceId) ||
+      !parsedServiceIds.ok ||
       !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) ||
       !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)
     ) {
@@ -82,6 +122,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     ) {
       return NextResponse.json({ error: 'Review the booking details and try again.' }, { status: 400 });
     }
+
     let receiptBuffer: Buffer | undefined;
     let verifiedReceipt: { mimeType: string; extension: string } | undefined;
     if (receipt) {
@@ -100,11 +141,13 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     }
 
     const { tablesDB, storage, databaseId, receiptsBucketId } = getAppwriteServerServices();
-    const [provider, service] = await Promise.all([
-      tablesDB.getRow<Provider & Models.Row>(databaseId, 'providers', providerId),
-      tablesDB.getRow<Service & Models.Row>(databaseId, 'services', serviceId),
-    ]);
-    if (!provider.isActive || !service.isActive || service.providerId !== provider.$id) {
+    let provider: Provider & Models.Row;
+    try {
+      provider = await tablesDB.getRow<Provider & Models.Row>(databaseId, 'providers', providerId);
+    } catch {
+      return NextResponse.json({ error: 'This provider or service is no longer available.' }, { status: 400 });
+    }
+    if (!provider.isActive) {
       return NextResponse.json({ error: 'This provider or service is no longer available.' }, { status: 400 });
     }
     if (getProviderAccessState(provider).isExpired) {
@@ -114,23 +157,79 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       return NextResponse.json({ error: 'This provider does not offer home appointments.' }, { status: 400 });
     }
 
-    const [bookings, relatedServices] = await Promise.all([
+    let verifiedTelegramId: string | undefined;
+    if (telegramInitData) {
+      if (!provider.telegramBotToken) {
+        return NextResponse.json({ error: 'Telegram booking is not enabled for this studio.' }, { status: 400 });
+      }
+      const tgUser = verifyTelegramInitData(telegramInitData, provider.telegramBotToken);
+      if (!tgUser) {
+        return NextResponse.json({ error: 'Telegram sign-in expired. Close and reopen the mini app.' }, { status: 401 });
+      }
+      verifiedTelegramId = String(tgUser.id);
+    }
+
+    const [bookings, providerServices, specialists] = await Promise.all([
       getProviderAvailability(provider, bookingDate),
       listAllRows<Service & Models.Row>(
         tablesDB,
         databaseId,
         'services',
-        [Query.equal('providerId', provider.$id), Query.select(['$id', 'bufferMinutes'])],
+        [
+          Query.equal('providerId', provider.$id),
+          Query.select([
+            '$id',
+            'providerId',
+            'title',
+            'category',
+            'durationMinutes',
+            'bufferMinutes',
+            'fullPrice',
+            'depositAmount',
+            'imageUrl',
+            'description',
+            'isActive',
+            'currencyMode',
+            'priceEgp',
+            'priceSdg',
+          ]),
+        ],
       ),
+      specialistId ? listProviderPublicSpecialists(provider.$id) : Promise.resolve<PublicSpecialist[]>([]),
     ]);
+
+    const selectedServices = resolveSelectedServices(provider.$id, providerServices, parsedServiceIds.ids);
+    if (!selectedServices) {
+      return NextResponse.json({ error: 'One or more selected services are no longer available.' }, { status: 400 });
+    }
+
+    let chosenSpecialist: PublicSpecialist | undefined;
+    if (specialistId) {
+      chosenSpecialist = specialists.find((entry) => entry.$id === specialistId);
+      if (!chosenSpecialist) {
+        return NextResponse.json({ error: 'The selected specialist is no longer available.' }, { status: 400 });
+      }
+    }
+
+    let quote;
+    try {
+      quote = computeMultiServiceQuote(provider, selectedServices, requestedCurrency);
+    } catch (quoteError) {
+      return NextResponse.json(
+        { error: quoteError instanceof Error ? quoteError.message : 'Selected services could not be priced together.' },
+        { status: 400 },
+      );
+    }
+
+    const compositeService = buildCompositeSlotService(selectedServices);
     const slots = generateAvailableTimeSlots({
       provider,
-      service,
+      service: compositeService,
       date: bookingDate,
       workingHours: WORKING_HOURS,
       bookings,
       bookedServiceBuffers: Object.fromEntries(
-        relatedServices.map((row) => [row.$id, row.bufferMinutes]),
+        providerServices.map((row) => [row.$id, row.bufferMinutes]),
       ),
     });
     const slot = slots.find((availableSlot) => availableSlot.startTime === startTime);
@@ -141,12 +240,15 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       );
     }
 
-    const depositRequired = Math.min(
-      service.fullPrice,
-      service.depositAmount > 0
-        ? service.depositAmount
-        : calculateDepositAmount(service.fullPrice, provider.depositPercent),
-    );
+    const primaryService = selectedServices[0];
+    const effectiveCurrency: 'EGP' | 'SDG' =
+      requestedCurrency ||
+      (primaryService.currencyMode === 'EGP' || primaryService.currencyMode === 'BOTH'
+        ? 'EGP'
+        : provider.currencyMode === 'EGP'
+          ? 'EGP'
+          : 'SDG');
+
     if (receipt && receiptBuffer && verifiedReceipt) {
       const uploaded = await storage.createFile(
         receiptsBucketId,
@@ -156,9 +258,18 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       uploadedFileId = uploaded.$id;
     }
 
+    const noDepositAutoConfirm = quote.depositRequired === 0;
+    const formattedNotes = formatBookingNotes({
+      services: selectedServices,
+      totalDurationMinutes: quote.totalDurationMinutes,
+      specialist: chosenSpecialist,
+      clientNotes: notes,
+      telegramCurrency: verifiedTelegramId || requestedCurrency ? effectiveCurrency : undefined,
+    });
+
     const bookingData = {
       providerId: provider.$id,
-      serviceId: service.$id,
+      serviceId: primaryService.$id,
       clientName,
       clientWhatsapp,
       bookingDate,
@@ -166,21 +277,18 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       endTime: slot.endTime,
       locationMode,
       ...(locationMode === 'home' ? { clientAddress } : {}),
-      totalPrice: service.fullPrice,
-      depositRequired,
-      ...(uploadedFileId
-        ? {
-            depositReceiptUrl: getReceiptViewUrl(uploadedFileId),
-          }
-        : {}),
-      depositStatus: uploadedFileId ? 'pending_review' : 'unpaid',
-      bookingStatus: 'pending',
+      totalPrice: quote.totalPrice,
+      depositRequired: quote.depositRequired,
+      ...(uploadedFileId ? { depositReceiptUrl: getReceiptViewUrl(uploadedFileId) } : {}),
+      depositStatus: uploadedFileId ? 'pending_review' : noDepositAutoConfirm ? 'verified' : 'unpaid',
+      bookingStatus: noDepositAutoConfirm ? 'confirmed' : 'pending',
       qrToken: crypto.randomUUID(),
       qrStatus: 'active',
-      ...(notes ? { notes } : {}),
+      ...(verifiedTelegramId ? { telegramChatId: verifiedTelegramId, telegramUserId: verifiedTelegramId } : {}),
+      ...(formattedNotes ? { notes: formattedNotes } : {}),
     } satisfies Partial<Booking>;
 
-    const booking = await tablesDB.createRow({
+    const booking = await tablesDB.createRow<Booking & Models.Row>({
       databaseId,
       tableId: 'bookings',
       rowId: ID.unique(),
@@ -190,14 +298,18 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     if (verifiedReceipt?.mimeType.startsWith('image/')) report?.('verifying');
     else report?.('finalizing');
 
-    let bookingStatus: Booking['bookingStatus'] = 'pending';
-    let depositStatus: Booking['depositStatus'] = uploadedFileId ? 'pending_review' : 'unpaid';
+    let bookingStatus: Booking['bookingStatus'] = booking.bookingStatus;
+    let depositStatus: Booking['depositStatus'] = booking.depositStatus;
     let verificationMessage: string | undefined;
     let receiptOutcome: ReceiptDecision | 'none' = 'none';
     let qrPassUrl: string | undefined;
+
+    if (noDepositAutoConfirm && booking.qrToken) {
+      qrPassUrl = new URL(`/check-in/${encodeURIComponent(booking.qrToken)}`, request.url).toString();
+      verificationMessage = 'No deposit is required. Your appointment is confirmed with your single-use QR pass.';
+    }
+
     if (receipt && receiptBuffer && verifiedReceipt && uploadedFileId) {
-      const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
-      const currency = currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
       let aiResult = {
         decision: 'unverified' as ReceiptDecision,
         transactionRef: null as string | null,
@@ -210,8 +322,8 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
           aiResult = await verifyDepositReceiptWithAI({
             imageBuffer: receiptBuffer,
             mimeType: verifiedReceipt.mimeType,
-            expectedAmount: depositRequired,
-            currency,
+            expectedAmount: quote.depositRequired,
+            currency: effectiveCurrency,
             bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
             studioPaymentHandles: {
               instapay: provider.instapayHandle,
@@ -302,19 +414,51 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       }
     }
 
+    const qrDataUrl = qrPassUrl ? await generateQrDataUrl(qrPassUrl) : undefined;
+
+    if (verifiedTelegramId && provider.telegramBotToken) {
+      const summaryService: Service = { ...primaryService, title: quote.titlesSummary };
+      try {
+        if (bookingStatus === 'confirmed') {
+          await sendTelegramBookingConfirmation(provider, { ...booking, bookingStatus, depositStatus }, summaryService);
+        } else if (depositStatus === 'unpaid' && quote.depositRequired > 0) {
+          const paymentMsg = [
+            `Your ${quote.titlesSummary} slot (${bookingDate} · ${slot.startTime}–${slot.endTime}) is held pending deposit confirmation.`,
+            `Deposit: ${quote.depositRequired} ${effectiveCurrency}.`,
+            `InstaPay: ${provider.instapayHandle || 'not provided'}`,
+            `Vodafone Cash: ${provider.vodafoneCashNumber || 'not provided'}`,
+            `Bankak: ${provider.bankakAccount || 'not provided'}`,
+            'Please send the deposit and reply here with a screenshot of your receipt.',
+          ].join('\n');
+          await sendTelegramMessage(provider.telegramBotToken, verifiedTelegramId, paymentMsg);
+        }
+      } catch (telegramNotifyError) {
+        console.warn('[bookings] Booking saved, but Telegram notification could not be sent.', {
+          bookingId: booking.$id,
+          error: telegramNotifyError,
+        });
+      }
+    }
+
     return NextResponse.json({
       bookingId: booking.$id,
       bookingDate,
       startTime: slot.startTime,
       endTime: slot.endTime,
-      totalPrice: service.fullPrice,
-      depositRequired,
+      totalPrice: quote.totalPrice,
+      depositRequired: quote.depositRequired,
+      totalDurationMinutes: quote.totalDurationMinutes,
+      serviceIds: quote.serviceIds,
+      serviceTitles: selectedServices.map((s) => s.title),
+      ...(chosenSpecialist ? { specialistName: chosenSpecialist.name } : {}),
+      currency: effectiveCurrency,
       locationMode,
       bookingStatus,
       depositStatus,
       receiptOutcome,
       receiptAccessToken: createBookingReceiptAccessToken(booking.$id),
       ...(qrPassUrl ? { qrPassUrl } : {}),
+      ...(qrDataUrl ? { qrDataUrl } : {}),
       ...(verificationMessage ? { verificationMessage } : {}),
     });
   } catch (error) {

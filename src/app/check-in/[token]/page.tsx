@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import { Query, type Models } from 'node-appwrite';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import type { Booking, Provider, Service } from '@/types/booking';
 import StaffRedeem from './staff-redeem';
 import PassLiveTransition from './pass-live-transition';
@@ -30,7 +31,8 @@ export default async function BookingPassPage({ params }: { params: Promise<{ to
     app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', booking.providerId),
     app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', booking.serviceId).catch(() => null),
   ]);
-  const serviceName = service?.title || 'Booking';
+  const parsed = parseBookingNotes(booking.notes, service ? [service] : [], booking.serviceId);
+  const serviceName = parsed.serviceNames.join(' + ') || service?.title || 'Booking';
   const checkedIn = booking.qrStatus === 'used' || booking.bookingStatus === 'checked_in';
   const passUrl = `https://www.zahya.tech/check-in/${encodeURIComponent(token)}`;
   const qr = await QRCode.toDataURL(passUrl, { width: 280, margin: 2, color: { dark: '#201916', light: '#ffffff' } });

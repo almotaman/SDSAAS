@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import QRCode from 'qrcode';
 import { Query, type Models } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
@@ -6,6 +7,7 @@ import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 import { getAppwriteServerServices, getReceiptViewUrl, ID, listAllRows } from '@/lib/appwriteServer';
 import { isValidBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote, type ReceiptDecision, type ReceiptDecisionResult } from '@/lib/receiptDecision';
@@ -14,7 +16,9 @@ import type { Booking, Provider, Service } from '@/types/booking';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 
-function receiptCurrency(service: Service, provider: Provider): 'EGP' | 'SDG' {
+function receiptCurrency(booking: Booking, service: Service, provider: Provider): 'EGP' | 'SDG' {
+  const parsed = parseBookingNotes(booking.notes, [service], booking.serviceId);
+  if (parsed.telegramCurrency) return parsed.telegramCurrency;
   const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
   return currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
 }
@@ -130,7 +134,7 @@ async function processReplacementReceipt(
           imageBuffer: receiptBuffer,
           mimeType: mediaCheck.mimeType,
           expectedAmount: booking.depositRequired,
-          currency: receiptCurrency(service, provider),
+          currency: receiptCurrency(booking, service, provider),
           bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
           studioPaymentHandles: {
             instapay: provider.instapayHandle,
@@ -194,6 +198,13 @@ async function processReplacementReceipt(
       verificationMessage = 'Your receipt is with the studio team for manual review. We will update you when the booking is confirmed.';
     }
 
+    const qrPassUrl = latest.bookingStatus === 'confirmed' && latest.qrToken
+      ? new URL(`/check-in/${encodeURIComponent(latest.qrToken)}`, request.url).toString()
+      : undefined;
+    const qrDataUrl = qrPassUrl
+      ? await QRCode.toDataURL(qrPassUrl, { width: 260, margin: 2, color: { dark: '#201916', light: '#ffffff' } }).catch(() => undefined)
+      : undefined;
+
     return NextResponse.json({
       bookingId,
       bookingStatus: latest.bookingStatus,
@@ -201,9 +212,8 @@ async function processReplacementReceipt(
       receiptOutcome: outcome,
       receiptAccessToken: accessToken,
       verificationMessage,
-      ...(latest.bookingStatus === 'confirmed' && latest.qrToken
-        ? { qrPassUrl: new URL(`/check-in/${encodeURIComponent(latest.qrToken)}`, request.url).toString() }
-        : {}),
+      ...(qrPassUrl ? { qrPassUrl } : {}),
+      ...(qrDataUrl ? { qrDataUrl } : {}),
     });
   } catch (error) {
     if (uploadedFileId && !receiptAttached) {

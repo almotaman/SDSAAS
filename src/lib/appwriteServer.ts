@@ -2,6 +2,7 @@ import 'server-only';
 import { Client, ID, Query, Storage, TablesDB, type Models } from 'node-appwrite';
 import { sanitizePublicProvider } from '@/lib/providerPublic';
 import { isValidProviderSlug } from '@/lib/providerSlug';
+import type { PublicSpecialist } from '@/lib/multiServiceBooking';
 import type { Booking, PortfolioItem, Provider, Service } from '@/types/booking';
 
 const EXPECTED_PROJECT_ID = '6aeb7def003ccdb081d0';
@@ -24,6 +25,32 @@ export interface ProviderCatalog {
   provider: Provider;
   services: Service[];
   portfolio: PortfolioItem[];
+  specialists: PublicSpecialist[];
+}
+
+type PublicTeamMemberRow = Models.Row & {
+  name: string;
+  role?: string;
+  status?: string;
+};
+
+export async function listProviderPublicSpecialists(providerId: string): Promise<PublicSpecialist[]> {
+  const { tablesDB, databaseId } = getAppwriteServerServices();
+  try {
+    const rows = await listAllRows<PublicTeamMemberRow>(tablesDB, databaseId, 'team_members', [
+      Query.equal('providerId', providerId),
+      Query.select(['$id', 'name', 'role', 'status']),
+    ]);
+    return rows
+      .filter((row) => row.status === 'active' && Boolean(row.name?.trim()))
+      .map((row) => ({
+        $id: row.$id,
+        name: row.name.trim(),
+        ...(row.role?.trim() ? { role: row.role.trim() } : {}),
+      }));
+  } catch {
+    return [];
+  }
 }
 
 let services: AppwriteServerServices | undefined;
@@ -105,7 +132,7 @@ export async function findProviderBySlug(slug: string): Promise<Provider | null>
 
 export async function getProviderCatalog(provider: Provider): Promise<ProviderCatalog> {
   const { tablesDB, databaseId } = getAppwriteServerServices();
-  const [serviceRows, portfolioRows] = await Promise.all([
+  const [serviceRows, portfolioRows, specialists] = await Promise.all([
     listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
       Query.equal('providerId', provider.$id),
       Query.equal('isActive', true),
@@ -130,6 +157,7 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
       Query.equal('providerId', provider.$id),
       Query.select(['$id', 'providerId', 'serviceId', 'title', 'category', 'imageUrl', 'featured', 'sortOrder']),
     ]),
+    listProviderPublicSpecialists(provider.$id),
   ]);
 
   return {
@@ -141,6 +169,7 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
         (left, right) =>
           Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder,
       ),
+    specialists,
   };
 }
 

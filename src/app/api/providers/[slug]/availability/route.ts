@@ -8,6 +8,11 @@ import { Query, type Models } from 'node-appwrite';
 import { generateTimeSlotOptions, type Provider, type Service } from '@/types/booking';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
 import { cleanupExpiredBookings } from '@/lib/cleanupExpiredBookings';
+import {
+  buildCompositeSlotService,
+  parseServiceIdsFromSearchParams,
+  resolveSelectedServices,
+} from '@/lib/multiServiceBooking';
 import { isValidAppwriteId, isValidProviderSlug } from '@/lib/providerSlug';
 
 export const dynamic = 'force-dynamic';
@@ -22,8 +27,8 @@ export async function GET(
     const { slug: providerKey } = await params;
     const { searchParams } = new URL(request.url);
     const date = searchParams.get('date') ?? '';
-    const serviceId = searchParams.get('serviceId') ?? '';
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isValidAppwriteId(serviceId)) {
+    const parsedIds = parseServiceIdsFromSearchParams(searchParams);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !parsedIds.ok) {
       return NextResponse.json(
         { error: 'Provide a valid service and booking date.' },
         { status: 400, headers: { 'Cache-Control': 'no-store, max-age=0' } },
@@ -50,39 +55,38 @@ export async function GET(
       return NextResponse.json({ error: 'Provider is not active.' }, { status: 404 });
     }
 
-    let service: Service & Models.Row;
-    try {
-      service = await tablesDB.getRow<Service & Models.Row>(databaseId, 'services', serviceId);
-    } catch {
-      return NextResponse.json({ error: 'Service is not available.' }, { status: 404 });
-    }
-    if (!service.isActive || service.providerId !== provider.$id) {
-      return NextResponse.json({ error: 'Service is not available.' }, { status: 404 });
-    }
-
     const [bookings, serviceRows] = await Promise.all([
       getProviderAvailability(provider, date),
       listAllRows<Service & Models.Row>(
         tablesDB,
         databaseId,
         'services',
-        [Query.equal('providerId', provider.$id), Query.select(['$id', 'bufferMinutes'])],
+        [Query.equal('providerId', provider.$id), Query.select(['$id', 'providerId', 'durationMinutes', 'bufferMinutes', 'isActive'])],
       ),
     ]);
+    const selectedServices = resolveSelectedServices(provider.$id, serviceRows, parsedIds.ids);
+    if (!selectedServices) {
+      return NextResponse.json({ error: 'Service is not available.' }, { status: 404 });
+    }
+
     const bookedServiceBuffers = Object.fromEntries(
       serviceRows.map((row) => [row.$id, row.bufferMinutes]),
     );
 
+    const compositeService = buildCompositeSlotService(selectedServices);
     const slots = generateTimeSlotOptions({
       provider,
-      service,
+      service: compositeService,
       date,
       workingHours: WORKING_HOURS,
       bookings,
       bookedServiceBuffers,
     });
 
-    return NextResponse.json({ slots }, { headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    return NextResponse.json(
+      { slots, totalDurationMinutes: compositeService.durationMinutes },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } },
+    );
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not check availability.';
     return NextResponse.json({ error: message }, { status: 500, headers: { 'Cache-Control': 'no-store, max-age=0' } });

@@ -1,198 +1,54 @@
 'use client';
 
-import { AlertCircle, CalendarDays, Check, Clock3, Hourglass, LoaderCircle, Upload, X } from 'lucide-react';
+import {
+  AlertCircle,
+  CalendarDays,
+  Check,
+  Clock3,
+  Hourglass,
+  Trash2,
+  Upload,
+  UserCheck,
+  X,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { WORKING_HOURS } from '@/lib/bookingSchedule';
-import { categoryLabel } from '@/lib/categories';
-import {
-  calculateDepositAmount,
-  type Provider,
-  type Service,
-  type TimeSlotOption,
-} from '@/types/booking';
-import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
+import BookingProgressPanel from '@/components/BookingProgressPanel';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
-import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
-import type { BookingProgressEvent, BookingProgressStep } from '@/lib/bookingProgress';
+import type { BookingProgressStep } from '@/lib/bookingProgress';
+import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import {
+  BookingRequestError,
+  getLocalDateString,
+  postBookingWithProgress,
+  validateClientReceiptFile,
+  type BookingApiResponse,
+} from '@/lib/bookingStreamClient';
+import { categoryLabel } from '@/lib/categories';
+import { formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
+import {
+  computeMultiServiceQuote,
+  formatDurationLabel,
+  resolveAvailableCurrencyLines,
+  type PublicSpecialist,
+} from '@/lib/multiServiceBooking';
+import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
+import type { Provider, Service, TimeSlotOption } from '@/types/booking';
 
 interface BookingDrawerProps {
   provider: Provider;
-  service: Service;
+  service?: Service;
+  services?: Service[];
+  specialists?: PublicSpecialist[];
   open: boolean;
   onClose: () => void;
+  onRemoveService?: (serviceId: string) => void;
 }
 
-interface BookingConfirmation {
-  bookingId: string;
+interface BookingConfirmation extends Omit<BookingApiResponse, 'bookingDate'> {
   date: string;
-  startTime: string;
-  endTime: string;
-  totalPrice: number;
-  depositRequired: number;
-  locationMode: 'studio' | 'home';
   clientAddress?: string;
   clientName: string;
-  depositStatus: 'unpaid' | 'pending_review' | 'verified';
-  bookingStatus: 'pending' | 'confirmed';
-  verificationMessage?: string;
-  receiptOutcome: 'verified' | 'rejected' | 'manual_review' | 'unverified' | 'none';
-  receiptAccessToken: string;
-  qrPassUrl?: string;
-}
-
-interface BookingResponse extends Omit<BookingConfirmation, 'date'> {
-  bookingDate: string;
-}
-
-class BookingRequestError extends Error {
-  constructor(message: string, readonly uncertain: boolean) {
-    super(message);
-  }
-}
-
-async function postWithProgress<T>(
-  url: string,
-  body: FormData,
-  onProgress: (step: BookingProgressStep) => void,
-): Promise<T> {
-  let response: Response;
-  try {
-    response = await fetch(url, { method: 'POST', body });
-  } catch {
-    throw new BookingRequestError(
-      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
-      true,
-    );
-  }
-
-  if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {
-    const result = await response.json().catch(() => ({})) as T & { error?: string };
-    if (!response.ok) throw new BookingRequestError(result.error ?? 'We could not complete this request.', false);
-    return result;
-  }
-
-  const reader = response.body?.getReader();
-  if (!reader) {
-    throw new BookingRequestError(
-      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
-      true,
-    );
-  }
-
-  const decoder = new TextDecoder();
-  let buffered = '';
-  let result: T | undefined;
-  let failure: Extract<BookingProgressEvent, { type: 'error' }> | undefined;
-  const processLine = (line: string) => {
-    if (!line.trim()) return;
-    let event: BookingProgressEvent;
-    try {
-      event = JSON.parse(line) as BookingProgressEvent;
-    } catch {
-      throw new BookingRequestError(
-        'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
-        true,
-      );
-    }
-    if (event.type === 'progress') onProgress(event.step);
-    else if (event.type === 'result') result = event.data as T;
-    else failure = event;
-  };
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      buffered += decoder.decode(value, { stream: !done });
-      const lines = buffered.split('\n');
-      buffered = lines.pop() ?? '';
-      lines.forEach(processLine);
-      if (done) break;
-    }
-    processLine(buffered);
-  } catch (streamError) {
-    if (streamError instanceof BookingRequestError) throw streamError;
-    throw new BookingRequestError(
-      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
-      true,
-    );
-  }
-
-  if (failure) throw new BookingRequestError(failure.message, failure.uncertain);
-  if (result === undefined) {
-    throw new BookingRequestError(
-      'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.',
-      true,
-    );
-  }
-  return result;
-}
-
-function BookingProgressPanel({
-  step,
-  slow,
-  replacement = false,
-  hasReceipt = true,
-}: {
-  step: BookingProgressStep;
-  slow: boolean;
-  replacement?: boolean;
-  hasReceipt?: boolean;
-}) {
-  const steps: { id: BookingProgressStep; label: string }[] = hasReceipt || replacement
-    ? [
-        { id: 'uploading', label: 'Uploading receipt...' },
-        { id: 'verifying', label: 'Verifying receipt with AI...' },
-        { id: 'finalizing', label: replacement ? 'Updating booking...' : 'Finalizing booking...' },
-      ]
-    : [
-        { id: 'uploading', label: 'Submitting booking details...' },
-        { id: 'finalizing', label: 'Finalizing booking...' },
-      ];
-  const activeIndex = steps.findIndex((item) => item.id === step);
-
-  return (
-    <div role="status" aria-live="polite" aria-busy="true" className="rounded-2xl border border-[var(--accent)]/30 bg-white p-4 text-left">
-      <p className="mb-3 text-sm font-bold text-stone-900">{replacement ? 'Receipt replacement progress' : 'Booking progress'}</p>
-      <ol className="space-y-2">
-        {steps.map((item, index) => (
-          <li key={item.id} aria-current={index === activeIndex ? 'step' : undefined} className={`flex items-center gap-2 text-sm ${index <= activeIndex ? 'font-semibold text-stone-900' : 'text-stone-400'}`}>
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-stone-100 text-xs">
-              {index < activeIndex ? <Check size={13} /> : index === activeIndex ? <LoaderCircle size={14} className="animate-spin" /> : index + 1}
-            </span>
-            {item.label}
-          </li>
-        ))}
-      </ol>
-      {slow && <p className="mt-3 text-xs leading-5 text-amber-900">This is taking longer than usual. Please keep this window open; do not submit again while we finish checking.</p>}
-    </div>
-  );
-}
-
-const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
-const RECEIPT_EXTENSIONS = new Set([
-  'jpg',
-  'jpeg',
-  'png',
-  'gif',
-  'webp',
-  'avif',
-  'heic',
-  'bmp',
-  'tif',
-  'tiff',
-  'pdf',
-]);
-
-function getLocalDateString(date: Date): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
-function formatPrice(value: number): string {
-  return `${new Intl.NumberFormat('en').format(value)} SDG`;
 }
 
 function formatClockTime(time: string): string {
@@ -208,14 +64,27 @@ function getErrorMessage(error: unknown): string {
 export default function BookingDrawer({
   provider,
   service,
+  services,
+  specialists = [],
   open,
   onClose,
+  onRemoveService,
 }: BookingDrawerProps) {
+  const initialServices = useMemo(
+    () => (services && services.length > 0 ? services : service ? [service] : []),
+    [services, service],
+  );
+  const [selectedServices, setSelectedServices] = useState<Service[]>(initialServices);
+  useEffect(() => {
+    setSelectedServices(initialServices);
+  }, [initialServices]);
+
   const [date, setDate] = useState(() => getLocalDateString(new Date()));
   const [slots, setSlots] = useState<TimeSlotOption[]>([]);
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
   const [availabilityError, setAvailabilityError] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
+  const [specialistId, setSpecialistId] = useState('any');
   const [locationMode, setLocationMode] = useState<'studio' | 'home'>('studio');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -230,36 +99,48 @@ export default function BookingDrawer({
   const requestInFlight = useRef(false);
   const replacementInput = useRef<HTMLInputElement>(null);
 
-  const depositRequired = Math.min(
-    service.fullPrice,
-    service.depositAmount > 0
-      ? service.depositAmount
-      : calculateDepositAmount(service.fullPrice, provider.depositPercent),
+  const currencyLines = useMemo(
+    () => resolveAvailableCurrencyLines(provider, selectedServices),
+    [provider, selectedServices],
   );
-  const remainingBalance = Math.max(0, service.fullPrice - depositRequired);
+  const [currency, setCurrency] = useState<'EGP' | 'SDG'>(() => currencyLines[0]?.currency ?? 'SDG');
+  useEffect(() => {
+    if (currencyLines.length > 0 && !currencyLines.some((line) => line.currency === currency)) {
+      setCurrency(currencyLines[0].currency);
+    }
+  }, [currencyLines, currency]);
+
+  const quote = useMemo(() => {
+    if (selectedServices.length === 0) return null;
+    const preferred = currencyLines.some((line) => line.currency === currency) ? currency : undefined;
+    try {
+      return computeMultiServiceQuote(provider, selectedServices, preferred);
+    } catch {
+      return computeMultiServiceQuote(provider, selectedServices);
+    }
+  }, [provider, selectedServices, currencyLines, currency]);
+
+  const serviceIdsKey = selectedServices.map((item) => item.$id).join(',');
   const availableSlots = slots.filter((slot) => slot.available);
-  const priceLines=servicePriceLines(provider,service);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || !serviceIdsKey) return;
 
     let cancelled = false;
-    async function loadBookings() {
+    async function loadSlots() {
       setAvailabilityLoading(true);
       setAvailabilityError('');
       setSelectedTime('');
       setSlots([]);
 
       try {
-        const query = new URLSearchParams({ providerId: provider.$id, date, serviceId: service.$id });
-        const response = await fetch(
-          `/api/slots?${query}`,
-          { cache: 'no-store' },
-        );
-        const result = (await response.json()) as {
-          slots?: TimeSlotOption[];
-          error?: string;
-        };
+        const query = new URLSearchParams({
+          providerId: provider.$id,
+          date,
+          serviceIds: serviceIdsKey,
+        });
+        const response = await fetch(`/api/slots?${query.toString()}`, { cache: 'no-store' });
+        const result = (await response.json()) as { slots?: TimeSlotOption[]; error?: string };
         if (!response.ok) throw new Error(result.error ?? 'Could not check availability.');
         if (!cancelled) setSlots(result.slots ?? []);
       } catch (loadError) {
@@ -269,17 +150,25 @@ export default function BookingDrawer({
       }
     }
 
-    void loadBookings();
+    void loadSlots();
     return () => {
       cancelled = true;
     };
-  }, [date, open, provider.$id, service.$id]);
+  }, [date, open, provider.$id, serviceIdsKey]);
 
-  if (!open) return null;
+  if (!open || selectedServices.length === 0 || !quote) return null;
+
+  const activeCurrency = quote.currency ?? 'SDG';
+
+  function handleRemove(id: string) {
+    if (selectedServices.length <= 1) return;
+    setSelectedServices((current) => current.filter((item) => item.$id !== id));
+    onRemoveService?.(id);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (requestInFlight.current || submissionUncertain) return;
+    if (requestInFlight.current || submissionUncertain || !quote) return;
     setError('');
 
     if (!selectedTime) {
@@ -294,23 +183,14 @@ export default function BookingDrawer({
     const notes = String(formData.get('notes') ?? '').trim();
     const receipt = formData.get('receipt');
     const receiptFile = receipt instanceof File && receipt.size > 0 ? receipt : undefined;
-    const receiptExtension = receiptFile?.name.split('.').pop()?.toLowerCase();
 
     if (locationMode === 'home' && !clientAddress) {
       setError('Add the address for your home appointment.');
       return;
     }
-    if (
-      receiptFile &&
-      (!receiptExtension ||
-        !RECEIPT_EXTENSIONS.has(receiptExtension) ||
-        (receiptFile.type !== 'application/pdf' && !receiptFile.type.startsWith('image/')))
-    ) {
-      setError('Upload a supported image format or PDF receipt.');
-      return;
-    }
-    if (receiptFile && receiptFile.size > MAX_RECEIPT_SIZE) {
-      setError('The receipt must be 20 MB or smaller.');
+    const fileError = validateClientReceiptFile(receiptFile);
+    if (fileError) {
+      setError(fileError);
       return;
     }
 
@@ -323,37 +203,29 @@ export default function BookingDrawer({
     try {
       const requestData = new FormData();
       requestData.set('providerId', provider.$id);
-      requestData.set('serviceId', service.$id);
+      requestData.set('serviceId', quote.primaryServiceId);
+      requestData.set('serviceIds', JSON.stringify(quote.serviceIds));
       requestData.set('bookingDate', date);
       requestData.set('startTime', selectedTime);
       requestData.set('clientName', clientName);
       requestData.set('clientWhatsapp', clientWhatsapp);
       requestData.set('locationMode', locationMode);
+      if (specialistId !== 'any') requestData.set('specialistId', specialistId);
+      if (quote.currency) requestData.set('currency', quote.currency);
       if (locationMode === 'home') requestData.set('clientAddress', clientAddress);
       if (notes) requestData.set('notes', notes);
       if (receiptFile) requestData.set('receipt', receiptFile);
 
-      const result = await postWithProgress<BookingResponse>(
+      const result = await postBookingWithProgress<BookingApiResponse>(
         '/api/bookings/?progress=1',
         requestData,
         setProgressStep,
       );
       setConfirmation({
-        bookingId: result.bookingId,
+        ...result,
         date: result.bookingDate,
-        startTime: result.startTime,
-        endTime: result.endTime,
-        totalPrice: result.totalPrice,
-        depositRequired: result.depositRequired,
-        locationMode: result.locationMode,
         clientAddress: locationMode === 'home' ? clientAddress : undefined,
         clientName,
-        depositStatus: result.depositStatus,
-        bookingStatus: result.bookingStatus,
-        verificationMessage: result.verificationMessage,
-        receiptOutcome: result.receiptOutcome,
-        receiptAccessToken: result.receiptAccessToken,
-        qrPassUrl: result.qrPassUrl,
       });
     } catch (submitError) {
       if (submitError instanceof BookingRequestError && submitError.uncertain) setSubmissionUncertain(true);
@@ -369,14 +241,9 @@ export default function BookingDrawer({
 
   async function replaceReceipt(file: File) {
     if (!confirmation || requestInFlight.current || replacementUncertain) return;
-    const extension = file.name.split('.').pop()?.toLowerCase();
-    if (!extension || !RECEIPT_EXTENSIONS.has(extension) ||
-      (file.type !== 'application/pdf' && !file.type.startsWith('image/'))) {
-      setReplacementError('Upload a supported image or PDF receipt.');
-      return;
-    }
-    if (file.size > MAX_RECEIPT_SIZE) {
-      setReplacementError('The receipt must be 20 MB or smaller.');
+    const fileError = validateClientReceiptFile(file);
+    if (fileError) {
+      setReplacementError(fileError);
       return;
     }
 
@@ -390,20 +257,25 @@ export default function BookingDrawer({
       const requestData = new FormData();
       requestData.set('receipt', file);
       requestData.set('receiptAccessToken', confirmation.receiptAccessToken);
-      const result = await postWithProgress<Partial<BookingResponse>>(
+      const result = await postBookingWithProgress<Partial<BookingApiResponse>>(
         `/api/bookings/${encodeURIComponent(confirmation.bookingId)}/receipt?progress=1`,
         requestData,
         setProgressStep,
       );
-      setConfirmation((current) => current ? {
-        ...current,
-        bookingStatus: result.bookingStatus ?? current.bookingStatus,
-        depositStatus: result.depositStatus ?? current.depositStatus,
-        receiptOutcome: result.receiptOutcome ?? current.receiptOutcome,
-        receiptAccessToken: result.receiptAccessToken ?? current.receiptAccessToken,
-        verificationMessage: result.verificationMessage ?? current.verificationMessage,
-        qrPassUrl: result.qrPassUrl ?? current.qrPassUrl,
-      } : current);
+      setConfirmation((current) =>
+        current
+          ? {
+              ...current,
+              bookingStatus: result.bookingStatus ?? current.bookingStatus,
+              depositStatus: result.depositStatus ?? current.depositStatus,
+              receiptOutcome: result.receiptOutcome ?? current.receiptOutcome,
+              receiptAccessToken: result.receiptAccessToken ?? current.receiptAccessToken,
+              verificationMessage: result.verificationMessage ?? current.verificationMessage,
+              qrPassUrl: result.qrPassUrl ?? current.qrPassUrl,
+              qrDataUrl: result.qrDataUrl ?? current.qrDataUrl,
+            }
+          : current,
+      );
     } catch (uploadError) {
       if (uploadError instanceof BookingRequestError && uploadError.uncertain) setReplacementUncertain(true);
       setReplacementError(getErrorMessage(uploadError));
@@ -417,27 +289,35 @@ export default function BookingDrawer({
     }
   }
 
+  const confirmedSummaryTitle = confirmation?.serviceTitles?.join(' + ') || quote.titlesSummary;
   const whatsappUrl = confirmation
     ? bookingWhatsAppUrl(
         provider.whatsappNumber,
-        buildBookingWhatsAppMessage({
-          clientName: confirmation.clientName,
-          bookingDate: confirmation.date,
-          startTime: confirmation.startTime,
-          endTime: confirmation.endTime,
-          totalPrice: confirmation.totalPrice,
-          depositRequired: confirmation.depositRequired,
-          bookingStatus: confirmation.bookingStatus,
-          depositStatus: confirmation.depositStatus,
-          locationMode: confirmation.locationMode,
-          clientAddress: confirmation.clientAddress,
-        }, service.title, provider, 'clientToProvider'),
+        buildBookingWhatsAppMessage(
+          {
+            clientName: confirmation.clientName,
+            bookingDate: confirmation.date,
+            startTime: confirmation.startTime,
+            endTime: confirmation.endTime,
+            totalPrice: confirmation.totalPrice,
+            depositRequired: confirmation.depositRequired,
+            bookingStatus: confirmation.bookingStatus,
+            depositStatus: confirmation.depositStatus,
+            locationMode: confirmation.locationMode,
+            clientAddress: confirmation.clientAddress,
+          },
+          confirmedSummaryTitle,
+          provider,
+          'clientToProvider',
+        ),
       )
     : '';
   const isConfirmed = confirmation?.bookingStatus === 'confirmed' && confirmation.depositStatus === 'verified';
   const isReceiptRejected = confirmation?.receiptOutcome === 'rejected';
   const isReceiptUnverified = confirmation?.receiptOutcome === 'unverified';
-  const isReceiptPending = Boolean(confirmation && !isConfirmed && ['verified', 'manual_review'].includes(confirmation.receiptOutcome));
+  const isReceiptPending = Boolean(
+    confirmation && !isConfirmed && ['verified', 'manual_review'].includes(confirmation.receiptOutcome),
+  );
   const requestBusy = submitting || replacingReceipt;
   const closeIfIdle = () => {
     if (!requestInFlight.current) onClose();
@@ -463,24 +343,64 @@ export default function BookingDrawer({
           <div>
             <p className="eyebrow">{provider.name}</p>
             <h2 id="booking-title" className="font-display text-2xl">
-              {confirmation ? (isConfirmed ? 'Booking Confirmed!' : 'Request received') : 'Book an appointment or rental slot'}
+              {confirmation
+                ? isConfirmed
+                  ? 'Booking Confirmed!'
+                  : 'Request received'
+                : selectedServices.length > 1
+                  ? `Book ${selectedServices.length} services`
+                  : 'Book an appointment or rental slot'}
             </h2>
           </div>
-          <button type="button" onClick={closeIfIdle} disabled={requestBusy} className="icon-button disabled:cursor-not-allowed disabled:opacity-50" aria-label="Close">
+          <button
+            type="button"
+            onClick={closeIfIdle}
+            disabled={requestBusy}
+            className="icon-button disabled:cursor-not-allowed disabled:opacity-50"
+            aria-label="Close"
+          >
             <X size={19} />
           </button>
         </div>
 
         {confirmation ? (
           <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
-            <div className={`grid h-16 w-16 place-items-center rounded-full ${isConfirmed ? 'bg-emerald-100 text-emerald-700' : isReceiptRejected || isReceiptUnverified ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'}`}>
-              {isConfirmed ? <Check size={27} /> : isReceiptRejected || isReceiptUnverified ? <AlertCircle size={27} /> : <Hourglass size={25} />}
+            <div
+              className={`grid h-16 w-16 place-items-center rounded-full ${
+                isConfirmed
+                  ? 'bg-emerald-100 text-emerald-700'
+                  : isReceiptRejected || isReceiptUnverified
+                    ? 'bg-rose-100 text-rose-700'
+                    : 'bg-amber-100 text-amber-800'
+              }`}
+            >
+              {isConfirmed ? (
+                <Check size={27} />
+              ) : isReceiptRejected || isReceiptUnverified ? (
+                <AlertCircle size={27} />
+              ) : (
+                <Hourglass size={25} />
+              )}
             </div>
-            <p className="eyebrow mt-6">{isConfirmed ? 'Booking confirmed' : isReceiptRejected ? 'Receipt not verified' : isReceiptUnverified ? 'Receipt needs a clearer image' : 'Pending owner confirmation'}</p>
+            <p className="eyebrow mt-6">
+              {isConfirmed
+                ? 'Booking confirmed'
+                : isReceiptRejected
+                  ? 'Receipt not verified'
+                  : isReceiptUnverified
+                    ? 'Receipt needs a clearer image'
+                    : 'Pending owner confirmation'}
+            </p>
             <h3 className="mt-2 font-display text-3xl font-bold">
-              {isConfirmed ? 'Booking Confirmed!' : isReceiptRejected ? 'Receipt Not Verified' : isReceiptUnverified ? 'Could Not Verify Receipt' : 'Pending Owner Confirmation'}
+              {isConfirmed
+                ? 'Booking Confirmed!'
+                : isReceiptRejected
+                  ? 'Receipt Not Verified'
+                  : isReceiptUnverified
+                    ? 'Could Not Verify Receipt'
+                    : 'Pending Owner Confirmation'}
             </h3>
-            <p className="mt-2 text-sm font-medium text-stone-600">{service.title}</p>
+            <p className="mt-2 text-sm font-medium text-stone-600">{confirmedSummaryTitle}</p>
             {replacingReceipt && progressStep && (
               <div className="mt-4 w-full">
                 <BookingProgressPanel step={progressStep} slow={slowRequest} replacement />
@@ -488,15 +408,38 @@ export default function BookingDrawer({
             )}
             {isConfirmed ? (
               <div role="status" className="mt-4 w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left text-sm leading-6 text-emerald-950">
-                <p className="font-semibold">Your deposit was verified automatically, and your booking is confirmed.</p>
+                <p className="font-semibold">
+                  {confirmation.verificationMessage ?? 'Your booking is confirmed.'}
+                </p>
+                {confirmation.qrDataUrl && (
+                  <div className="mt-3 rounded-xl bg-white p-3 text-center">
+                    <img
+                      src={confirmation.qrDataUrl}
+                      alt="Single-use QR check-in pass"
+                      width={180}
+                      height={180}
+                      className="mx-auto"
+                    />
+                  </div>
+                )}
                 {confirmation.qrPassUrl && (
-                  <a className="mt-3 inline-flex font-semibold underline underline-offset-4" href={confirmation.qrPassUrl} target="_blank" rel="noreferrer">
+                  <a
+                    className="mt-3 inline-flex font-semibold underline underline-offset-4"
+                    href={confirmation.qrPassUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
                     Open your QR check-in pass
                   </a>
                 )}
               </div>
             ) : isReceiptRejected || isReceiptUnverified ? (
-              <div role="alert" className={`mt-4 w-full rounded-2xl border-2 p-4 text-left text-sm leading-6 ${isReceiptRejected ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'}`}>
+              <div
+                role="alert"
+                className={`mt-4 w-full rounded-2xl border-2 p-4 text-left text-sm leading-6 ${
+                  isReceiptRejected ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'
+                }`}
+              >
                 <p className="font-bold">{confirmation.verificationMessage ?? 'This receipt could not be verified.'}</p>
                 {confirmation.bookingStatus === 'pending' && (
                   <>
@@ -515,9 +458,15 @@ export default function BookingDrawer({
                       type="button"
                       disabled={replacingReceipt || replacementUncertain}
                       onClick={() => replacementInput.current?.click()}
-                      className={`mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${isReceiptRejected ? 'bg-rose-700 hover:bg-rose-800' : 'bg-amber-800 hover:bg-amber-900'}`}
+                      className={`mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${
+                        isReceiptRejected ? 'bg-rose-700 hover:bg-rose-800' : 'bg-amber-800 hover:bg-amber-900'
+                      }`}
                     >
-                      {replacingReceipt ? 'Checking replacement…' : replacementUncertain ? 'Contact studio before retrying' : 'Re-upload Clearer Receipt'}
+                      {replacingReceipt
+                        ? 'Checking replacement…'
+                        : replacementUncertain
+                          ? 'Contact studio before retrying'
+                          : 'Re-upload Clearer Receipt'}
                     </button>
                     {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
                   </>
@@ -526,7 +475,7 @@ export default function BookingDrawer({
             ) : isReceiptPending ? (
               <div role="status" className="mt-4 w-full rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-left text-sm leading-6 text-amber-950">
                 <p className="font-semibold">
-                  {confirmation.verificationMessage ?? "We received your transfer notification. Because it doesn't include a full transaction ID or timestamp, the studio owner will confirm the transfer arrived and send your confirmation shortly."}
+                  {confirmation.verificationMessage ?? 'Your receipt is queued for studio review.'}
                 </p>
                 {confirmation.bookingStatus === 'pending' && (
                   <>
@@ -547,7 +496,11 @@ export default function BookingDrawer({
                       onClick={() => replacementInput.current?.click()}
                       className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-amber-800 px-5 font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
                     >
-                      {replacingReceipt ? 'Checking replacement…' : replacementUncertain ? 'Contact studio before retrying' : 'Upload a Clearer Receipt (Optional)'}
+                      {replacingReceipt
+                        ? 'Checking replacement…'
+                        : replacementUncertain
+                          ? 'Contact studio before retrying'
+                          : 'Upload a Clearer Receipt (Optional)'}
                     </button>
                     {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
                   </>
@@ -559,12 +512,41 @@ export default function BookingDrawer({
               </p>
             )}
             <div className="my-7 w-full rounded-2xl bg-white p-5 text-left text-sm">
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Date</span><span>{confirmation.date}</span></p>
-              <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Time</span><span>{confirmation.startTime}–{confirmation.endTime}</span></p>
-              <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Location</span><span>{confirmation.locationMode === 'home' ? 'Home service' : 'Studio'}</span></p>
-              <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Total</span><span>{formatPrice(confirmation.totalPrice)}</span></p>
-              <p className="mt-2 flex justify-between gap-4"><span className="text-stone-500">Deposit</span><span>{formatPrice(confirmation.depositRequired)}</span></p>
-              <p className="mt-2 flex justify-between gap-4 font-semibold"><span>Remaining balance</span><span>{formatPrice(Math.max(0, confirmation.totalPrice - confirmation.depositRequired))}</span></p>
+              <p className="flex justify-between gap-4">
+                <span className="text-stone-500">Date</span>
+                <span>{confirmation.date}</span>
+              </p>
+              <p className="mt-3 flex justify-between gap-4">
+                <span className="text-stone-500">Time</span>
+                <span>{confirmation.startTime}–{confirmation.endTime}</span>
+              </p>
+              {confirmation.specialistName && (
+                <p className="mt-3 flex justify-between gap-4">
+                  <span className="text-stone-500">Specialist</span>
+                  <span>{confirmation.specialistName}</span>
+                </p>
+              )}
+              <p className="mt-3 flex justify-between gap-4">
+                <span className="text-stone-500">Location</span>
+                <span>{confirmation.locationMode === 'home' ? 'Home service' : 'Studio'}</span>
+              </p>
+              <p className="mt-3 flex justify-between gap-4">
+                <span className="text-stone-500">Total</span>
+                <span>{formatCurrency(confirmation.totalPrice, confirmation.currency || activeCurrency)}</span>
+              </p>
+              <p className="mt-2 flex justify-between gap-4">
+                <span className="text-stone-500">Deposit</span>
+                <span>{formatCurrency(confirmation.depositRequired, confirmation.currency || activeCurrency)}</span>
+              </p>
+              <p className="mt-2 flex justify-between gap-4 font-semibold">
+                <span>Remaining balance</span>
+                <span>
+                  {formatCurrency(
+                    Math.max(0, confirmation.totalPrice - confirmation.depositRequired),
+                    confirmation.currency || activeCurrency,
+                  )}
+                </span>
+              </p>
             </div>
             {confirmation.locationMode === 'studio' && (
               <StudioLocationButtons
@@ -578,21 +560,150 @@ export default function BookingDrawer({
                 }}
               />
             )}
-            <a
-              className="primary-button w-full"
-              href={whatsappUrl}
-              target="_blank"
-              rel="noreferrer"
-            >
+            <a className="primary-button w-full" href={whatsappUrl} target="_blank" rel="noreferrer">
               Message {provider.name} on WhatsApp
             </a>
-            <button type="button" onClick={closeIfIdle} disabled={requestBusy} className="mt-4 text-sm text-stone-500 underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50">
+            <button
+              type="button"
+              onClick={closeIfIdle}
+              disabled={requestBusy}
+              className="mt-4 text-sm text-stone-500 underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
+            >
               Continue browsing
             </button>
           </div>
         ) : (
           <form id="booking-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
+              {/* Selected Services Summary & Remove */}
+              <div className="rounded-2xl bg-white p-4">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <p className="font-display text-xl">
+                      {selectedServices.length === 1
+                        ? selectedServices[0].title
+                        : `${selectedServices.length} Services Selected`}
+                    </p>
+                    <p className="mt-1 text-xs capitalize text-stone-500">
+                      {selectedServices.length === 1 ? `${categoryLabel(selectedServices[0].category)} · ` : ''}
+                      {formatDurationLabel(quote.totalDurationMinutes)} total duration
+                      {quote.combinedBufferMinutes > 0 ? ` · ${quote.combinedBufferMinutes}m prep` : ''}
+                    </p>
+                  </div>
+                  <p className="shrink-0 text-right text-sm font-semibold">
+                    {formatCurrency(quote.totalPrice, activeCurrency)}
+                  </p>
+                </div>
+
+                {selectedServices.length > 1 && (
+                  <ul className="mt-3 divide-y divide-stone-100 border-t border-stone-100 pt-2">
+                    {selectedServices.map((entry) => {
+                      const line = servicePriceLines(provider, entry).find((item) => item.currency === activeCurrency)
+                        ?? servicePriceLines(provider, entry)[0];
+                      return (
+                        <li key={entry.$id} className="flex items-center justify-between gap-2 py-2 text-xs">
+                          <span className="truncate font-medium text-stone-800">
+                            {entry.title} ({formatDurationLabel(entry.durationMinutes)})
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <span className="text-stone-600">{line ? formatCurrency(line.amount, line.currency) : ''}</span>
+                            <button
+                              type="button"
+                              onClick={() => handleRemove(entry.$id)}
+                              aria-label={`Remove ${entry.title}`}
+                              className="rounded-full p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+
+                {currencyLines.length > 1 && (
+                  <div className="mt-3 flex items-center gap-2 border-t border-stone-100 pt-3">
+                    <span className="text-xs font-semibold text-stone-600">Currency:</span>
+                    {currencyLines.map((line) => (
+                      <button
+                        key={line.currency}
+                        type="button"
+                        aria-pressed={activeCurrency === line.currency}
+                        onClick={() => setCurrency(line.currency)}
+                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                          activeCurrency === line.currency
+                            ? 'bg-[#271d1a] text-white'
+                            : 'border border-stone-200 bg-stone-50 text-stone-700'
+                        }`}
+                      >
+                        {line.currency}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                <div className="mt-4 space-y-2 border-t border-stone-100 pt-3 text-xs">
+                  <p className="flex justify-between gap-2">
+                    <span className="text-stone-500">Service / rental total</span>
+                    <span className="text-right font-medium">{formatCurrency(quote.totalPrice, activeCurrency)}</span>
+                  </p>
+                  <p className="flex justify-between gap-2">
+                    <span className="text-stone-500">Deposit to hold slot</span>
+                    <span className="text-right font-semibold">{formatCurrency(quote.depositRequired, activeCurrency)}</span>
+                  </p>
+                  <p className="flex justify-between gap-2 font-semibold">
+                    <span>Remaining balance</span>
+                    <span className="text-right">{formatCurrency(quote.balanceDue, activeCurrency)}</span>
+                  </p>
+                </div>
+
+                {quote.depositRequired > 0 && (provider.instapayHandle || provider.vodafoneCashNumber || provider.bankakAccount) && (
+                  <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
+                    <p className="font-semibold">Deposit payment details</p>
+                    {provider.instapayHandle && <p className="mt-1">InstaPay: {provider.instapayHandle}</p>}
+                    {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: {provider.vodafoneCashNumber}</p>}
+                    {provider.bankakAccount && <p className="mt-1">Bankak: {provider.bankakAccount}</p>}
+                    <p className="mt-2 text-[10px] leading-4">Send the deposit and upload the receipt to request confirmation of your slot.</p>
+                  </div>
+                )}
+              </div>
+
+              {specialists.length > 0 && (
+                <section className="rounded-2xl border border-stone-200 bg-white p-4">
+                  <p className="field-label flex items-center gap-2"><UserCheck size={14} /> Preferred specialist</p>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      aria-pressed={specialistId === 'any'}
+                      onClick={() => setSpecialistId('any')}
+                      className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                        specialistId === 'any'
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'border border-stone-200 bg-stone-50 text-stone-700'
+                      }`}
+                    >
+                      Any available
+                    </button>
+                    {specialists.map((member) => (
+                      <button
+                        key={member.$id}
+                        type="button"
+                        aria-pressed={specialistId === member.$id}
+                        onClick={() => setSpecialistId(member.$id)}
+                        className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                          specialistId === member.$id
+                            ? 'bg-[var(--accent)] text-white'
+                            : 'border border-stone-200 bg-stone-50 text-stone-700'
+                        }`}
+                      >
+                        {member.name}
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+
               <section className="rounded-2xl border border-stone-200 bg-white p-4">
                 <p className="field-label flex items-center gap-2"><CalendarDays size={14} /> Select Date & Time Slot</p>
                 <label htmlFor="booking-date" className="sr-only">Appointment or pickup date</label>
@@ -609,10 +720,10 @@ export default function BookingDrawer({
 
                 <fieldset className="mt-4">
                   <legend className="field-label flex items-center gap-2">
-                    <Clock3 size={14} /> Available appointment / pickup slots
+                    <Clock3 size={14} /> Available slots ({formatDurationLabel(quote.totalDurationMinutes)})
                   </legend>
                   {availabilityLoading ? (
-                    <p className="flex items-center gap-2 py-3 text-sm text-stone-500"><LoaderCircle className="animate-spin" size={16} /> Checking availability…</p>
+                    <p className="py-3 text-sm text-stone-500">Checking availability…</p>
                   ) : availabilityError ? (
                     <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{availabilityError}</p>
                   ) : slots.length === 0 ? (
@@ -623,7 +734,7 @@ export default function BookingDrawer({
                     <>
                       {availableSlots.length === 0 && (
                         <p className="mb-3 rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
-                          This date is full. Please choose another day or contact the provider.
+                          No continuous {formatDurationLabel(quote.totalDurationMinutes)} slots are free on this date. Please choose another day.
                         </p>
                       )}
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -654,33 +765,6 @@ export default function BookingDrawer({
                 </fieldset>
               </section>
 
-              <div className="rounded-2xl bg-white p-4">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <p className="font-display text-xl">{service.title}</p>
-                    <p className="mt-1 text-xs capitalize text-stone-500">
-                      {categoryLabel(service.category)} · {service.durationMinutes} min slot
-                      {service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}
-                    </p>
-                  </div>
-                  <p className="shrink-0 text-right text-sm font-semibold">{priceLines.map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</p>
-                </div>
-                <div className="mt-4 space-y-2 border-t border-stone-100 pt-3 text-xs">
-                  <p className="flex justify-between gap-2"><span className="text-stone-500">Service / rental total</span><span className="text-right">{priceLines.map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</span></p>
-                  <p className="flex justify-between gap-2"><span className="text-stone-500">Deposit to hold slot</span><span className="text-right">{priceLines.map(x=>formatCurrency(Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</span></p>
-                  <p className="flex justify-between gap-2 font-semibold"><span>Remaining balance</span><span className="text-right">{priceLines.map(x=>formatCurrency(x.amount-Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</span></p>
-                </div>
-                {(provider.instapayHandle || provider.vodafoneCashNumber || provider.bankakAccount) && (
-                  <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
-                    <p className="font-semibold">Deposit payment details</p>
-                    {provider.instapayHandle && <p className="mt-1">InstaPay: {provider.instapayHandle}</p>}
-                    {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: {provider.vodafoneCashNumber}</p>}
-                    {provider.bankakAccount && <p className="mt-1">Bankak: {provider.bankakAccount}</p>}
-                    <p className="mt-2 text-[10px] leading-4">Send the deposit and upload the receipt to request confirmation of your slot.</p>
-                  </div>
-                )}
-              </div>
-
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
                   <label htmlFor="booking-client-name" className="field-label">Full name</label>
@@ -695,11 +779,25 @@ export default function BookingDrawer({
               <fieldset>
                 <legend className="field-label">Appointment or rental location</legend>
                 <div className="grid grid-cols-2 gap-2">
-                  <button type="button" aria-pressed={locationMode === 'studio'} onClick={() => setLocationMode('studio')} className={`rounded-xl border px-3 py-3 text-sm ${locationMode === 'studio' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'}`}>
+                  <button
+                    type="button"
+                    aria-pressed={locationMode === 'studio'}
+                    onClick={() => setLocationMode('studio')}
+                    className={`rounded-xl border px-3 py-3 text-sm ${
+                      locationMode === 'studio' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'
+                    }`}
+                  >
                     Studio
                   </button>
                   {provider.offersHomeService && (
-                    <button type="button" aria-pressed={locationMode === 'home'} onClick={() => setLocationMode('home')} className={`rounded-xl border px-3 py-3 text-sm ${locationMode === 'home' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'}`}>
+                    <button
+                      type="button"
+                      aria-pressed={locationMode === 'home'}
+                      onClick={() => setLocationMode('home')}
+                      className={`rounded-xl border px-3 py-3 text-sm ${
+                        locationMode === 'home' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'
+                      }`}
+                    >
                       Home service
                     </button>
                   )}
@@ -727,14 +825,16 @@ export default function BookingDrawer({
                 )}
               </fieldset>
 
-              <div>
-                <label htmlFor="booking-receipt" className="field-label flex items-center gap-2"><Upload size={14} /> Deposit receipt (optional)</label>
-                <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
-                <p className="mt-1.5 text-[10px] text-stone-500">Common image formats or PDF, up to 20 MB.</p>
-              </div>
+              {quote.depositRequired > 0 && (
+                <div>
+                  <label htmlFor="booking-receipt" className="field-label flex items-center gap-2"><Upload size={14} /> Deposit receipt (optional)</label>
+                  <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
+                  <p className="mt-1.5 text-[10px] text-stone-500">Common image formats or PDF, up to 20 MB.</p>
+                </div>
+              )}
 
               <div>
-                <label htmlFor="booking-notes" className="field-label">Notes (optional)</label>
+                <label htmlFor="booking-notes" className="field-label">Prep notes (optional)</label>
                 <textarea id="booking-notes" name="notes" rows={2} className="field-input" placeholder="Anything you would like the provider to know?" />
               </div>
             </div>
@@ -751,9 +851,19 @@ export default function BookingDrawer({
                 disabled={submitting || submissionUncertain || availabilityLoading || Boolean(availabilityError) || !availableSlots.length}
                 className="primary-button w-full disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {submissionUncertain ? 'Contact studio before retrying' : submitting ? 'Processing booking…' : 'Send booking request'}
+                {submissionUncertain
+                  ? 'Contact studio before retrying'
+                  : submitting
+                    ? 'Processing booking…'
+                    : quote.depositRequired === 0
+                      ? 'Confirm appointment'
+                      : 'Send booking request'}
               </button>
-              <p className="mt-2 text-center text-[10px] text-stone-500">Your appointment or rental request stays pending until the provider confirms it.</p>
+              <p className="mt-2 text-center text-[10px] text-stone-500">
+                {quote.depositRequired === 0
+                  ? 'No deposit needed today — your appointment confirms right away.'
+                  : 'Your appointment or rental request stays pending until the provider confirms it.'}
+              </p>
             </div>
           </form>
         )}

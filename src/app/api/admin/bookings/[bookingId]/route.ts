@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } from '@/lib/adminAuth';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
-import type { Booking, BookingStatus, DepositStatus } from '@/types/booking';
+import type { Booking, BookingStatus, DepositStatus, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
+import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
 
 const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
@@ -59,8 +60,13 @@ export async function PATCH(
       existing.bookingDate !== booking.bookingDate || existing.startTime !== booking.startTime || existing.endTime !== booking.endTime;
     if (statusOrScheduleChanged && existing.telegramChatId && context.provider.telegramBotToken) {
       try {
-        const service = await tablesDB.getRow<import('@/types/booking').Service & Models.Row>(databaseId, 'services', booking.serviceId);
-        await notifyTelegramBookingStatusChange(context.provider, existing, booking, service);
+        const service = await tablesDB.getRow<Service & Models.Row>(databaseId, 'services', booking.serviceId);
+        const parsed = parseBookingNotes(booking.notes, [service], booking.serviceId);
+        const summaryService: Service = {
+          ...service,
+          title: parsed.serviceNames.join(' + ') || service.title,
+        };
+        await notifyTelegramBookingStatusChange(context.provider, existing, booking, summaryService);
       } catch (notificationError) {
         console.error('[admin-booking] Status changed but Telegram notification failed.', {
           providerId: context.provider.$id,

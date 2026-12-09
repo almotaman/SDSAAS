@@ -6,6 +6,11 @@ import { notifyTelegramBookingStatusChange, sendTelegramBookingConfirmation } fr
 import { calculateDepositAmount, generateAvailableTimeSlots, type Booking, type Provider, type Service } from '@/types/booking';
 import { servicePriceLines } from '@/lib/currencyPricing';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import {
+  buildCompositeSlotService,
+  parseBookingNotes,
+  resolveSelectedServices,
+} from '@/lib/multiServiceBooking';
 import { isValidAppwriteId, isValidProviderSlug } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { getProviderAccessState } from '@/lib/subscription';
@@ -35,10 +40,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const chatId = String(user.id);
 
     if (action === 'list') {
-      const rows = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [Query.equal('providerId', provider.$id)]);
+      const [rows, providerServices] = await Promise.all([
+        listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [
+          Query.equal('providerId', provider.$id),
+        ]),
+        listAllRows<Service & Models.Row>(app.tablesDB, app.databaseId, 'services', [
+          Query.equal('providerId', provider.$id),
+          Query.select(['$id', 'title', 'durationMinutes']),
+        ]),
+      ]);
       const bookings = rows.filter((row) => row.telegramUserId === telegramUserId && row.bookingDate >= cairoToday() && (row.bookingStatus === 'pending' || row.bookingStatus === 'confirmed'))
         .sort((a, b) => `${a.bookingDate} ${a.startTime}`.localeCompare(`${b.bookingDate} ${b.startTime}`));
-      return NextResponse.json({ bookings: bookings.map(({ $id, bookingDate, startTime, endTime, bookingStatus, serviceId }) => ({ $id, bookingDate, startTime, endTime, bookingStatus, serviceId })) });
+      return NextResponse.json({
+        bookings: bookings.map((row) => {
+          const parsed = parseBookingNotes(row.notes, providerServices, row.serviceId);
+          return {
+            $id: row.$id,
+            bookingDate: row.bookingDate,
+            startTime: row.startTime,
+            endTime: row.endTime,
+            bookingStatus: row.bookingStatus,
+            serviceId: row.serviceId,
+            serviceIds: parsed.serviceIds,
+            serviceTitle: parsed.serviceNames.join(' + ') || undefined,
+          };
+        }),
+      });
     }
 
     if (action === 'cancel') {
@@ -100,21 +127,35 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       }
       if (rescheduleBooking.serviceId !== service.$id) return NextResponse.json({ error: 'Choose the service from your existing booking.' }, { status: 400 });
     }
-    const bookings = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [
-      Query.equal('providerId', provider.$id), Query.equal('bookingDate', bookingDate),
+    const [bookings, services] = await Promise.all([
+      listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [
+        Query.equal('providerId', provider.$id),
+        Query.equal('bookingDate', bookingDate),
+      ]),
+      listAllRows<Service & Models.Row>(app.tablesDB, app.databaseId, 'services', [
+        Query.equal('providerId', provider.$id),
+      ]),
     ]);
-    const services = await listAllRows<Service & Models.Row>(app.tablesDB, app.databaseId, 'services', [Query.equal('providerId', provider.$id)]);
+    const parsedEdit = rescheduleBooking ? parseBookingNotes(rescheduleBooking.notes, services, rescheduleBooking.serviceId) : null;
+    const slotTargetServices = parsedEdit?.serviceIds.length
+      ? resolveSelectedServices(provider.$id, services, parsedEdit.serviceIds) ?? [service]
+      : [service];
+    const slotService = buildCompositeSlotService(slotTargetServices);
     const available = generateAvailableTimeSlots({
-      provider, service, date: bookingDate, workingHours: WORKING_HOURS,
+      provider, service: slotService, date: bookingDate, workingHours: WORKING_HOURS,
       bookings: bookings.filter((row) => row.$id !== rescheduleBooking?.$id),
       bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])),
     }).some((slot) => slot.startTime === startTime);
     if (!available) return NextResponse.json({ error: 'That slot is no longer available. Choose another time.' }, { status: 409 });
 
     if (rescheduleBooking) {
-      const endTime = generateAvailableTimeSlots({ provider, service, date: bookingDate, workingHours: WORKING_HOURS, bookings: bookings.filter((row) => row.$id !== rescheduleBooking!.$id), bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])) }).find((slot) => slot.startTime === startTime)!.endTime;
+      const endTime = generateAvailableTimeSlots({ provider, service: slotService, date: bookingDate, workingHours: WORKING_HOURS, bookings: bookings.filter((row) => row.$id !== rescheduleBooking!.$id), bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])) }).find((slot) => slot.startTime === startTime)!.endTime;
       const rescheduled = await app.tablesDB.updateRow<Booking & Models.Row>({ databaseId: app.databaseId, tableId: 'bookings', rowId: rescheduleBooking.$id, data: { bookingDate, startTime, endTime } });
-      await notifyTelegramBookingStatusChange(provider, rescheduleBooking, rescheduled, service);
+      const summaryService: Service = {
+        ...service,
+        title: parsedEdit?.serviceNames.join(' + ') || service.title,
+      };
+      await notifyTelegramBookingStatusChange(provider, rescheduleBooking, rescheduled, summaryService);
       return NextResponse.json({ ok: true, close: true });
     }
 

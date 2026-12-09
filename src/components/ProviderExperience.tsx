@@ -1,14 +1,21 @@
 'use client';
 
-import { ArrowDown, ArrowUpRight, CalendarDays, Instagram, LoaderCircle, MessageCircle } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Instagram, LoaderCircle, MessageCircle, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import type { ProviderCatalog } from '@/lib/appwriteServer';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 
 const BookingDrawer = dynamic(() => import('@/components/BookingDrawer'), { ssr: false });
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
+import {
+  computeMultiServiceQuote,
+  formatDurationLabel,
+  resolveAvailableCurrencyLines,
+  type PublicSpecialist,
+} from '@/lib/multiServiceBooking';
 import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialLinks';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
@@ -53,9 +60,11 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const [provider, setProvider] = useState<Provider | null>(initialCatalog?.provider ?? null);
   const [services, setServices] = useState<Service[]>(initialCatalog?.services ?? []);
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>(initialCatalog?.portfolio ?? []);
+  const [specialists, setSpecialists] = useState<PublicSpecialist[]>(initialCatalog?.specialists ?? []);
   const [category, setCategory] = useState('__all_work__');
   const [serviceCategory, setServiceCategory] = useState('__all_services__');
-  const [selectedService, setSelectedService] = useState<Service | null>(null);
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [loading, setLoading] = useState(!initialCatalog);
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
@@ -78,6 +87,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           provider?: Provider;
           services?: Service[];
           portfolio?: PortfolioItem[];
+          specialists?: PublicSpecialist[];
           error?: string;
         };
         if (!response.ok) throw new Error(result.error ?? 'Could not load this provider.');
@@ -86,6 +96,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
         if (cancelled) return;
         setProvider(result.provider);
         setServices(result.services ?? []);
+        setSpecialists(result.specialists ?? []);
         setPortfolio(
           (result.portfolio ?? [])
             .filter((item) => item.imageUrl)
@@ -133,6 +144,20 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
       : orderedServices.filter((service) => service.category === serviceCategory),
     [orderedServices, serviceCategory],
   );
+  const selectedServices = useMemo(
+    () => selectedIds.map((id) => services.find((item) => item.$id === id)).filter((item): item is Service => Boolean(item)),
+    [selectedIds, services],
+  );
+  const selectionQuote = useMemo(() => {
+    if (!provider || selectedServices.length === 0) return null;
+    const lines = resolveAvailableCurrencyLines(provider, selectedServices);
+    const preferred = lines[0]?.currency;
+    try {
+      return computeMultiServiceQuote(provider, selectedServices, preferred);
+    } catch {
+      return computeMultiServiceQuote(provider, selectedServices);
+    }
+  }, [provider, selectedServices]);
 
   if (loading) {
     return (
@@ -175,8 +200,26 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const heroImage = featuredImage ? getOptimizedStorageImageUrl(featuredImage, { width: 1400 }) : '';
   const heroImageSrcSet = featuredImage ? responsiveStorageSrcSet(featuredImage, [700, 1400]) : undefined;
 
+  function toggleService(entry: Service) {
+    if (access.isExpired) return;
+    setSelectedIds((current) =>
+      current.includes(entry.$id) ? current.filter((id) => id !== entry.$id) : [...current, entry.$id],
+    );
+  }
+
+  function handleCardKeyDown(event: KeyboardEvent<HTMLElement>, entry: Service) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      toggleService(entry);
+    }
+  }
+
+  function removeSelectedService(id: string) {
+    setSelectedIds((current) => current.filter((item) => item !== id));
+  }
+
   return (
-    <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+    <main className={`min-h-screen bg-paper text-ink ${selectedServices.length > 0 ? 'pb-28' : ''}`} style={{ '--accent': provider.accentColor } as React.CSSProperties}>
       {access.isExpired && <div role="status" className="bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-950">This studio is temporarily not accepting online bookings</div>}
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
@@ -283,6 +326,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
         <div className="mb-8">
           <p className="eyebrow">Appointments & rentals</p>
           <h2 className="section-title">Choose your service or rental slot.</h2>
+          <p className="mt-2 text-sm text-stone-600">Tap any card to combine one or multiple services into a single appointment.</p>
         </div>
         {services.length === 0 ? (
           <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-600">There are no active appointments or rentals available right now.</div>
@@ -297,36 +341,78 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
               ))}
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {visibleServices.map((service) => (
-              <article key={service.$id} className="overflow-hidden rounded-3xl bg-white">
-                <Link
-                  href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}
-                  className="block transition hover:bg-rose-50/40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent)]"
-                  aria-label={`View details for ${service.title}`}
-                >
-                  <div className="aspect-[1.2/1] bg-stone-100">
-                    {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} width={700} height={583} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{categoryLabel(service.category)}</div>}
-                  </div>
-                  <div className="px-5 pt-5">
-                    <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{categoryLabel(service.category)}</p>
-                    <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
-                    <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
-                  </div>
-                </Link>
+            {visibleServices.map((service) => {
+              const isSelected = selectedIds.includes(service.$id);
+              return (
+              <article
+                key={service.$id}
+                role="button"
+                tabIndex={access.isExpired ? -1 : 0}
+                aria-pressed={isSelected}
+                aria-disabled={access.isExpired}
+                onClick={() => toggleService(service)}
+                onKeyDown={(event) => handleCardKeyDown(event, service)}
+                className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+                  isSelected
+                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] bg-rose-50/15 shadow-md'
+                    : 'border-stone-200/80 hover:border-stone-300'
+                }`}
+              >
+                <div className="relative aspect-[1.2/1] bg-stone-100">
+                  {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} width={700} height={583} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{categoryLabel(service.category)}</div>}
+                  <span
+                    aria-hidden="true"
+                    className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
+                      isSelected
+                        ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                        : 'border-white/80 bg-white/90 text-transparent'
+                    }`}
+                  >
+                    <Check size={15} />
+                  </span>
+                </div>
+                <div className="px-5 pt-5">
+                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{categoryLabel(service.category)}</p>
+                  <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
+                  <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
+                </div>
                 <div className="px-5 pb-5">
                   <div className="mt-4 space-y-1 text-xs text-stone-600">
-                    <p>{service.durationMinutes} min slot{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}</p>
+                    <p className="flex items-center gap-1.5"><Clock3 size={13} /> {formatDurationLabel(service.durationMinutes)} slot{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}</p>
                     <p>Deposit to hold slot: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
                   </div>
-                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-stone-100 pt-4">
+                  <div
+                    className="mt-5 flex items-center justify-between gap-2 border-t border-stone-100 pt-4"
+                    onClick={(event) => event.stopPropagation()}
+                    onKeyDown={(event) => event.stopPropagation()}
+                  >
                     <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')} <span className="font-normal text-stone-600">total</span></span>
-                    <button type="button" disabled={access.isExpired} onClick={() => setSelectedService(service)} className="inline-flex items-center gap-2 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-semibold text-white transition hover:brightness-90 disabled:cursor-not-allowed disabled:opacity-50">
-                      {service.category.endsWith('_rental') ? 'Reserve rental slot' : 'Book appointment'} <ArrowUpRight size={14} />
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}
+                        className="rounded-full border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+                      >
+                        Details
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={access.isExpired}
+                        aria-pressed={isSelected}
+                        onClick={() => toggleService(service)}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                          isSelected
+                            ? 'bg-stone-900 text-white'
+                            : 'bg-[var(--accent)] text-white hover:brightness-90'
+                        }`}
+                      >
+                        {isSelected ? <><Check size={13} /> Selected</> : <>Select <ArrowUpRight size={13} /></>}
+                      </button>
+                    </div>
                   </div>
                 </div>
               </article>
-            ))}
+              );
+            })}
             </div>
           </>
         )}
@@ -338,13 +424,49 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
         <p className="mt-3"><a href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Contact on WhatsApp <ArrowUpRight size={12} /></a></p>
       </footer>
 
-      {selectedService && (
+      {selectedServices.length >= 1 && selectionQuote && !drawerOpen && (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] backdrop-blur-xl sm:px-8">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ink">
+                {selectedServices.length} service{selectedServices.length > 1 ? 's' : ''} · {formatDurationLabel(selectionQuote.totalDurationMinutes)}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-stone-600">
+                Total <b>{formatCurrency(selectionQuote.totalPrice, selectionQuote.currency || 'SDG')}</b> · Deposit now{' '}
+                <b>{formatCurrency(selectionQuote.depositRequired, selectionQuote.currency || 'SDG')}</b>
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedIds([])}
+                aria-label="Clear selected services"
+                className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              >
+                <X size={13} /> Clear
+              </button>
+              <button
+                type="button"
+                disabled={access.isExpired}
+                onClick={() => setDrawerOpen(true)}
+                className="primary-button min-h-10 px-5 text-xs"
+              >
+                Continue to Book
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {drawerOpen && selectedServices.length > 0 && (
         <BookingDrawer
-          key={selectedService.$id}
+          key={selectedIds.join(',')}
           provider={provider}
-          service={selectedService}
+          services={selectedServices}
+          specialists={specialists}
           open
-          onClose={() => setSelectedService(null)}
+          onClose={() => setDrawerOpen(false)}
+          onRemoveService={removeSelectedService}
         />
       )}
     </main>
