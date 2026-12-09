@@ -128,6 +128,7 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
   approved: boolean;
   transactionRef: string | null;
   note: string;
+  userMessage: string;
 }> {
   let analysis: ReceiptAnalysis;
   try {
@@ -144,6 +145,7 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
       approved: false,
       transactionRef: null,
       note: truncateCodePoints(note, 1000),
+      userMessage: 'We could not verify the transfer automatically.',
     };
   }
 
@@ -160,7 +162,12 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
         (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),
       );
     } catch {
-      return { approved: false, transactionRef, note: 'Could not check whether this transaction reference was used before.' };
+      return {
+        approved: false,
+        transactionRef,
+        note: 'Could not check whether this transaction reference was used before.',
+        userMessage: 'We could not verify the transfer automatically.',
+      };
     }
   }
 
@@ -179,5 +186,14 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
   const note = duplicate
     ? 'This transaction reference has already been used on a confirmed booking.'
     : analysis.reason;
-  return { approved, transactionRef, note: truncateCodePoints(note, 1000) };
+  const userMessage = duplicate
+    ? 'Transaction reference could not be verified.'
+    : !analysis.isValidReceipt || !analysis.isSuccessfulTransfer
+      ? 'The image does not appear to be a valid transfer receipt.'
+      : !analysis.amountMatches || !analysis.recipientMatches || analysis.extractedCurrency !== input.currency
+        ? 'Transfer amount or recipient details did not match.'
+        : !transactionRef || !analysis.timestampIsAfterBooking || analysis.confidence !== 'high'
+          ? 'Transaction reference could not be verified.'
+          : 'We could not verify the transfer automatically.';
+  return { approved, transactionRef, note: truncateCodePoints(note, 1000), userMessage };
 }

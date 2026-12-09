@@ -17,6 +17,7 @@ import {
 import type { Models } from 'node-appwrite';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
 import { getProviderAccessState } from '@/lib/subscription';
+import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 const RECEIPT_EXTENSIONS = new Set([
@@ -39,6 +40,7 @@ function isValidText(value: string, maximumLength: number): boolean {
 
 export async function POST(request: Request) {
   let uploadedFileId: string | undefined;
+  let bookingCreated = false;
   try {
     const contentLength = Number(request.headers.get('content-length') ?? 0);
     if (contentLength > MAX_RECEIPT_SIZE + 1024 * 1024) {
@@ -176,6 +178,91 @@ export async function POST(request: Request) {
       rowId: ID.unique(),
       data: bookingData,
     });
+    bookingCreated = true;
+
+    let bookingStatus: Booking['bookingStatus'] = 'pending';
+    let depositStatus: Booking['depositStatus'] = uploadedFileId ? 'pending_review' : 'unpaid';
+    let verificationMessage: string | undefined;
+    if (receipt && uploadedFileId) {
+      const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
+      const currency = currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
+      let aiResult = {
+        approved: false,
+        transactionRef: null as string | null,
+        note: 'Automatic verification was not performed for this receipt. Manual review is required.',
+        userMessage: 'We could not verify the transfer automatically.',
+      };
+
+      if (receipt.type.startsWith('image/')) {
+        try {
+          aiResult = await verifyDepositReceiptWithAI({
+            imageBuffer: Buffer.from(await receipt.arrayBuffer()),
+            mimeType: receipt.type,
+            expectedAmount: depositRequired,
+            currency,
+            bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
+            studioPaymentHandles: {
+              instapay: provider.instapayHandle,
+              vodafoneCash: provider.vodafoneCashNumber,
+              bankak: provider.bankakAccount,
+            },
+            bookingId: booking.$id,
+          });
+        } catch (verificationError) {
+          console.error('[bookings] Receipt verification could not be completed.', {
+            bookingId: booking.$id,
+            error: verificationError,
+          });
+          aiResult = {
+            approved: false,
+            transactionRef: null,
+            note: verificationError instanceof Error ? verificationError.message : 'Receipt verification could not be completed.',
+            userMessage: 'We could not verify the transfer automatically.',
+          };
+        }
+      }
+
+      try {
+        const latest = await tablesDB.getRow<Booking & Models.Row>(databaseId, 'bookings', booking.$id);
+        if (latest.bookingStatus === 'pending') {
+          const autoApproved = provider.autoApproveDeposits === true && aiResult.approved;
+          bookingStatus = autoApproved ? 'confirmed' : 'pending';
+          depositStatus = autoApproved ? 'verified' : 'pending_review';
+          const updated = await tablesDB.updateRow<Booking & Models.Row>({
+            databaseId,
+            tableId: 'bookings',
+            rowId: booking.$id,
+            data: {
+              bookingStatus,
+              depositStatus,
+              ...(autoApproved ? { qrStatus: 'active' as const } : {}),
+              aiVerificationNote: `${aiResult.approved ? 'AI_APPROVED' : 'AI_REJECTED'}: ${aiResult.note}`.slice(0, 1000),
+              ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
+            },
+          });
+          bookingStatus = updated.bookingStatus;
+          depositStatus = updated.depositStatus;
+        } else {
+          bookingStatus = latest.bookingStatus;
+          depositStatus = latest.depositStatus;
+        }
+      } catch (verificationUpdateError) {
+        console.error('[bookings] Receipt was saved but verification status could not be updated.', {
+          bookingId: booking.$id,
+          error: verificationUpdateError,
+        });
+      }
+
+      if (bookingStatus === 'confirmed' && depositStatus === 'verified') {
+        verificationMessage = 'Your receipt was verified and your booking is confirmed.';
+      } else if (aiResult.approved) {
+        verificationMessage = `Your receipt was verified and is queued for ${provider.name} to review. We will update you when the booking is confirmed.`;
+      } else if (receipt.type === 'application/pdf') {
+        verificationMessage = `Your receipt is queued for ${provider.name} to review. Please wait for the studio team to update you.`;
+      } else {
+        verificationMessage = `${aiResult.userMessage} Please send a clearer transfer screenshot showing the amount, recipient, and transaction reference, or wait for the ${provider.name} team to review it manually.`;
+      }
+    }
 
     return NextResponse.json({
       bookingId: booking.$id,
@@ -185,9 +272,12 @@ export async function POST(request: Request) {
       totalPrice: service.fullPrice,
       depositRequired,
       locationMode,
+      bookingStatus,
+      depositStatus,
+      ...(verificationMessage ? { verificationMessage } : {}),
     });
   } catch (error) {
-    if (uploadedFileId) {
+    if (uploadedFileId && !bookingCreated) {
       try {
         const { storage, receiptsBucketId } = getAppwriteServerServices();
         await storage.deleteFile(receiptsBucketId, uploadedFileId);

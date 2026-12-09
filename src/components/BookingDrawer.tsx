@@ -31,7 +31,9 @@ interface BookingConfirmation {
   locationMode: 'studio' | 'home';
   clientAddress?: string;
   clientName: string;
-  depositStatus: 'unpaid' | 'pending_review';
+  depositStatus: 'unpaid' | 'pending_review' | 'verified';
+  bookingStatus: 'pending' | 'confirmed';
+  verificationMessage?: string;
 }
 
 interface BookingResponse extends Omit<BookingConfirmation, 'date'> {
@@ -200,7 +202,9 @@ export default function BookingDrawer({
         locationMode: result.locationMode,
         clientAddress: locationMode === 'home' ? clientAddress : undefined,
         clientName,
-        depositStatus: receiptFile ? 'pending_review' : 'unpaid',
+        depositStatus: result.depositStatus,
+        bookingStatus: result.bookingStatus,
+        verificationMessage: result.verificationMessage,
       });
     } catch (submitError) {
       setError(getErrorMessage(submitError));
@@ -219,7 +223,7 @@ export default function BookingDrawer({
           endTime: confirmation.endTime,
           totalPrice: confirmation.totalPrice,
           depositRequired: confirmation.depositRequired,
-          bookingStatus: 'pending',
+          bookingStatus: confirmation.bookingStatus,
           depositStatus: confirmation.depositStatus,
           locationMode: confirmation.locationMode,
           clientAddress: confirmation.clientAddress,
@@ -259,8 +263,11 @@ export default function BookingDrawer({
             <div className="grid h-16 w-16 place-items-center rounded-full bg-[var(--accent)] text-white">
               <Check size={27} />
             </div>
-            <p className="eyebrow mt-6">Pending confirmation</p>
+            <p className="eyebrow mt-6">{confirmation.bookingStatus === 'confirmed' ? 'Booking confirmed' : 'Pending confirmation'}</p>
             <h3 className="mt-2 font-display text-3xl">{service.title}</h3>
+            <p className="mt-3 max-w-md text-sm leading-6 text-stone-600">
+              {confirmation.verificationMessage ?? 'Your booking request has been sent to the studio for confirmation.'}
+            </p>
             <div className="my-7 w-full rounded-2xl bg-white p-5 text-left text-sm">
               <p className="flex justify-between gap-4"><span className="text-stone-500">Date</span><span>{confirmation.date}</span></p>
               <p className="mt-3 flex justify-between gap-4"><span className="text-stone-500">Time</span><span>{confirmation.startTime}–{confirmation.endTime}</span></p>

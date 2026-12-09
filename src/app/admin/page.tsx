@@ -3,14 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Account } from 'appwrite';
+import { Account, Channel } from 'appwrite';
 import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
-import { calculateDepositAmount, type Booking, type PortfolioItem, type Provider, type Service } from '@/types/booking';
+import { calculateDepositAmount, type Booking, type BookingStatus, type PortfolioItem, type Provider, type Service } from '@/types/booking';
 import AdminBilling from '@/components/AdminBilling';
 import { getProviderAccessState } from '@/lib/subscription';
 import BookingQrScanner from '@/components/BookingQrScanner';
@@ -246,12 +246,18 @@ export default function AdminDashboardPage() {
     if (!data) return;
     let active = true;
     const { client, databaseId } = getAppwriteServices();
-    const unsubscribe = client.subscribe(
-      `databases.${databaseId}.collections.bookings.documents`,
-      () => {
-        if (active) void refreshScheduleSilently();
-      },
-    );
+    let unsubscribe = () => {};
+    try {
+      unsubscribe = client.subscribe(
+        Channel.tablesdb(databaseId).table('bookings').row(),
+        () => {
+          if (active) void refreshScheduleSilently();
+        },
+      );
+    } catch (realtimeError) {
+      // The periodic no-store refresh below remains the fallback if Realtime is unavailable.
+      console.warn('Bookings Realtime subscription could not be opened; using schedule polling.', realtimeError);
+    }
     const intervalId = window.setInterval(() => {
       if (!document.hidden) void refreshScheduleSilently();
     }, 10_000);
@@ -1770,6 +1776,28 @@ function BookingDetails({
           <a href={whatsapp} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-center text-base font-bold text-white hover:bg-emerald-700">
             <MessageCircle size={19} /> Send WhatsApp Reminder
           </a>
+          <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4">
+            <label htmlFor="booking-manual-status" className="block text-sm font-bold text-stone-900">Appointment status</label>
+            <select
+              id="booking-manual-status"
+              value={booking.bookingStatus}
+              disabled={busy}
+              onChange={(event) => {
+                const nextStatus = event.target.value as BookingStatus;
+                if (nextStatus === 'cancelled' || nextStatus === 'completed') setPendingAction(nextStatus);
+                else if (nextStatus !== booking.bookingStatus) onAction({ bookingStatus: nextStatus });
+              }}
+              className="field-input mt-2 min-h-12"
+            >
+              <option value="pending">Pending</option>
+              <option value="confirmed">Confirmed</option>
+              <option value="checked_in">Checked In</option>
+              <option value="completed">Completed</option>
+              <option value="cancelled">Cancelled</option>
+              <option value="expired">Expired</option>
+            </select>
+            <p className="mt-2 text-xs leading-5 text-stone-600">Cancelled bookings remain in your records and their time slot is released.</p>
+          </div>
           {booking.bookingStatus === 'pending' && (
             <button type="button" onClick={() => onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' })}
               disabled={busy}
@@ -1806,8 +1834,8 @@ function BookingDetails({
             </div>
             <p className={`mt-4 text-xs leading-5 ${pendingAction === 'cancelled' ? 'text-rose-800' : 'text-stone-600'}`}>
               {pendingAction === 'completed'
-                ? 'Finishing this appointment will permanently delete it. Its time will be free again.'
-                : 'Cancelling this booking will permanently delete it. Its time will be free for someone else to book.'}
+                ? 'This booking will be marked completed and retained in your records.'
+                : 'This booking will be marked cancelled and retained in your records. Its time will be released for someone else to book.'}
             </p>
             <div className="mt-6 grid gap-2 sm:grid-cols-2">
               <button type="button" onClick={() => setPendingAction(null)} disabled={busy}

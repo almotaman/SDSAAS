@@ -1,7 +1,8 @@
 import 'server-only';
 import { Query, type Models } from 'node-appwrite';
-import type { Booking } from '@/types/booking';
+import type { Booking, Provider, Service } from '@/types/booking';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
 
 function isStatusEnumRejection(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
@@ -14,7 +15,7 @@ export async function redeemBookingQr(token: string, providerId: string, userId:
   const app = getAppwriteServerServices();
   const rows = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [Query.equal('qrToken', token)]);
   const booking = rows.find((row) => row.providerId === providerId);
-  if (!booking || booking.qrStatus !== 'active') {
+  if (!booking || booking.qrStatus !== 'active' || booking.bookingStatus !== 'confirmed') {
     throw Object.assign(new Error('QR code already redeemed'), { status: 409 });
   }
 
@@ -31,12 +32,13 @@ export async function redeemBookingQr(token: string, providerId: string, userId:
 
   try {
     const latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', booking.$id);
-    if (latest.qrStatus !== 'active') throw Object.assign(new Error('QR code already redeemed'), { status: 409 });
+    if (latest.qrStatus !== 'active' || latest.bookingStatus !== 'confirmed') throw Object.assign(new Error('QR code already redeemed'), { status: 409 });
 
     const checkedInAt = new Date().toISOString();
     const commonData = { qrStatus: 'used' as const, qrUsedAt: checkedInAt, qrUsedBy: userId };
+    let checkedIn: Booking & Models.Row;
     try {
-      return await app.tablesDB.updateRow<Booking & Models.Row>({
+      checkedIn = await app.tablesDB.updateRow<Booking & Models.Row>({
         databaseId: app.databaseId,
         tableId: 'bookings',
         rowId: booking.$id,
@@ -44,13 +46,29 @@ export async function redeemBookingQr(token: string, providerId: string, userId:
       });
     } catch (error) {
       if (!isStatusEnumRejection(error)) throw error;
-      return await app.tablesDB.updateRow<Booking & Models.Row>({
+      checkedIn = await app.tablesDB.updateRow<Booking & Models.Row>({
         databaseId: app.databaseId,
         tableId: 'bookings',
         rowId: booking.$id,
         data: { ...commonData, bookingStatus: 'completed' },
       });
     }
+    if (checkedIn.bookingStatus === 'checked_in') {
+      try {
+        const [provider, service] = await Promise.all([
+          app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', providerId),
+          app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', checkedIn.serviceId),
+        ]);
+        await notifyTelegramBookingStatusChange(provider, latest, checkedIn, service);
+      } catch (notificationError) {
+        console.error('[booking-qr] Check-in saved but Telegram notification failed.', {
+          providerId,
+          bookingId: checkedIn.$id,
+          error: notificationError,
+        });
+      }
+    }
+    return checkedIn;
   } catch (error) {
     try {
       await app.tablesDB.deleteRow(app.databaseId, 'qr_redemptions', token);

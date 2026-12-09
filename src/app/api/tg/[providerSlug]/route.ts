@@ -2,8 +2,7 @@ import { NextResponse } from 'next/server';
 import { ID, Query, type Models } from 'node-appwrite';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
 import { verifyTelegramInitData, sendTelegramMessage } from '@/lib/telegram';
-import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
-import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
+import { notifyTelegramBookingStatusChange, sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
 import { calculateDepositAmount, generateAvailableTimeSlots, type Booking, type Provider, type Service } from '@/types/booking';
 import { servicePriceLines } from '@/lib/currencyPricing';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
@@ -41,10 +40,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       if (booking.providerId !== provider.$id || booking.telegramUserId !== telegramUserId || !['pending', 'confirmed'].includes(booking.bookingStatus) || booking.bookingDate < cairoToday()) {
         return NextResponse.json({ error: 'This booking can no longer be cancelled here.' }, { status: 403 });
       }
-      await deleteBookingReceipt(booking);
-      await app.tablesDB.deleteRow(app.databaseId, 'bookings', booking.$id);
-      await sendTelegramMessage(provider.telegramBotToken, chatId, `Your ${booking.bookingDate} appointment at ${provider.name} has been cancelled.`);
-      return NextResponse.json({ ok: true, close: true });
+      const cancelled = await app.tablesDB.updateRow<Booking & Models.Row>({
+        databaseId: app.databaseId,
+        tableId: 'bookings',
+        rowId: booking.$id,
+        data: { bookingStatus: 'cancelled' },
+      });
+      let notificationWarning: string | undefined;
+      try {
+        const service = await app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', booking.serviceId);
+        await notifyTelegramBookingStatusChange(provider, booking, cancelled, service);
+      } catch (notificationError) {
+        console.error('[telegram-mini-app] Cancellation saved but Telegram notification failed.', {
+          providerId: provider.$id,
+          bookingId,
+          error: notificationError,
+        });
+        notificationWarning = 'Cancellation saved, but Telegram could not send the confirmation message.';
+      }
+      return NextResponse.json({ ok: true, close: true, ...(notificationWarning ? { notificationWarning } : {}) });
     }
 
     if (action !== 'book' && action !== 'edit') return NextResponse.json({ error: 'Choose a valid mini app action.' }, { status: 400 });
@@ -82,8 +96,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     if (rescheduleBooking) {
       const endTime = generateAvailableTimeSlots({ provider, service, date: bookingDate, workingHours: WORKING_HOURS, bookings: bookings.filter((row) => row.$id !== rescheduleBooking!.$id), bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])) }).find((slot) => slot.startTime === startTime)!.endTime;
-      await app.tablesDB.updateRow({ databaseId: app.databaseId, tableId: 'bookings', rowId: rescheduleBooking.$id, data: { bookingDate, startTime, endTime } });
-      await sendTelegramMessage(provider.telegramBotToken, chatId, `Your ${service.title} appointment has been moved to ${bookingDate} at ${startTime}.`);
+      const rescheduled = await app.tablesDB.updateRow<Booking & Models.Row>({ databaseId: app.databaseId, tableId: 'bookings', rowId: rescheduleBooking.$id, data: { bookingDate, startTime, endTime } });
+      await notifyTelegramBookingStatusChange(provider, rescheduleBooking, rescheduled, service);
       return NextResponse.json({ ok: true, close: true });
     }
 

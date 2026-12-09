@@ -5,7 +5,7 @@ import { getAppwriteServerServices, listAllRows, getReceiptViewUrl } from '@/lib
 import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 import { downloadTelegramFile, sendTelegramMessage } from '@/lib/telegram';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
-import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
+import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
 import type { Booking, Provider, Service } from '@/types/booking';
 
 const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
@@ -233,8 +233,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           error: cleanupError,
         });
       }
-      const reference = details.code ? ` (reference ${details.code})` : '';
-      await replyToChat(`We could not attach your receipt to the booking just now${reference}. Please send the screenshot again in a moment.`);
+      await replyToChat('We could not attach your receipt to the booking just now. Please try sending the screenshot again in a moment.');
       return NextResponse.json({ ok: true });
     }
 
@@ -291,7 +290,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         },
       });
       stage = 'send confirmed booking details to Telegram';
-      await sendTelegramBookingConfirmation(provider, confirmed as Booking, service);
+      await notifyTelegramBookingStatusChange(provider, pending, confirmed as Booking, service);
     } else {
       stage = 'save AI verification result for manual review';
       await app.tablesDB.updateRow({
@@ -304,14 +303,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         },
       });
       if (!aiResult.approved) {
-        const reason = truncateCodePoints(aiResult.note.trim(), 600) || 'The receipt did not contain enough information to verify the transfer.';
         stage = 'send receipt rejection explanation to Telegram';
         await replyToChat(
-          `We couldn't automatically approve this receipt: ${reason}\n\nPlease send a clear screenshot of the completed transfer showing the amount, recipient, and transaction reference. ${provider.name} can still review it manually.`,
+          `${aiResult.userMessage}\n\nPlease send a clearer transfer screenshot showing the amount, recipient, and transaction reference, or wait for the ${provider.name} team to review it manually.`,
         );
       } else {
         stage = 'send manual-review confirmation to Telegram';
-        await replyToChat(`Receipt received! The transfer details look valid, and we've sent it to ${provider.name} for review. We'll send your confirmation and QR pass here shortly.`);
+        await replyToChat(`Receipt received! The transfer details look valid, and we've sent it to ${provider.name} for review. Please wait for the studio team to review it; we'll send your confirmation and QR pass here shortly.`);
       }
     }
     return NextResponse.json({ ok: true });
