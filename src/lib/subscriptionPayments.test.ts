@@ -59,10 +59,13 @@ test('counts pending approvals from reviewable payment rows rather than provider
   ]), 2);
 });
 
-test('allows an override only for a reviewable payment without a duplicate reference', () => {
+test('allows reasoned overrides of rejected payments but keeps duplicates and processed approvals blocked', () => {
   assert.equal(canOverrideSubscriptionPayment('pending_review', '', false), true);
   assert.equal(canOverrideSubscriptionPayment('pending_review', '', true), false);
-  assert.equal(canOverrideSubscriptionPayment('rejected', '2026-12-09T12:00:00.000Z', false), false);
+  assert.equal(canOverrideSubscriptionPayment('rejected', '', false), true);
+  assert.equal(canOverrideSubscriptionPayment('rejected', '2026-12-09T12:00:00.000Z', false), true);
+  assert.equal(canOverrideSubscriptionPayment('rejected', '', true), false);
+  assert.equal(canOverrideSubscriptionPayment('processing', '', false), false);
   assert.equal(canOverrideSubscriptionPayment('approved', '', false), false);
 });
 

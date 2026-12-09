@@ -3,7 +3,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock3, Eye, LoaderCircle, X } from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
-import { countPendingRenewalApprovals } from '@/lib/subscriptionPayments';
+import {
+  canOverrideSubscriptionPayment,
+  countPendingRenewalApprovals,
+  isSubscriptionPaymentReviewable,
+} from '@/lib/subscriptionPayments';
 
 type Payment = {
   $id: string;
@@ -48,40 +52,50 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
   const [loading, setLoading] = useState(true);
   const [busyPaymentId, setBusyPaymentId] = useState('');
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<{ paymentId: string; url: string } | null>(null);
   const refreshRunning = useRef(false);
+  const refreshAgain = useRef(false);
 
   const refresh = useCallback(async (silent = false) => {
-    if (refreshRunning.current) return;
+    if (refreshRunning.current) {
+      refreshAgain.current = true;
+      return;
+    }
     refreshRunning.current = true;
     if (!silent) setLoading(true);
     try {
       const result = await adminFetch<{ payments: Payment[] }>('/api/superadmin/subscription-payments');
       setPayments(result.payments);
-      onPendingCountChange?.(countPendingRenewalApprovals(result.payments));
       setError('');
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Subscription receipts could not be loaded.');
     } finally {
       if (!silent) setLoading(false);
       refreshRunning.current = false;
+      if (refreshAgain.current) {
+        refreshAgain.current = false;
+        window.setTimeout(() => void refresh(true), 0);
+      }
     }
-  }, [onPendingCountChange]);
+  }, []);
+
+  useEffect(() => {
+    onPendingCountChange?.(countPendingRenewalApprovals(payments));
+  }, [payments, onPendingCountChange]);
 
   useEffect(() => {
     void refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh(true);
-    }, 15000);
+    }, 30000);
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') void refresh(true);
     };
-    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [refresh]);
@@ -117,11 +131,31 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
     }
     setBusyPaymentId(payment.$id);
     setError('');
+    setSuccess('');
     try {
-      await adminFetch(`/api/superadmin/subscription-payments/${encodeURIComponent(payment.$id)}`, {
+      const result = await adminFetch<{
+        status: Payment['status'];
+        reviewedAt: string;
+        reviewedBy: string;
+        rejectionReason: string;
+        userMessage?: string;
+        currentPeriodEnd?: string;
+      }>(`/api/superadmin/subscription-payments/${encodeURIComponent(payment.$id)}`, {
         method: 'POST',
         body: JSON.stringify({ action, reason }),
       });
+      setPayments((current) => current.map((item) => item.$id === payment.$id ? {
+        ...item,
+        status: result.status,
+        reviewedAt: result.reviewedAt,
+        reviewedBy: result.reviewedBy,
+        rejectionReason: result.rejectionReason,
+        userMessage: result.userMessage ?? item.userMessage,
+        activatedPeriodEnd: result.currentPeriodEnd ?? item.activatedPeriodEnd,
+      } : item));
+      setSuccess(action === 'reject'
+        ? `Receipt rejected for ${payment.providerName}. The decision has been saved.`
+        : `Subscription approved for ${payment.providerName}. The plan is active.`);
       await refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'The subscription decision could not be saved.');
@@ -144,6 +178,7 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
       </header>
 
       {error && <p className="rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-900" role="alert">{error}</p>}
+      {success && <p className="rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-900" role="status">{success}</p>}
       {loading && payments.length === 0 && <p className="text-sm text-stone-600">Loading subscription receipts…</p>}
       {!loading && payments.length === 0 && <p className="rounded-2xl border border-stone-200 bg-white p-5 text-sm text-stone-600">No subscription payment receipts have been submitted.</p>}
 
@@ -152,7 +187,9 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
           const itemVerdict = verdict(payment);
           const Icon = itemVerdict.icon;
           const isBusy = busyPaymentId === payment.$id;
-          const reviewable = payment.status === 'pending_review' || (payment.status === 'rejected' && !payment.reviewedAt);
+          const reviewable = isSubscriptionPaymentReviewable(payment.status, payment.reviewedAt);
+          const canOverride = canOverrideSubscriptionPayment(payment.status, payment.reviewedAt, payment.duplicateReference);
+          const showReviewActions = reviewable || canOverride;
           return (
             <article key={payment.$id} className="space-y-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
@@ -189,12 +226,12 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
               {payment.rejectionReason && <p className="rounded-xl bg-rose-50 p-3 text-sm text-rose-900"><strong>Owner message:</strong> {payment.rejectionReason}</p>}
               {payment.status === 'approved' && payment.activatedPeriodEnd && <p className="text-sm font-semibold text-emerald-800">Plan active through {new Date(payment.activatedPeriodEnd).toLocaleDateString()}.</p>}
 
-              {reviewable && (
+              {showReviewActions && (
                 <div className="space-y-3 border-t border-stone-200 pt-4">
-                  <label className="block text-sm font-semibold text-stone-800" htmlFor={`reject-reason-${payment.$id}`}>Reason for rejection or override</label>
+                  <label className="block text-sm font-semibold text-stone-800" htmlFor={`review-reason-${payment.$id}`}>Reason for rejection or override</label>
                   <textarea
-                    id={`reject-reason-${payment.$id}`}
-                    value={rejectionReasons[payment.$id] ?? payment.rejectionReason}
+                    id={`review-reason-${payment.$id}`}
+                    value={rejectionReasons[payment.$id] ?? ''}
                     onChange={(event) => setRejectionReasons((current) => ({ ...current, [payment.$id]: event.target.value }))}
                     rows={2}
                     maxLength={500}
@@ -202,27 +239,31 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
                     className="w-full rounded-xl border border-stone-300 p-3 text-sm"
                   />
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void review(payment, 'approve')}
-                      disabled={isBusy || payment.duplicateReference || payment.status === 'processing' || payment.aiDecision === 'rejected'}
-                      className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      {isBusy ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-                      Approve &amp; Activate Plan
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void review(payment, 'reject')}
-                      disabled={isBusy}
-                      className="rounded-full border border-rose-300 px-4 py-2.5 text-sm font-bold text-rose-900 disabled:opacity-50"
-                    >
-                      Reject Receipt
-                    </button>
+                    {reviewable && payment.aiDecision !== 'rejected' && (
+                      <button
+                        type="button"
+                        onClick={() => void review(payment, 'approve')}
+                        disabled={isBusy || payment.duplicateReference || payment.status === 'processing'}
+                        className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isBusy ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                        Approve &amp; Activate Plan
+                      </button>
+                    )}
+                    {reviewable && (
+                      <button
+                        type="button"
+                        onClick={() => void review(payment, 'reject')}
+                        disabled={isBusy}
+                        className="rounded-full border border-rose-300 px-4 py-2.5 text-sm font-bold text-rose-900 disabled:opacity-50"
+                      >
+                        Reject Receipt
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => void review(payment, 'override')}
-                      disabled={isBusy || payment.duplicateReference || payment.status === 'processing'}
+                      disabled={isBusy || !canOverride}
                       className="rounded-full border border-amber-400 px-4 py-2.5 text-sm font-bold text-amber-950 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       Override / Mark Verified

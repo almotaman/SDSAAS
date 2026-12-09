@@ -4,9 +4,15 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Account, ID } from 'appwrite';
 import { useRouter } from 'next/navigation';
 import { getAppwriteServices } from '@/lib/appwrite';
-import { createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+import { createAdminJwt } from '@/lib/adminClient';
 
 const buttonClass = 'rounded-full bg-[#1C1917] px-5 py-3 font-semibold text-white hover:bg-[#292524] disabled:cursor-not-allowed disabled:opacity-60';
+
+function isMissingSession(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const value = error as { code?: unknown; status?: unknown };
+  return value.code === 401 || value.status === 401;
+}
 
 export default function SuperadminLogin() {
   const router = useRouter();
@@ -21,9 +27,9 @@ export default function SuperadminLogin() {
     const jwt = await createAdminJwt();
     const response = await fetch('/api/superadmin/session', { method: 'POST', headers: { Authorization: `Bearer ${jwt}` } });
     if (!response.ok) {
-      await signOutAdmin().catch(() => undefined);
-      const message = (await response.json().catch(() => ({}))).error;
-      throw new Error(message || 'This account is not allowed to access the superadmin panel. You have been signed out.');
+      if (response.status === 401) throw new Error('Your sign-in has expired. Please sign in again.');
+      if (response.status === 403) throw new Error('This account is not authorized for the Superadmin panel. Switch accounts or contact the platform owner.');
+      throw new Error('The Superadmin service is temporarily unavailable. Your sign-in was kept; please try again shortly.');
     }
     router.replace('/superadmin');
   }
@@ -46,10 +52,10 @@ export default function SuperadminLogin() {
   async function sendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      // An existing allowed session is reused. A disallowed session is explicitly cleared before OTP.
+      // Reuse an existing session; do not clear it when a handoff request fails.
       try { const active = await account().get(); setEmail(active.email); await establishHandoff(); return; }
       catch (activeError) {
-        if (activeError instanceof Error && activeError.message.includes('not allowed')) await signOutAdmin().catch(() => undefined);
+        if (!isMissingSession(activeError)) throw activeError;
       }
       const normalized = email.trim().toLowerCase();
       const token = await account().createEmailToken(ID.unique(), normalized);
@@ -64,15 +70,9 @@ export default function SuperadminLogin() {
     try {
       try { const active = await account().get(); setEmail(active.email); await establishHandoff(); return; }
       catch (activeError) {
-        if (activeError instanceof Error && activeError.message.includes('not allowed')) await signOutAdmin().catch(() => undefined);
+        if (!isMissingSession(activeError)) throw activeError;
       }
-      try { await account().createSession(userId, code); }
-      catch (e) {
-        if (e instanceof Error && e.message.includes('Creation of a session is prohibited')) {
-          await account().deleteSession('current');
-          await account().createSession(userId, code);
-        } else throw e;
-      }
+      await account().createSession(userId, code);
       await establishHandoff();
     } catch (e) { setError(e instanceof Error ? e.message : 'Code could not be verified.'); }
     finally { setBusy(false); }
@@ -81,7 +81,7 @@ export default function SuperadminLogin() {
   async function passwordLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     const password = String(new FormData(event.currentTarget).get('password') || '');
-    try { await account().deleteSession('current').catch(() => undefined); await account().createEmailPasswordSession(email, password); await establishHandoff(); }
+    try { await account().createEmailPasswordSession(email, password); await establishHandoff(); }
     catch (e) { setError(e instanceof Error ? e.message : 'Sign in failed.'); }
     finally { setBusy(false); }
   }

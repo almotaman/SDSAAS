@@ -22,7 +22,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       return NextResponse.json({ error: 'Choose approve, reject, or override.' }, { status: 400 });
     }
     const payment = await getSubscriptionPayment(paymentId);
-    if (!isSubscriptionPaymentReviewable(payment.status, payment.reviewedAt)) {
+    if (body.action === 'override' && !canOverrideSubscriptionPayment(payment.status, payment.reviewedAt, payment.duplicateReference)) {
+      return NextResponse.json({ error: 'This payment cannot be overridden because it is already approved, processing, or has a duplicate reference.' }, { status: 409 });
+    }
+    if (body.action !== 'override' && !isSubscriptionPaymentReviewable(payment.status, payment.reviewedAt)) {
       return NextResponse.json({ error: 'This payment has already been processed.' }, { status: 409 });
     }
     const app = getAppwriteServerServices();
@@ -34,9 +37,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
     }
 
     if (body.action === 'approve' || body.action === 'override') {
-      if (body.action === 'override' && !canOverrideSubscriptionPayment(payment.status, payment.reviewedAt, payment.duplicateReference)) {
-        return NextResponse.json({ error: 'This payment cannot be overridden because it is already processed or has a duplicate reference.' }, { status: 409 });
-      }
       if (payment.duplicateReference) {
         return NextResponse.json({ error: 'This receipt uses a transaction reference already seen on another subscription payment.' }, { status: 409 });
       }
@@ -52,7 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
           : 'Your subscription receipt was approved. Your plan is active now.',
         rejectionReason: '',
         ...(body.action === 'override' ? {
-          aiNote: `${payment.aiNote}\nManual override by superadmin: ${overrideReason}`.slice(0, 1000),
+          aiNote: `${payment.aiNote}\nManual override by superadmin: ${overrideReason}`.slice(-1000),
         } : {}),
         reviewedAt,
         reviewedBy: body.action === 'override' ? 'superadmin-override' : 'superadmin',
@@ -63,8 +63,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
         renewalReceiptUrl: '',
         renewalSubmittedAt: '',
         renewalPlan: '',
+      }, { status: payment.status, reviewedAt: payment.reviewedAt });
+      return NextResponse.json({
+        ok: true,
+        status: 'approved',
+        currentPeriodEnd,
+        reviewedAt,
+        reviewedBy: body.action === 'override' ? 'superadmin-override' : 'superadmin',
+        rejectionReason: '',
       });
-      return NextResponse.json({ ok: true, status: 'approved', currentPeriodEnd });
     }
 
     const reason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
@@ -87,14 +94,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       rejectionReason: reason,
       userMessage,
       reviewedAt,
-      reviewedBy: 'superadmin',
+      reviewedBy: 'superadmin-rejection',
     }, provider.$id, {
       subscriptionStatus: restoredStatus,
       renewalReceiptUrl: '',
       renewalSubmittedAt: '',
       renewalPlan: '',
+    }, { status: payment.status, reviewedAt: payment.reviewedAt });
+    return NextResponse.json({
+      ok: true,
+      status: 'rejected',
+      userMessage,
+      reviewedAt,
+      reviewedBy: 'superadmin-rejection',
+      rejectionReason: reason,
     });
-    return NextResponse.json({ ok: true, status: 'rejected', userMessage });
   } catch (error) {
     const status = (error as { status?: number })?.status || 500;
     return NextResponse.json({ error: status === 401 || status === 403 ? 'Forbidden.' : 'The subscription review could not be saved.' }, { status });

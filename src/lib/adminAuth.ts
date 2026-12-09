@@ -21,6 +21,13 @@ export interface AdminContext {
   provider: Provider & Models.Row;
 }
 
+function appwriteStatus(error: unknown): number | undefined {
+  if (!error || typeof error !== 'object') return undefined;
+  const value = error as { code?: unknown; status?: unknown };
+  if (typeof value.code === 'number') return value.code;
+  return typeof value.status === 'number' ? value.status : undefined;
+}
+
 export function adminErrorResponse(error: unknown): Response {
   if (error instanceof AdminAccessError) {
     return Response.json({ error: error.message }, { status: error.status });
@@ -46,8 +53,12 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
   let user: Models.User<Models.Preferences>;
   try {
     user = await new Account(sessionClient).get();
-  } catch {
-    throw new AdminAccessError('Your sign-in has expired. Please sign in again.', 401);
+  } catch (error) {
+    const status = appwriteStatus(error);
+    if (status === 401 || status === 403) {
+      throw new AdminAccessError('Your sign-in could not be verified. Please sign in again if the issue continues.', status);
+    }
+    throw new AdminAccessError('The sign-in service is temporarily unavailable. Please try again shortly.', 503);
   }
 
   const ownedProviders = await listAllRows<Provider & Models.Row>(

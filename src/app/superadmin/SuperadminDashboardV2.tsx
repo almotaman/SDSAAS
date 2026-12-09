@@ -1,8 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
-import { createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+import { createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { getProviderAccessState } from '@/lib/subscription';
 import {
   buildSubscriptionWhatsAppMessage,
@@ -44,16 +44,18 @@ export default function SuperadminDashboardV2() {
   const [whatsAppTemplate, setWhatsAppTemplate] = useState<SubscriptionWhatsAppTemplate>('approved');
   const [whatsAppPlan, setWhatsAppPlan] = useState<SubscriptionWhatsAppPlan>('monthly');
   const [whatsAppReason, setWhatsAppReason] = useState('');
+  const refreshRunning = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible' || refreshRunning.current) return;
+    refreshRunning.current = true;
     try {
       const jwt = await createAdminJwt();
       const response = await fetch('/api/superadmin/providers', {
         headers: { Authorization: `Bearer ${jwt}` },
         cache: 'no-store',
       });
-      if (response.status === 401 || response.status === 403) {
+      if (response.status === 401) {
         location.replace('/superadmin/login');
         return;
       }
@@ -63,18 +65,26 @@ export default function SuperadminDashboardV2() {
       setUpdated(new Date());
       setError('');
     } catch (requestError) {
+      if (isAdminSessionExpired(requestError)) {
+        location.replace('/superadmin/login');
+        return;
+      }
       setError(requestError instanceof Error ? requestError.message : 'Refresh failed.');
+    } finally {
+      refreshRunning.current = false;
     }
   }, []);
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 15000);
-    const refreshOnFocus = () => void refresh();
-    window.addEventListener('focus', refreshOnFocus);
+    const timer = window.setInterval(() => void refresh(), 30000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
-      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [refresh]);
 

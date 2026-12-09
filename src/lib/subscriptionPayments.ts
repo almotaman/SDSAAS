@@ -82,5 +82,5 @@ export function canOverrideSubscriptionPayment(
   reviewedAt: string | undefined,
   duplicateReference: boolean,
 ): boolean {
-  return !duplicateReference && isSubscriptionPaymentReviewable(status, reviewedAt);
+  return !duplicateReference && (isSubscriptionPaymentReviewable(status, reviewedAt) || status === 'rejected');
 }

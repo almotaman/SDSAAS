@@ -73,8 +73,19 @@ export async function commitSubscriptionPaymentReview(
   paymentData: Partial<SubscriptionPayment>,
   providerId?: string,
   providerData?: Record<string, unknown>,
+  expectedPayment?: Pick<SubscriptionPayment, 'status' | 'reviewedAt'>,
 ): Promise<void> {
   const { tablesDB, databaseId } = getAppwriteServerServices();
+  if (expectedPayment) {
+    const currentPayment = await tablesDB.getRow<SubscriptionPayment & Models.Row>(
+      databaseId,
+      SUBSCRIPTION_PAYMENTS_TABLE,
+      paymentId,
+    );
+    if (currentPayment.status !== expectedPayment.status || currentPayment.reviewedAt !== expectedPayment.reviewedAt) {
+      throw Object.assign(new Error('This payment was updated by another reviewer. Refresh the queue before trying again.'), { status: 409 });
+    }
+  }
   const transaction = await tablesDB.createTransaction();
   try {
     await tablesDB.updateRow({

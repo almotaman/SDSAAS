@@ -167,7 +167,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
             renewalReceiptUrl: '',
             renewalSubmittedAt: '',
             renewalPlan: '',
-        });
+        }, { status: payment.status, reviewedAt: payment.reviewedAt });
         updatedProvider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', provider.$id);
       } catch {
         const latestPayment = await getSubscriptionPayment(payment.$id).catch(() => null);
@@ -175,6 +175,8 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
           status = 'approved';
           periodEnd = latestPayment.activatedPeriodEnd;
           updatedProvider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', provider.$id);
+        } else if (latestPayment && latestPayment.status !== 'processing') {
+          throw new Error('The subscription payment changed during activation and needs a fresh review.');
         } else {
           status = 'pending_review';
           periodEnd = '';

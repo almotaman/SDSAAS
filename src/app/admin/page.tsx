@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { Account, Channel } from 'appwrite';
+import { Channel } from 'appwrite';
 import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
-import { adminFetch, createAdminJwt, signOutAdmin } from '@/lib/adminClient';
+import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
@@ -189,13 +189,13 @@ export default function AdminDashboardPage() {
   }, []);
 
   useEffect(() => {
-    if (!notice && !error) return;
+    if (!notice && (!error || !data)) return;
     const timeout = window.setTimeout(() => {
       setNotice('');
       setError('');
     }, 5000);
     return () => window.clearTimeout(timeout);
-  }, [notice, error]);
+  }, [notice, error, data]);
 
   useEffect(() => () => {
     if (settingsSavedTimeout.current) window.clearTimeout(settingsSavedTimeout.current);
@@ -204,12 +204,10 @@ export default function AdminDashboardPage() {
   const refresh = useCallback(async () => {
     setError('');
     try {
-      await new Account(getAppwriteServices().client).get();
       setData(await loadAdminData());
     } catch (loadError) {
-      const rawMessage = loadError instanceof Error ? loadError.message : '';
       setError(messageOf(loadError));
-      if (!rawMessage.startsWith('Unauthorized:') && !rawMessage.includes('More than one business')) {
+      if ((loadError instanceof AdminRequestError && loadError.status === 401) || isAdminSessionExpired(loadError)) {
         router.replace('/admin/login/');
       }
     } finally {
@@ -231,12 +229,16 @@ export default function AdminDashboardPage() {
       setSelectedBooking((current) => current
         ? latestBookings.find((booking) => booking.$id === current.$id) ?? null
         : null);
-    } catch {
+    } catch (requestError) {
+      if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {
+        router.replace('/admin/login/');
+        return;
+      }
       setError('The schedule could not refresh. We will try again shortly.');
     } finally {
       scheduleRefreshRunning.current = false;
     }
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     void refresh();
@@ -260,17 +262,15 @@ export default function AdminDashboardPage() {
     }
     const intervalId = window.setInterval(() => {
       if (!document.hidden) void refreshScheduleSilently();
-    }, 10_000);
+    }, 30_000);
     const refreshWhenVisible = () => {
       if (!document.hidden) void refreshScheduleSilently();
     };
-    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       active = false;
       unsubscribe();
       window.clearInterval(intervalId);
-      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [data?.provider.$id, refreshScheduleSilently]);
@@ -643,13 +643,15 @@ export default function AdminDashboardPage() {
   }
 
   if (!data) {
+    const businessAccessIssue = error.startsWith('Unauthorized:') || error.includes('More than one business');
     return (
       <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
         <section className="max-w-lg rounded-3xl bg-white p-8 text-center">
           <p className="eyebrow">Business dashboard</p>
-          <h1 className="mt-3 font-display text-3xl">This account is not linked to a business yet</h1>
+          <h1 className="mt-3 font-display text-3xl">{businessAccessIssue ? 'This account is not linked to a business yet' : 'Could not load your dashboard'}</h1>
           <p className="mt-3 text-sm leading-6 text-stone-600">{error || 'Please sign in with the account connected to your business.'}</p>
-          <button type="button" onClick={logout} className="primary-button mt-6 bg-ink">Sign Out</button>
+          {!businessAccessIssue && <button type="button" onClick={() => void refresh()} disabled={loading} className="primary-button mt-6 bg-ink disabled:opacity-60">{loading ? 'Trying again…' : 'Try again'}</button>}
+          <button type="button" onClick={logout} className={`primary-button bg-ink ${businessAccessIssue ? 'mt-6' : 'ml-2 mt-6'}`}>Sign Out</button>
         </section>
       </main>
     );
