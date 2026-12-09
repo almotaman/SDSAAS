@@ -34,6 +34,7 @@ import {
   sanitizeSelectedServiceIds,
   type PublicSpecialist,
 } from '@/lib/multiServiceBooking';
+import { notifyOpsOnBookingEvent } from '@/lib/opsBotNotify';
 import { sendTelegramMessage, verifyTelegramInitData } from '@/lib/telegram';
 import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
 
@@ -445,6 +446,13 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
         });
       }
     }
+
+    await notifyOpsOnBookingEvent({
+      provider,
+      booking: { ...booking, bookingStatus, depositStatus },
+      services: selectedServices,
+      eventType: uploadedFileId ? 'receipt_uploaded' : 'new_booking',
+    }).catch(() => {});
 
     return NextResponse.json({
       bookingId: booking.$id,

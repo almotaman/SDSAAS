@@ -3,6 +3,7 @@ import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { sanitizeAdminProvider } from '@/lib/providerPublic';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
@@ -60,7 +61,7 @@ export async function POST(request: Request) {
         });
       }
     }
-    return NextResponse.json({ provider: updatedProvider });
+    return NextResponse.json({ provider: sanitizeAdminProvider(updatedProvider) });
   } catch (error) {
     if (uploadedFileId) {
       try {
@@ -99,7 +100,7 @@ export async function DELETE(request: Request) {
         }
       }
     }
-    return NextResponse.json({ provider: updatedProvider });
+    return NextResponse.json({ provider: sanitizeAdminProvider(updatedProvider) });
   } catch (error) {
     return adminErrorResponse(error);
   }

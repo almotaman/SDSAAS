@@ -47,6 +47,15 @@ export interface Provider extends AppwriteRecord {
   telegramBotToken?: string;
   telegramBotUsername?: string;
   autoApproveDeposits?: boolean;
+  opsTelegramBotToken?: string;
+  opsTelegramBotUsername?: string;
+  opsWebhookSecret?: string;
+  opsOwnerTelegramUserId?: string;
+  opsOwnerTelegramChatId?: string;
+  opsOwnerLinkToken?: string;
+  opsOwnerPasscodeHash?: string;
+  opsOwnerUnlockedUntil?: string;
+  opsOwnerLockState?: string;
 }
 
 export interface Service extends AppwriteRecord {

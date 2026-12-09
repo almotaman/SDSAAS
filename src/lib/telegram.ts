@@ -157,3 +157,45 @@ export async function setTelegramWebhook(botToken: string, webhookUrl: string, s
     ...(secretToken ? { secret_token: secretToken } : {}),
   });
 }
+
+export async function getTelegramBotInfo(botToken: string) {
+  return callTelegram<{ id: number; username?: string; first_name?: string }>(botToken, 'getMe', {});
+}
+
+export async function setTelegramMenuButton(botToken: string, webAppUrl: string, text = 'إدارة الصالون · Ops') {
+  return callTelegram<boolean>(botToken, 'setChatMenuButton', {
+    menu_button: {
+      type: 'web_app',
+      text,
+      web_app: { url: webAppUrl },
+    },
+  });
+}
+
+export async function answerTelegramCallbackQuery(
+  botToken: string,
+  callbackQueryId: string,
+  text?: string,
+  showAlert = false,
+) {
+  return callTelegram<boolean>(botToken, 'answerCallbackQuery', {
+    callback_query_id: callbackQueryId,
+    ...(text ? { text } : {}),
+    ...(showAlert ? { show_alert: true } : {}),
+  });
+}
+
+export async function editTelegramMessageText(
+  botToken: string,
+  chatId: string | number,
+  messageId: number,
+  text: string,
+  replyMarkup?: TelegramReplyMarkup,
+) {
+  return callTelegram(botToken, 'editMessageText', {
+    chat_id: chatId,
+    message_id: messageId,
+    text,
+    ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
+  });
+}

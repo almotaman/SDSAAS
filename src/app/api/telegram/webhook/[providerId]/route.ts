@@ -10,6 +10,8 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import { downloadTelegramFile, sendTelegramMessage } from '@/lib/telegram';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
+import { parseBookingNotes } from '@/lib/multiServiceBooking';
+import { notifyOpsOnBookingEvent } from '@/lib/opsBotNotify';
 import { formatAiVerificationNote } from '@/lib/receiptDecision';
 import type { Booking, Provider, Service } from '@/types/booking';
 
@@ -361,6 +363,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         await replyToChat(`${guidance}\nالحجز هيتأكد أول ما نراجع الدفع. / Your booking confirms once payment is checked.`);
       }
     }
+
+    const updatedAfter = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', pending.$id).catch(() => pending);
+    await notifyOpsOnBookingEvent({
+      provider,
+      booking: updatedAfter,
+      services: [service],
+      eventType: 'receipt_uploaded',
+    }).catch(() => {});
+
     return NextResponse.json({ ok: true });
   } catch (error) {
     const details = errorDetails(error);

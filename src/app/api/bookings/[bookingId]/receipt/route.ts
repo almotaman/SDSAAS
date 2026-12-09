@@ -8,6 +8,7 @@ import { getAppwriteServerServices, getReceiptViewUrl, ID, listAllRows } from '@
 import { isValidBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
 import { parseBookingNotes } from '@/lib/multiServiceBooking';
+import { notifyOpsOnBookingEvent } from '@/lib/opsBotNotify';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote, type ReceiptDecision, type ReceiptDecisionResult } from '@/lib/receiptDecision';
@@ -204,6 +205,13 @@ async function processReplacementReceipt(
     const qrDataUrl = qrPassUrl
       ? await QRCode.toDataURL(qrPassUrl, { width: 260, margin: 2, color: { dark: '#201916', light: '#ffffff' } }).catch(() => undefined)
       : undefined;
+
+    await notifyOpsOnBookingEvent({
+      provider,
+      booking: latest,
+      services: [service],
+      eventType: 'receipt_uploaded',
+    }).catch(() => {});
 
     return NextResponse.json({
       bookingId,

@@ -5,6 +5,7 @@ import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
 import { resolveBaseProviderSlug } from '@/lib/providerSlug';
+import { sanitizeAdminProvider } from '@/lib/providerPublic';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { normalizeInstagramHandle } from '@/lib/socialLinks';
 import { setTelegramWebhook } from '@/lib/telegram';
@@ -15,7 +16,10 @@ const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 export async function GET(request: Request) {
   try {
     const { provider } = await requireAdminProvider(request);
-    return NextResponse.json({ provider });
+    return NextResponse.json(
+      { provider: sanitizeAdminProvider(provider) },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } },
+    );
   } catch (error) {
     return adminErrorResponse(error);
   }
@@ -206,7 +210,10 @@ export async function PATCH(request: Request) {
     if (updatedProvider.slug !== provider.slug) {
       revalidateProviderPublicCache(updatedProvider.slug);
     }
-    return NextResponse.json({ provider: updatedProvider, ...(webhookUrl ? { webhookUrl } : {}) });
+    return NextResponse.json(
+      { provider: sanitizeAdminProvider(updatedProvider), ...(webhookUrl ? { webhookUrl } : {}) },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } },
+    );
   } catch (error) {
     return adminErrorResponse(error);
   }

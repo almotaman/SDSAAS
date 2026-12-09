@@ -2,26 +2,26 @@ import { NextResponse } from 'next/server';
 import { ID, Query, type Models } from 'node-appwrite';
 import { requireAdminProvider, adminErrorResponse } from '@/lib/adminAuth';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { sanitizeAdminTeamMember } from '@/lib/opsAuth';
+import type { TeamMember } from '@/lib/teamAuth';
 
-type Member = Models.Row & {
-  providerId: string;
-  email: string;
-  name: string;
-  role: string;
-  status: string;
-  inviteToken: string;
-  invitedAt: string;
-  acceptedAt?: string;
-};
+export const dynamic = 'force-dynamic';
 
 export async function GET(request: Request) {
   try {
     const { provider } = await requireAdminProvider(request);
     const app = getAppwriteServerServices();
-    const members = await listAllRows<Member>(app.tablesDB, app.databaseId, 'team_members', [
+    const members = await listAllRows<TeamMember>(app.tablesDB, app.databaseId, 'team_members', [
       Query.equal('providerId', provider.$id),
     ]);
-    return NextResponse.json({ members });
+    return NextResponse.json(
+      {
+        members: members.map(sanitizeAdminTeamMember),
+        opsBotUsername: provider.opsTelegramBotUsername || '',
+        hasOpsBotConfigured: Boolean(provider.opsTelegramBotToken && provider.opsTelegramBotUsername),
+      },
+      { headers: { 'Cache-Control': 'no-store, max-age=0' } },
+    );
   } catch (e) {
     return adminErrorResponse(e);
   }
@@ -42,14 +42,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Enter a valid team member name and email.' }, { status: 400 });
     }
     const app = getAppwriteServerServices();
-    const existing = await listAllRows<Member>(app.tablesDB, app.databaseId, 'team_members', [
+    const existing = await listAllRows<TeamMember>(app.tablesDB, app.databaseId, 'team_members', [
       Query.equal('providerId', provider.$id),
     ]);
     if (existing.some((member) => member.email.toLowerCase() === normalizedEmail && member.status !== 'revoked')) {
       return NextResponse.json({ error: 'This team member already has an active or pending invite.' }, { status: 409 });
     }
     const inviteToken = crypto.randomUUID();
-    const member = await app.tablesDB.createRow<Member>({
+    const member = await app.tablesDB.createRow<TeamMember>({
       databaseId: app.databaseId,
       tableId: 'team_members',
       rowId: ID.unique(),
@@ -64,7 +64,7 @@ export async function POST(request: Request) {
       },
     });
     return NextResponse.json({
-      member,
+      member: sanitizeAdminTeamMember(member),
       inviteUrl: `${new URL(request.url).origin}/team/login?invite=${encodeURIComponent(inviteToken)}`,
     }, { status: 201 });
   } catch (e) {

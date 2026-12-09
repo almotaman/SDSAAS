@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, listAllRows, Query } from '@/lib/appwriteServer';
 import { resolveProviderCategories, serializeServiceCategories, validateServiceCategories } from '@/lib/categories';
+import { sanitizeAdminProvider } from '@/lib/providerPublic';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { PortfolioItem, Provider, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
@@ -100,7 +101,7 @@ export async function PATCH(request: Request) {
     }
 
     revalidateProviderPublicCache(provider.slug);
-    return NextResponse.json({ provider: providerRow });
+    return NextResponse.json({ provider: sanitizeAdminProvider(providerRow) });
   } catch (error) {
     return adminErrorResponse(error);
   }

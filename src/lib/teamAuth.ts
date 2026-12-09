@@ -10,7 +10,14 @@ export type TeamMember = Models.Row & {
   role: string;
   status: 'invited' | 'active' | 'revoked';
   inviteToken?: string;
+  invitedAt?: string;
   acceptedAt?: string;
+  opsTelegramUserId?: string;
+  opsTelegramChatId?: string;
+  opsLinkToken?: string;
+  opsPasscodeHash?: string;
+  opsUnlockedUntil?: string;
+  opsLockState?: string;
 };
 
 export async function requireTeam(request?: Request) {
