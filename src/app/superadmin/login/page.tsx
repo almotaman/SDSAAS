@@ -52,12 +52,21 @@ export default function SuperadminLogin() {
   async function sendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     try {
-      // Reuse an existing session; do not clear it when a handoff request fails.
-      try { const active = await account().get(); setEmail(active.email); await establishHandoff(); return; }
-      catch (activeError) {
-        if (!isMissingSession(activeError)) throw activeError;
-      }
       const normalized = email.trim().toLowerCase();
+      // Reuse an existing session only if it matches the entered admin email and passes Superadmin verification.
+      try {
+        const active = await account().get();
+        if (active.email.trim().toLowerCase() === normalized) {
+          setEmail(active.email);
+          await establishHandoff();
+          return;
+        }
+        await account().deleteSession('current').catch(() => undefined);
+      } catch (activeError) {
+        if (!isMissingSession(activeError)) {
+          await account().deleteSession('current').catch(() => undefined);
+        }
+      }
       const token = await account().createEmailToken(ID.unique(), normalized);
       setUserId(token.userId); setEmail(normalized); setStep('code');
     } catch (e) { setError(e instanceof Error ? e.message : 'Could not send the email code.'); }
@@ -68,9 +77,18 @@ export default function SuperadminLogin() {
     event.preventDefault(); setBusy(true); setError('');
     const code = String(new FormData(event.currentTarget).get('code') || '');
     try {
-      try { const active = await account().get(); setEmail(active.email); await establishHandoff(); return; }
-      catch (activeError) {
-        if (!isMissingSession(activeError)) throw activeError;
+      try {
+        const active = await account().get();
+        if (active.email.trim().toLowerCase() === email.trim().toLowerCase()) {
+          setEmail(active.email);
+          await establishHandoff();
+          return;
+        }
+        await account().deleteSession('current').catch(() => undefined);
+      } catch (activeError) {
+        if (!isMissingSession(activeError)) {
+          await account().deleteSession('current').catch(() => undefined);
+        }
       }
       await account().createSession(userId, code);
       await establishHandoff();
@@ -81,7 +99,11 @@ export default function SuperadminLogin() {
   async function passwordLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');
     const password = String(new FormData(event.currentTarget).get('password') || '');
-    try { await account().createEmailPasswordSession(email, password); await establishHandoff(); }
+    try {
+      await account().deleteSession('current').catch(() => undefined);
+      await account().createEmailPasswordSession(email.trim().toLowerCase(), password);
+      await establishHandoff();
+    }
     catch (e) { setError(e instanceof Error ? e.message : 'Sign in failed.'); }
     finally { setBusy(false); }
   }

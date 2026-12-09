@@ -88,16 +88,28 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
     void refreshPayments();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refreshPayments();
-    }, 30000);
+    }, 15000);
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') void refreshPayments();
     };
+    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [refreshPayments]);
+
+  useEffect(() => {
+    void refreshPayments();
+  }, [
+    provider.subscriptionStatus,
+    provider.currentPeriodEnd,
+    provider.trialEndsAt,
+    provider.$updatedAt,
+    refreshPayments,
+  ]);
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null;
@@ -180,13 +192,26 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
 
   const latestPayment = payments[0];
   const priceText = plan === 'monthly' ? settings?.monthlyPriceText : settings?.annualPriceText;
-  const accessMessage = access.isPendingReview || latestPayment?.status === 'pending_review'
+  const providerUpdatedMs = provider.$updatedAt ? Date.parse(provider.$updatedAt) : Number.NaN;
+  const latestPaymentMs = latestPayment?.submittedAt ? Date.parse(latestPayment.submittedAt) : Number.NaN;
+  const supersededByPlanGrant = Boolean(
+    latestPayment &&
+    latestPayment.status === 'rejected' &&
+    access.isActive &&
+    Number.isFinite(providerUpdatedMs) &&
+    Number.isFinite(latestPaymentMs) &&
+    providerUpdatedMs > latestPaymentMs,
+  );
+  const hasPendingReview = access.isPendingReview || (!access.isActive && latestPayment?.status === 'pending_review');
+  const accessMessage = hasPendingReview
     ? 'Subscription Payment Pending Review'
     : access.isExpired
       ? 'Your current subscription period has ended.'
       : access.isActive
         ? `Your current access remains active${Number.isFinite(access.daysRemaining) ? ` for ${access.daysRemaining} more days` : ''}.`
         : 'Subscription status is being checked.';
+  const highlightedPayment = latestPayment && !supersededByPlanGrant ? latestPayment : undefined;
+  const historyPayments = highlightedPayment ? payments.slice(1) : payments;
 
   return (
     <section className="space-y-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
@@ -196,8 +221,8 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
         <p className="mt-2 text-sm text-stone-600">{accessMessage}</p>
       </header>
 
-      {latestPayment && (() => {
-        const style = statusStyle(latestPayment);
+      {highlightedPayment && (() => {
+        const style = statusStyle(highlightedPayment);
         const Icon = style.icon;
         return (
           <div className={`rounded-2xl border p-4 ${style.className}`} role="status">
@@ -205,9 +230,9 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
               <Icon size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
               <div>
                 <h3 className="font-bold">{style.label}</h3>
-                <p className="mt-1 text-sm leading-6">{latestPayment.rejectionReason || latestPayment.userMessage}</p>
-                <p className="mt-2 text-xs opacity-80">{latestPayment.plan === 'monthly' ? 'Monthly' : 'Yearly'} plan · {new Date(latestPayment.submittedAt).toLocaleString()}</p>
-                {(latestPayment.status === 'rejected' || latestPayment.aiDecision === 'rejected') && (
+                <p className="mt-1 text-sm leading-6">{highlightedPayment.rejectionReason || highlightedPayment.userMessage}</p>
+                <p className="mt-2 text-xs opacity-80">{highlightedPayment.plan === 'monthly' ? 'Monthly' : 'Yearly'} plan · {new Date(highlightedPayment.submittedAt).toLocaleString()}</p>
+                {(highlightedPayment.status === 'rejected' || highlightedPayment.aiDecision === 'rejected') && (
                   <button
                     type="button"
                     onClick={() => fileInput.current?.click()}
@@ -291,11 +316,11 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
         </button>
       </div>
 
-      {payments.length > 1 && (
+      {historyPayments.length > 0 && (
         <div className="border-t border-stone-200 pt-4">
           <h3 className="font-bold text-stone-900">Previous subscription receipts</h3>
           <ul className="mt-2 space-y-2">
-            {payments.slice(1).map((payment) => (
+            {historyPayments.map((payment) => (
               <li key={payment.$id} className="flex items-center justify-between gap-3 text-sm text-stone-600">
                 <span>{payment.plan === 'monthly' ? 'Monthly' : 'Yearly'} · {new Date(payment.submittedAt).toLocaleDateString()}</span>
                 <span className="font-semibold">{payment.status === 'approved' ? 'Approved' : payment.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>

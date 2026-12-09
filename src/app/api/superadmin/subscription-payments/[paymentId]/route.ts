@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
 import { requireSuperadmin } from '@/lib/superadminAuth';
+import { errorStatusOf } from '@/lib/superadminSession';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import {
   canOverrideSubscriptionPayment,
@@ -110,7 +111,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       rejectionReason: reason,
     });
   } catch (error) {
-    const status = (error as { status?: number })?.status || 500;
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'Forbidden.' : 'The subscription review could not be saved.' }, { status });
+    const status = errorStatusOf(error) || 500;
+    const message = status === 401
+      ? 'Unauthorized.'
+      : status === 403
+        ? 'Forbidden.'
+        : 'The subscription review could not be saved.';
+    return NextResponse.json({ error: message }, { status });
   }
 }

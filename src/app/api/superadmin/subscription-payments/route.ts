@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadmin } from '@/lib/superadminAuth';
+import { errorStatusOf } from '@/lib/superadminSession';
 import { listSubscriptionPayments } from '@/lib/subscriptionPaymentStore';
 
 export async function GET(request: Request) {
@@ -10,7 +11,12 @@ export async function GET(request: Request) {
       payments: payments.sort((left, right) => right.submittedAt.localeCompare(left.submittedAt)),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
-    const status = (error as { status?: number })?.status || 500;
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'Forbidden.' : 'Subscription review is temporarily unavailable.' }, { status });
+    const status = errorStatusOf(error) || 500;
+    const message = status === 401
+      ? 'Unauthorized.'
+      : status === 403
+        ? 'Forbidden.'
+        : 'Subscription review is temporarily unavailable.';
+    return NextResponse.json({ error: message }, { status });
   }
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
-import { canOverrideSubscriptionPayment, countPendingRenewalApprovals, extendSubscriptionPeriod, getSubscriptionPlanPrice, isSubscriptionPaymentReviewable, subscriptionPaymentStatusFor } from './subscriptionPayments.ts';
+import { buildProviderPlanUpdate, canOverrideSubscriptionPayment, countPendingRenewalApprovals, extendSubscriptionPeriod, getSubscriptionPlanPrice, isSubscriptionPaymentReviewable, subscriptionPaymentStatusFor } from './subscriptionPayments.ts';
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
 import { buildSubscriptionWhatsAppMessage, subscriptionWhatsAppUrl } from './subscriptionWhatsapp.ts';
 
@@ -87,4 +87,50 @@ test('builds ready-to-send subscription WhatsApp templates with encoded links', 
   }), /Luna Studio.*monthly.*renewal is due/);
   assert.match(subscriptionWhatsAppUrl('+249 123-456-789', 'Plan approved'), /^https:\/\/wa\.me\/249123456789\?text=/);
   assert.equal(subscriptionWhatsAppUrl('', 'Plan approved'), '');
+});
+
+test('manual plan actions reactivate expired or pending businesses and clear stale renewal markers', () => {
+  const expiredProvider = {
+    currentPeriodEnd: '2026-12-01T12:00:00.000Z',
+    trialEndsAt: undefined,
+  };
+
+  assert.deepEqual(buildProviderPlanUpdate(expiredProvider, 'monthly', now), {
+    subscriptionStatus: 'active',
+    currentPeriodEnd: '2027-01-08T12:00:00.000Z',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  });
+
+  assert.deepEqual(buildProviderPlanUpdate(expiredProvider, 'yearly', now), {
+    subscriptionStatus: 'active',
+    currentPeriodEnd: '2027-12-09T12:00:00.000Z',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  });
+
+  assert.deepEqual(buildProviderPlanUpdate(expiredProvider, 'trial', now), {
+    subscriptionStatus: 'trialing',
+    trialEndsAt: '2026-12-16T12:00:00.000Z',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  });
+
+  assert.deepEqual(buildProviderPlanUpdate({ currentPeriodEnd: undefined, trialEndsAt: '2026-12-12T12:00:00.000Z' }, 'trial', now), {
+    subscriptionStatus: 'trialing',
+    trialEndsAt: '2026-12-19T12:00:00.000Z',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  });
+
+  assert.deepEqual(buildProviderPlanUpdate(expiredProvider, 'expire', now), {
+    subscriptionStatus: 'expired',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  });
 });

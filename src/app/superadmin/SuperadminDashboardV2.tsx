@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Channel } from 'appwrite';
 import { CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
-import { createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
+import { AdminRequestError, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
+import { superadminFetch } from '@/lib/superadminClient';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { getProviderAccessState } from '@/lib/subscription';
 import {
@@ -41,6 +42,7 @@ export default function SuperadminDashboardV2() {
   const [updated, setUpdated] = useState<Date | null>(null);
   const [preview, setPreview] = useState<Provider | null>(null);
   const [pendingRenewalCount, setPendingRenewalCount] = useState(0);
+  const [receiptRefreshSignal, setReceiptRefreshSignal] = useState(0);
   const [whatsAppProvider, setWhatsAppProvider] = useState<Provider | null>(null);
   const [whatsAppPhone, setWhatsAppPhone] = useState('');
   const [whatsAppTemplate, setWhatsAppTemplate] = useState<SubscriptionWhatsAppTemplate>('approved');
@@ -57,22 +59,12 @@ export default function SuperadminDashboardV2() {
     }
     refreshRunning.current = true;
     try {
-      const jwt = await createAdminJwt();
-      const response = await fetch('/api/superadmin/providers', {
-        headers: { Authorization: `Bearer ${jwt}` },
-        cache: 'no-store',
-      });
-      if (response.status === 401) {
-        location.replace('/superadmin/login');
-        return;
-      }
-      if (!response.ok) throw new Error('Could not refresh provider list.');
-      const data = await response.json() as { providers: Provider[] };
+      const data = await superadminFetch<{ providers: Provider[] }>('/api/superadmin/providers');
       setRows(data.providers);
       setUpdated(new Date());
       setError('');
     } catch (requestError) {
-      if (isAdminSessionExpired(requestError)) {
+      if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {
         location.replace('/superadmin/login');
         return;
       }
@@ -88,13 +80,15 @@ export default function SuperadminDashboardV2() {
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 30000);
+    const timer = window.setInterval(() => void refresh(), 15000);
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') void refresh();
     };
+    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [refresh]);
@@ -134,19 +128,24 @@ export default function SuperadminDashboardV2() {
     setBusy(`${provider.$id}:${action}`);
     setError('');
     try {
-      const jwt = await createAdminJwt();
-      const response = await fetch(`/api/superadmin/providers/${encodeURIComponent(provider.$id)}`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action }),
-      });
-      const result = await response.json() as { provider?: Provider; error?: string };
-      if (!response.ok || !result.provider) throw new Error(result.error || 'Could not update subscription.');
+      const result = await superadminFetch<{ provider?: Provider }>(
+        `/api/superadmin/providers/${encodeURIComponent(provider.$id)}`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ action }),
+        },
+      );
+      if (!result.provider) throw new Error('Could not update subscription.');
       setRows((current) => current.map((row) => row.$id === provider.$id ? result.provider! : row));
+      setReceiptRefreshSignal((current) => current + 1);
       setToast(`${provider.name}: ${label}`);
       setUpdated(new Date());
       window.setTimeout(() => setToast(''), 3500);
     } catch (requestError) {
+      if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {
+        location.replace('/superadmin/login');
+        return;
+      }
       setError(requestError instanceof Error ? requestError.message : 'Could not update subscription.');
     } finally {
       setBusy('');
@@ -227,7 +226,9 @@ export default function SuperadminDashboardV2() {
       <section className="mt-5 grid gap-4">
         {filtered.map(({ provider, access }) => {
           const status = provider.subscriptionStatus || 'active';
-          const expiry = provider.currentPeriodEnd || provider.trialEndsAt;
+          const expiry = status === 'trialing'
+            ? (provider.trialEndsAt || provider.currentPeriodEnd)
+            : (provider.currentPeriodEnd || provider.trialEndsAt);
           const statusStyle = status === 'active' ? 'bg-emerald-100 text-emerald-900'
             : status === 'trialing' ? 'bg-blue-100 text-blue-900'
               : status === 'pending_renewal' ? 'bg-amber-100 text-amber-950' : 'bg-rose-100 text-rose-900';
@@ -273,7 +274,11 @@ export default function SuperadminDashboardV2() {
         {filtered.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-stone-600">No businesses match this filter.</p>}
       </section>
 
-      <SubscriptionReceiptReview onPendingCountChange={setPendingRenewalCount} onProviderChange={() => void refresh()} />
+      <SubscriptionReceiptReview
+        onPendingCountChange={setPendingRenewalCount}
+        onProviderChange={() => void refresh()}
+        refreshSignal={receiptRefreshSignal}
+      />
 
       {whatsAppProvider && (
         <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={`WhatsApp message for ${whatsAppProvider.name}`} onClick={() => setWhatsAppProvider(null)}>

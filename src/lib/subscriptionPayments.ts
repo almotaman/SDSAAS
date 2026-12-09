@@ -1,5 +1,8 @@
+import type { Provider } from '@/types/booking';
+
 export type SubscriptionPlan = 'monthly' | 'yearly';
 export type SubscriptionPaymentStatus = 'pending_review' | 'rejected' | 'approved';
+export type ProviderPlanAction = 'monthly' | 'yearly' | 'trial' | 'expire';
 
 export interface SubscriptionPlanSettings {
   monthlyPriceAmount: string;
@@ -83,4 +86,37 @@ export function canOverrideSubscriptionPayment(
   duplicateReference: boolean,
 ): boolean {
   return !duplicateReference && (isSubscriptionPaymentReviewable(status, reviewedAt) || status === 'rejected');
+}
+
+export function buildProviderPlanUpdate(
+  current: Pick<Provider, 'currentPeriodEnd' | 'trialEndsAt'>,
+  action: ProviderPlanAction,
+  now = new Date(),
+): Partial<Provider> {
+  if (action === 'monthly' || action === 'yearly') {
+    return {
+      subscriptionStatus: 'active',
+      currentPeriodEnd: extendSubscriptionPeriod(current.currentPeriodEnd, action, now, current.trialEndsAt),
+      renewalReceiptUrl: '',
+      renewalSubmittedAt: '',
+      renewalPlan: '',
+    };
+  }
+  if (action === 'trial') {
+    const parsedTrial = current.trialEndsAt ? Date.parse(current.trialEndsAt) : Number.NaN;
+    const trialStart = Number.isFinite(parsedTrial) ? Math.max(now.getTime(), parsedTrial) : now.getTime();
+    return {
+      subscriptionStatus: 'trialing',
+      trialEndsAt: new Date(trialStart + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      renewalReceiptUrl: '',
+      renewalSubmittedAt: '',
+      renewalPlan: '',
+    };
+  }
+  return {
+    subscriptionStatus: 'expired',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  };
 }

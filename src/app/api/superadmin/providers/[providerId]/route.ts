@@ -1,5 +1,46 @@
 import { NextResponse } from 'next/server';
-import { requireSuperadmin } from '@/lib/superadminAuth';
-import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
-export async function POST(request:Request,{params}:{params:Promise<{providerId:string}>}){try{const {services}=await requireSuperadmin(request);const {providerId}=await params;const {action}=await request.json();const current=await services.tablesDB.getRow<Provider & Models.Row>(services.databaseId,'providers',providerId);const now=Date.now();let data:Partial<Provider>;if(action==='monthly'||action==='yearly'){const start=Math.max(now,Date.parse(current.currentPeriodEnd||'')||0);data={subscriptionStatus:'active',currentPeriodEnd:new Date(start+(action==='monthly'?30:365)*86400000).toISOString(),renewalReceiptUrl:'',renewalSubmittedAt:''}}else if(action==='trial'){data={trialEndsAt:new Date(Math.max(now,Date.parse(current.trialEndsAt||'')||0)+7*86400000).toISOString()}}else if(action==='expire'){data={subscriptionStatus:'expired'}}else return NextResponse.json({error:'Unknown action.'},{status:400});return NextResponse.json({provider:await services.tablesDB.updateRow<Provider & Models.Row>({databaseId:services.databaseId,tableId:'providers',rowId:providerId,data})})}catch(e){return NextResponse.json({error:e instanceof Error?e.message:'Forbidden'},{status:(e as {status?:number})?.status||500})}}
+import { requireSuperadmin } from '@/lib/superadminAuth';
+import { errorStatusOf } from '@/lib/superadminSession';
+import { buildProviderPlanUpdate, type ProviderPlanAction } from '@/lib/subscriptionPayments';
+import type { Provider } from '@/types/booking';
+
+const ALLOWED_ACTIONS = new Set<ProviderPlanAction>(['monthly', 'yearly', 'trial', 'expire']);
+
+export async function POST(
+  request: Request,
+  { params }: { params: Promise<{ providerId: string }> },
+) {
+  try {
+    const { services } = await requireSuperadmin(request);
+    const { providerId } = await params;
+    const body = await request.json() as { action?: string };
+    const action = body.action as ProviderPlanAction;
+    if (!ALLOWED_ACTIONS.has(action)) {
+      return NextResponse.json({ error: 'Unknown action.' }, { status: 400 });
+    }
+    const current = await services.tablesDB.getRow<Provider & Models.Row>(
+      services.databaseId,
+      'providers',
+      providerId,
+    );
+    const data = buildProviderPlanUpdate(current, action);
+    const provider = await services.tablesDB.updateRow<Provider & Models.Row>({
+      databaseId: services.databaseId,
+      tableId: 'providers',
+      rowId: providerId,
+      data,
+    });
+    return NextResponse.json({ provider });
+  } catch (error) {
+    const status = errorStatusOf(error) || 500;
+    const message = status === 401
+      ? 'Unauthorized.'
+      : status === 403
+        ? 'Forbidden'
+        : error instanceof Error
+          ? error.message
+          : 'Could not update subscription.';
+    return NextResponse.json({ error: message }, { status });
+  }
+}

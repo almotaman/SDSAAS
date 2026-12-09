@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock3, Eye, LoaderCircle, X } from 'lucide-react';
-import { adminFetch, createAdminJwt } from '@/lib/adminClient';
+import { AdminRequestError, isAdminSessionExpired } from '@/lib/adminClient';
+import { superadminFetch, superadminFetchResponse } from '@/lib/superadminClient';
 import {
   canOverrideSubscriptionPayment,
   countPendingRenewalApprovals,
@@ -50,9 +51,11 @@ function verdict(payment: Payment) {
 export default function SubscriptionReceiptReview({
   onPendingCountChange,
   onProviderChange,
+  refreshSignal = 0,
 }: {
   onPendingCountChange?: (count: number) => void;
   onProviderChange?: () => void;
+  refreshSignal?: number;
 }) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,10 +75,14 @@ export default function SubscriptionReceiptReview({
     refreshRunning.current = true;
     if (!silent) setLoading(true);
     try {
-      const result = await adminFetch<{ payments: Payment[] }>('/api/superadmin/subscription-payments');
+      const result = await superadminFetch<{ payments: Payment[] }>('/api/superadmin/subscription-payments');
       setPayments(result.payments);
       setError('');
     } catch (requestError) {
+      if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {
+        location.replace('/superadmin/login');
+        return;
+      }
       setError(requestError instanceof Error ? requestError.message : 'Subscription receipts could not be loaded.');
     } finally {
       if (!silent) setLoading(false);
@@ -95,16 +102,22 @@ export default function SubscriptionReceiptReview({
     void refresh();
     const timer = window.setInterval(() => {
       if (document.visibilityState === 'visible') void refresh(true);
-    }, 30000);
+    }, 15000);
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') void refresh(true);
     };
+    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [refresh]);
+
+  useEffect(() => {
+    if (refreshSignal > 0) void refresh(true);
+  }, [refreshSignal, refresh]);
 
   useEffect(() => () => {
     if (preview?.url) URL.revokeObjectURL(preview.url);
@@ -113,11 +126,11 @@ export default function SubscriptionReceiptReview({
   async function openPreview(payment: Payment) {
     setError('');
     try {
-      const jwt = await createAdminJwt();
-      const response = await fetch(`/api/superadmin/receipt?paymentId=${encodeURIComponent(payment.$id)}`, {
-        headers: { Authorization: `Bearer ${jwt}` },
-        cache: 'no-store',
-      });
+      const response = await superadminFetchResponse(`/api/superadmin/receipt?paymentId=${encodeURIComponent(payment.$id)}`);
+      if (response.status === 401) {
+        location.replace('/superadmin/login');
+        return;
+      }
       if (!response.ok) throw new Error('Receipt preview is unavailable.');
       const url = URL.createObjectURL(await response.blob());
       setPreview((current) => {
@@ -139,7 +152,7 @@ export default function SubscriptionReceiptReview({
     setError('');
     setSuccess('');
     try {
-      const result = await adminFetch<{
+      const result = await superadminFetch<{
         status: Payment['status'];
         reviewedAt: string;
         reviewedBy: string;
@@ -165,6 +178,10 @@ export default function SubscriptionReceiptReview({
       onProviderChange?.();
       await refresh();
     } catch (requestError) {
+      if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {
+        location.replace('/superadmin/login');
+        return;
+      }
       setError(requestError instanceof Error ? requestError.message : 'The subscription decision could not be saved.');
     } finally {
       setBusyPaymentId('');

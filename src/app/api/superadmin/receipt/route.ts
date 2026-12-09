@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireSuperadmin } from '@/lib/superadminAuth';
+import { errorStatusOf } from '@/lib/superadminSession';
 import { getSubscriptionPayment } from '@/lib/subscriptionPaymentStore';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
@@ -33,7 +34,12 @@ export async function GET(request: Request) {
       },
     });
   } catch (error) {
-    const status = (error as { status?: number })?.status || 500;
-    return NextResponse.json({ error: status === 401 || status === 403 ? 'Forbidden.' : 'Receipt unavailable.' }, { status });
+    const status = errorStatusOf(error) || 500;
+    const message = status === 401
+      ? 'Unauthorized.'
+      : status === 403
+        ? 'Forbidden.'
+        : 'Receipt unavailable.';
+    return NextResponse.json({ error: message }, { status });
   }
 }

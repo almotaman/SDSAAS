@@ -256,6 +256,7 @@ export default function AdminDashboardPage() {
           renewalSubmittedAt: result.provider.renewalSubmittedAt,
           renewalPlan: result.provider.renewalPlan,
           renewalReceiptUrl: result.provider.renewalReceiptUrl,
+          $updatedAt: result.provider.$updatedAt,
         },
       } : current);
     } catch (requestError) {
@@ -304,19 +305,21 @@ export default function AdminDashboardPage() {
         void refreshScheduleSilently();
         void refreshSubscriptionSilently();
       }
-    }, 30_000);
+    }, 15_000);
     const refreshWhenVisible = () => {
       if (!document.hidden) {
         void refreshScheduleSilently();
         void refreshSubscriptionSilently();
       }
     };
+    window.addEventListener('focus', refreshWhenVisible);
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       active = false;
       unsubscribe();
       unsubscribeProvider();
       window.clearInterval(intervalId);
+      window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
   }, [data?.provider.$id, refreshScheduleSilently, refreshSubscriptionSilently]);
