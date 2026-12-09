@@ -108,12 +108,94 @@ export async function sendTelegramPhoto(
   return data.result;
 }
 
+const MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  heic: 'image/heic',
+  heif: 'image/heic',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
+};
+
+function normalizeImageMimeType(rawMime: string | null | undefined): string | null {
+  const cleaned = rawMime?.split(';')[0]?.trim().toLowerCase();
+  if (!cleaned || !cleaned.startsWith('image/')) return null;
+  if (cleaned === 'image/jpg') return 'image/jpeg';
+  if (cleaned === 'image/tif') return 'image/tiff';
+  if (cleaned === 'image/heif') return 'image/heic';
+  return cleaned;
+}
+
+function detectImageMimeTypeFromBuffer(buffer: Buffer): string | null {
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47 &&
+    buffer[4] === 0x0d &&
+    buffer[5] === 0x0a &&
+    buffer[6] === 0x1a &&
+    buffer[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (buffer.length >= 6) {
+    const header6 = buffer.subarray(0, 6).toString('ascii');
+    if (header6 === 'GIF87a' || header6 === 'GIF89a') return 'image/gif';
+  }
+  if (
+    buffer.length >= 12 &&
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+    buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  if (buffer.length >= 2 && buffer[0] === 0x42 && buffer[1] === 0x4d) {
+    return 'image/bmp';
+  }
+  if (
+    buffer.length >= 4 &&
+    ((buffer[0] === 0x49 && buffer[1] === 0x49 && buffer[2] === 0x2a && buffer[3] === 0x00) ||
+      (buffer[0] === 0x4d && buffer[1] === 0x4d && buffer[2] === 0x00 && buffer[3] === 0x2a))
+  ) {
+    return 'image/tiff';
+  }
+  if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buffer.subarray(8, 12).toString('ascii').toLowerCase();
+    if (brand === 'avif' || brand === 'avis') return 'image/avif';
+    if (['heic', 'heix', 'hevc', 'hevx', 'mif1'].includes(brand)) return 'image/heic';
+  }
+  return null;
+}
+
+function detectImageMimeTypeFromPath(filePath: string): string | null {
+  const extension = filePath.split('.').pop()?.toLowerCase();
+  return extension ? (MIME_BY_EXTENSION[extension] ?? null) : null;
+}
+
 export async function downloadTelegramFile(botToken: string, fileId: string): Promise<{ buffer: Buffer; mimeType: string }> {
   const file = await callTelegram<{ file_path?: string }>(botToken, 'getFile', { file_id: fileId });
   if (!file.file_path) throw new Error('Telegram did not return a path for this file.');
   const response = await fetch(`https://api.telegram.org/file/bot${botToken}/${file.file_path}`, { cache: 'no-store' });
   if (!response.ok) throw new Error(`Telegram file download failed (${response.status}).`);
-  return { buffer: Buffer.from(await response.arrayBuffer()), mimeType: response.headers.get('content-type')?.split(';')[0] || 'application/octet-stream' };
+  const buffer = Buffer.from(await response.arrayBuffer());
+  // Telegram's file download endpoint frequently returns application/octet-stream,
+  // so inspect magic bytes and file_path before falling back to Content-Type.
+  const mimeType =
+    detectImageMimeTypeFromBuffer(buffer) ??
+    normalizeImageMimeType(response.headers.get('content-type')) ??
+    detectImageMimeTypeFromPath(file.file_path) ??
+    (response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase() || 'application/octet-stream');
+  return { buffer, mimeType };
 }
 
 export async function setTelegramWebhook(botToken: string, webhookUrl: string, secretToken?: string) {

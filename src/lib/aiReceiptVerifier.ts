@@ -119,6 +119,11 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
   }
 }
 
+function truncateCodePoints(value: string, maxCodePoints: number): string {
+  const chars = Array.from(value);
+  return chars.length <= maxCodePoints ? value : chars.slice(0, maxCodePoints).join('');
+}
+
 export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInput): Promise<{
   approved: boolean;
   transactionRef: string | null;
@@ -138,11 +143,12 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
     return {
       approved: false,
       transactionRef: null,
-      note: note.slice(0, 1000),
+      note: truncateCodePoints(note, 1000),
     };
   }
 
-  const transactionRef = analysis.transactionRef?.trim() || null;
+  const rawRef = analysis.transactionRef?.trim() || '';
+  const transactionRef = rawRef ? truncateCodePoints(rawRef, 128) : null;
   let duplicate = false;
   if (transactionRef) {
     try {
@@ -173,5 +179,5 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
   const note = duplicate
     ? 'This transaction reference has already been used on a confirmed booking.'
     : analysis.reason;
-  return { approved, transactionRef, note: note.slice(0, 1000) };
+  return { approved, transactionRef, note: truncateCodePoints(note, 1000) };
 }

@@ -2,16 +2,52 @@ import { NextResponse } from 'next/server';
 import { ID, Query, type Models } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import { getAppwriteServerServices, listAllRows, getReceiptViewUrl } from '@/lib/appwriteServer';
+import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 import { downloadTelegramFile, sendTelegramMessage } from '@/lib/telegram';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
 import type { Booking, Provider, Service } from '@/types/booking';
 
+const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
+const RECEIPT_EXTENSION_BY_MIME: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'image/gif': 'gif',
+  'image/webp': 'webp',
+  'image/avif': 'avif',
+  'image/heic': 'heic',
+  'image/heif': 'heic',
+  'image/bmp': 'bmp',
+  'image/tiff': 'tiff',
+  'image/tif': 'tiff',
+};
+
+interface TelegramDocument {
+  file_id: string;
+  mime_type?: string;
+  file_name?: string;
+  file_size?: number;
+}
+
 interface TelegramMessage {
   chat: { id: number | string };
   from?: { id: number | string; first_name?: string };
   text?: string;
-  photo?: Array<{ file_id: string; width: number; height: number }>
+  photo?: Array<{ file_id: string; width: number; height: number }>;
+  document?: TelegramDocument;
+}
+
+function truncateCodePoints(value: string, maxCodePoints: number): string {
+  const chars = Array.from(value);
+  return chars.length <= maxCodePoints ? value : chars.slice(0, maxCodePoints).join('');
+}
+
+function isImageDocument(doc: TelegramDocument | undefined): doc is TelegramDocument {
+  if (!doc?.file_id) return false;
+  if (doc.mime_type?.toLowerCase().startsWith('image/')) return true;
+  const ext = doc.file_name?.split('.').pop()?.toLowerCase();
+  return Boolean(ext && ['jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'heif', 'bmp', 'tif', 'tiff'].includes(ext));
 }
 
 function menuMarkup(slug: string) {
@@ -102,8 +138,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       return NextResponse.json({ ok: true });
     }
 
-    if (!message.photo?.length || !message.from) return NextResponse.json({ ok: true });
+    const hasPhoto = Boolean(message.photo?.length);
+    const hasImageDocument = isImageDocument(message.document);
+    if ((!hasPhoto && !hasImageDocument) || !message.from) return NextResponse.json({ ok: true });
     isPhotoReceipt = true;
+    if (!hasPhoto && message.document?.file_size && message.document.file_size > MAX_RECEIPT_BYTES) {
+      await replyToChat('This receipt image is too large (maximum 20 MB). Please send a smaller screenshot.');
+      return NextResponse.json({ ok: true });
+    }
     const userId = String(message.from.id);
     stage = 'load provider bookings';
     const providerBookings = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [Query.equal('providerId', provider.$id)]);
@@ -124,10 +166,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     bookingIdForLog = pending.$id;
 
     stage = 'download Telegram photo';
-    const largestPhoto = [...message.photo].sort((left, right) => right.width * right.height - left.width * left.height)[0];
-    const { buffer, mimeType } = await downloadTelegramFile(provider.telegramBotToken, largestPhoto.file_id);
-    if (!mimeType.startsWith('image/')) throw new Error('Telegram receipt is not an image.');
-    const extension = mimeType.split('/')[1]?.replace('jpeg', 'jpg') || 'jpg';
+    const fileId = hasPhoto
+      ? [...message.photo!].sort((left, right) => right.width * right.height - left.width * left.height)[0].file_id
+      : message.document!.file_id;
+    const { buffer, mimeType } = await downloadTelegramFile(provider.telegramBotToken, fileId);
+    if (buffer.byteLength === 0 || buffer.byteLength > MAX_RECEIPT_BYTES) {
+      await replyToChat('Please send a receipt image under 20 MB.');
+      return NextResponse.json({ ok: true });
+    }
+    const normalizedMime = mimeType.toLowerCase();
+    const extension = RECEIPT_EXTENSION_BY_MIME[normalizedMime];
+    if (!extension) {
+      await replyToChat('Please send the receipt as a clear photo or image screenshot (JPG, PNG, or WEBP).');
+      return NextResponse.json({ ok: true });
+    }
     stage = 'upload receipt to booking-receipts';
     const receiptFile = await app.storage.createFile(
       app.receiptsBucketId,
@@ -135,9 +187,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       InputFile.fromBuffer(buffer, `telegram-receipt.${extension}`),
     );
     bookingIdForLog = pending.$id;
-    const receiptUrl = getReceiptViewUrl(receiptFile.$id);
     stage = 'attach uploaded receipt to booking';
     try {
+      const receiptUrl = getReceiptViewUrl(receiptFile.$id);
+      if (receiptUrl.length > 2048) {
+        throw new Error('Generated receipt URL exceeds bookings.depositReceiptUrl max length (2048).');
+      }
       await app.tablesDB.updateRow({
         databaseId: app.databaseId,
         tableId: 'bookings',
@@ -147,6 +202,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         data: { depositReceiptUrl: receiptUrl, depositStatus: 'pending_review' },
       });
       receiptAttached = true;
+      if (pending.depositReceiptUrl && pending.depositReceiptUrl !== receiptUrl) {
+        try {
+          await deleteBookingReceipt(pending);
+        } catch (oldCleanupError) {
+          console.warn('[telegram-webhook] Could not remove superseded receipt file.', {
+            providerId,
+            bookingId: pending.$id,
+            error: oldCleanupError,
+          });
+        }
+      }
     } catch (updateError) {
       const details = errorDetails(updateError);
       console.error('[telegram-webhook] Booking receipt update failed; removing uploaded receipt file.', {
@@ -179,7 +245,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     stage = 'verify receipt with Gemini';
     const aiResult = await verifyDepositReceiptWithAI({
       imageBuffer: buffer,
-      mimeType,
+      mimeType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
       expectedAmount: pending.depositRequired,
       currency,
       bookingCreatedAt: pending.$createdAt ?? new Date().toISOString(),
@@ -203,6 +269,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       return NextResponse.json({ ok: true });
     }
 
+    const boundedTransactionRef = aiResult.transactionRef?.trim()
+      ? truncateCodePoints(aiResult.transactionRef.trim(), 128)
+      : undefined;
+
     if (provider.autoApproveDeposits === true && aiResult.approved) {
       stage = 'save AI-approved booking confirmation';
       const qrToken = crypto.randomUUID();
@@ -215,8 +285,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           bookingStatus: 'confirmed',
           qrToken,
           qrStatus: 'active',
-          ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
-          aiVerificationNote: `AI_APPROVED: ${aiResult.note}`.slice(0, 1000),
+          ...(!latest.telegramChatId ? { telegramChatId: truncateCodePoints(chatId, 64) } : {}),
+          ...(boundedTransactionRef ? { depositTransactionRef: boundedTransactionRef } : {}),
+          aiVerificationNote: truncateCodePoints(`AI_APPROVED: ${aiResult.note}`, 1000),
         },
       });
       stage = 'send confirmed booking details to Telegram';
@@ -228,12 +299,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         tableId: 'bookings',
         rowId: pending.$id,
         data: {
-          aiVerificationNote: `${aiResult.approved ? 'AI_APPROVED' : 'AI_REJECTED'}: ${aiResult.note}`.slice(0, 1000),
-          ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
+          aiVerificationNote: truncateCodePoints(`${aiResult.approved ? 'AI_APPROVED' : 'AI_REJECTED'}: ${aiResult.note}`, 1000),
+          ...(boundedTransactionRef ? { depositTransactionRef: boundedTransactionRef } : {}),
         },
       });
       if (!aiResult.approved) {
-        const reason = aiResult.note.trim().slice(0, 600) || 'The receipt did not contain enough information to verify the transfer.';
+        const reason = truncateCodePoints(aiResult.note.trim(), 600) || 'The receipt did not contain enough information to verify the transfer.';
         stage = 'send receipt rejection explanation to Telegram';
         await replyToChat(
           `We couldn't automatically approve this receipt: ${reason}\n\nPlease send a clear screenshot of the completed transfer showing the amount, recipient, and transaction reference. ${provider.name} can still review it manually.`,
