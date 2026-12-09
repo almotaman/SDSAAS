@@ -2,17 +2,20 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Provider } from '../types/booking.ts';
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
-import { sanitizePublicProvider } from './providerPublic.ts';
+import { sanitizePublicProvider, sanitizeSuperadminProvider } from './providerPublic.ts';
 import {
   OPS_LOCKOUT_MS,
   OPS_MAX_FAILED_ATTEMPTS,
+  OPS_PASSCODE_STEP_TTL_MS,
   createOpsSessionToken,
   generateHighEntropyToken,
   getActiveLockoutSeconds,
+  getActivePasscodeStep,
   hashOpsLinkToken,
   hashOpsPasscode,
   isTimestampInFuture,
   recordOpsFailedAttempt,
+  serializePasscodeStepState,
   validateOpsPasscodeFormat,
   verifyConstantTimeSecret,
   verifyOpsLinkToken,
@@ -129,5 +132,81 @@ test('creates and validates tenant/user/role-bound Ops session tokens and strips
     'opsOwnerLockState',
   ]) {
     assert.equal(forbidden in publicProj, false, `Public payload leaked ${forbidden}`);
+  }
+});
+
+test('manages /setpasscode interactive step TTL, cancellation, and failure/lockout transitions', () => {
+  const now = Date.UTC(2026, 11, 10, 14, 0, 0);
+  const stepOne = serializePasscodeStepState(undefined, 'await_current', now);
+  assert.equal(getActivePasscodeStep(stepOne, now + 1000), 'await_current');
+  assert.equal(getActivePasscodeStep(stepOne, now + OPS_PASSCODE_STEP_TTL_MS + 1), null);
+
+  // Wrong current passcode attempts below lockout preserve await_current
+  let state = stepOne;
+  for (let i = 1; i < OPS_MAX_FAILED_ATTEMPTS; i++) {
+    const failed = recordOpsFailedAttempt(state, now + i * 1000);
+    assert.equal(failed.locked, false);
+    state = failed.serialized;
+    assert.equal(getActivePasscodeStep(state, now + i * 1000 + 500), 'await_current');
+  }
+
+  // 5th failure locks out and clears any pending interactive passcode step
+  const lockout = recordOpsFailedAttempt(state, now + 6000);
+  assert.equal(lockout.locked, true);
+  assert.equal(getActivePasscodeStep(lockout.serialized, now + 7000), null);
+
+  // Explicit cancel clears step cleanly without losing other state
+  const cancelled = serializePasscodeStepState(stepOne, null, now);
+  assert.equal(cancelled, '');
+  assert.equal(getActivePasscodeStep(cancelled, now), null);
+
+  // Validates 4-16 alphanumeric bounds
+  assert.equal(validateOpsPasscodeFormat('Ab12Cd34Ef56Gh78').ok, true);
+  assert.equal(validateOpsPasscodeFormat('Ab12Cd34Ef56Gh789').ok, false);
+});
+
+test('sanitizeSuperadminProvider strips all bot tokens, secrets, hashes, and exposes capability flags', () => {
+  const fullProvider: Provider = {
+    $id: 'prov_B',
+    slug: 'zahya-super-test',
+    name: 'Zahya Super',
+    tagline: 'Test',
+    accentColor: '#8b5e68',
+    whatsappNumber: '+201000000000',
+    studioAddress: 'Cairo',
+    offersHomeService: false,
+    depositPercent: 25,
+    workingDays: ['sunday'],
+    slotIntervalMinutes: 60,
+    isActive: true,
+    telegramBotToken: '123:SECRET-CUSTOMER-TOKEN',
+    telegramBotUsername: 'ZahyaCustomerBot',
+    opsTelegramBotToken: '999:SECRET-OPS-TOKEN',
+    opsTelegramBotUsername: 'ZahyaOpsBot',
+    opsWebhookSecret: 'super-secret-webhook-hex',
+    opsOwnerTelegramUserId: '111222',
+    opsOwnerTelegramChatId: '111222',
+    opsOwnerLinkToken: 'hashed-link',
+    opsOwnerPasscodeHash: 'scrypt1$salt$hash',
+    opsOwnerUnlockedUntil: '2026-12-11T00:00:00.000Z',
+    opsOwnerLockState: '{"attempts":1}',
+  };
+
+  const superProj = sanitizeSuperadminProvider(fullProvider);
+  assert.equal(superProj.telegramBotToken, '');
+  assert.equal(superProj.opsTelegramBotToken, '');
+  assert.equal(superProj.hasCustomerBotConfigured, true);
+  assert.equal(superProj.hasOpsBotConfigured, true);
+  assert.equal(superProj.hasOpsPasscode, true);
+  assert.equal(superProj.hasOpsOwnerLinked, true);
+
+  for (const forbidden of [
+    'opsWebhookSecret',
+    'opsOwnerLinkToken',
+    'opsOwnerPasscodeHash',
+    'opsOwnerUnlockedUntil',
+    'opsOwnerLockState',
+  ]) {
+    assert.equal(forbidden in superProj, false, `Superadmin payload leaked ${forbidden}`);
   }
 });

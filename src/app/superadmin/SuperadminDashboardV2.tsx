@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { Channel } from 'appwrite';
-import { CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
+import { Bot, CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
 import { AdminRequestError, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { superadminFetch } from '@/lib/superadminClient';
 import { getAppwriteServices } from '@/lib/appwrite';
@@ -16,8 +16,10 @@ import {
 } from '@/lib/subscriptionWhatsapp';
 import type { Provider } from '@/types/booking';
 import PlatformSettingsPanel from '@/components/PlatformSettingsPanel';
+import type { SuperadminProviderRow } from './ProviderBotsDrawer';
 
 const SubscriptionReceiptReview = dynamic(() => import('./SubscriptionReceiptReview'), { ssr: false });
+const ProviderBotsDrawer = dynamic(() => import('./ProviderBotsDrawer'), { ssr: false });
 
 type Filter = 'all' | 'pending' | 'active' | 'trial' | 'expired';
 type ProviderAction = 'monthly' | 'yearly' | 'trial' | 'expire';
@@ -35,14 +37,15 @@ function dateLabel(value?: string): string {
 }
 
 export default function SuperadminDashboardV2() {
-  const [rows, setRows] = useState<Provider[]>([]);
+  const [rows, setRows] = useState<SuperadminProviderRow[]>([]);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState('');
   const [updated, setUpdated] = useState<Date | null>(null);
-  const [preview, setPreview] = useState<Provider | null>(null);
+  const [preview, setPreview] = useState<SuperadminProviderRow | null>(null);
+  const [botsDrawerProvider, setBotsDrawerProvider] = useState<SuperadminProviderRow | null>(null);
   const [pendingRenewalCount, setPendingRenewalCount] = useState(0);
   const [receiptRefreshSignal, setReceiptRefreshSignal] = useState(0);
   const [whatsAppProvider, setWhatsAppProvider] = useState<Provider | null>(null);
@@ -264,10 +267,23 @@ export default function SuperadminDashboardV2() {
                 </section>
 
                 <section className="flex flex-col items-start gap-2">
-                  <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Business contact</p>
-                  <button type="button" onClick={() => openWhatsApp(provider)} className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0f766e]">
-                    <MessageCircle size={17} /> Auto-Fill WhatsApp
-                  </button>
+                  <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Business contact & onboarding</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => openWhatsApp(provider)} className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0f766e]">
+                      <MessageCircle size={17} /> Auto-Fill WhatsApp
+                    </button>
+                    <button type="button" onClick={() => setBotsDrawerProvider(provider)} className="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-900 hover:bg-stone-50">
+                      <Bot size={17} /> Bots & Ops
+                    </button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
+                    <span className={`rounded-full px-2.5 py-0.5 ${(provider.hasCustomerBotConfigured || provider.telegramBotUsername) ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-500'}`}>
+                      {(provider.hasCustomerBotConfigured || provider.telegramBotUsername) ? `Customer: @${provider.telegramBotUsername}` : 'Customer Bot: Off'}
+                    </span>
+                    <span className={`rounded-full px-2.5 py-0.5 ${(provider.hasOpsBotConfigured || provider.opsTelegramBotUsername) ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-500'}`}>
+                      {(provider.hasOpsBotConfigured || provider.opsTelegramBotUsername) ? `Ops: @${provider.opsTelegramBotUsername}` : 'Ops Bot: Off'}
+                    </span>
+                  </div>
                 </section>
               </div>
             </article>
@@ -331,6 +347,17 @@ export default function SuperadminDashboardV2() {
           <button type="button" onClick={() => setPreview(null)} className="absolute right-5 top-5 rounded-full bg-white px-4 py-2 font-semibold">Close</button>
           <img onClick={(event) => event.stopPropagation()} src={`/api/superadmin/receipt?providerId=${encodeURIComponent(preview.$id)}`} alt={`Full receipt from ${preview.name}`} className="max-h-[90vh] max-w-full rounded-xl object-contain" />
         </div>
+      )}
+
+      {botsDrawerProvider && (
+        <ProviderBotsDrawer
+          provider={botsDrawerProvider}
+          onClose={() => setBotsDrawerProvider(null)}
+          onUpdated={(updatedProvider) => {
+            setRows((current) => current.map((row) => row.$id === updatedProvider.$id ? updatedProvider : row));
+            setBotsDrawerProvider(updatedProvider);
+          }}
+        />
       )}
     </main>
   );

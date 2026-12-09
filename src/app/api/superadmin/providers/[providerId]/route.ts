@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
+import { sanitizeSuperadminProvider } from '@/lib/providerPublic';
 import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { buildProviderPlanUpdate, type ProviderPlanAction } from '@/lib/subscriptionPayments';
@@ -33,7 +34,10 @@ export async function POST(
       data,
     });
     revalidateProviderPublicCache(provider.slug);
-    return NextResponse.json({ provider });
+    return NextResponse.json(
+      { provider: sanitizeSuperadminProvider(provider) },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
     const status = errorStatusOf(error) || 500;
     const message = status === 401

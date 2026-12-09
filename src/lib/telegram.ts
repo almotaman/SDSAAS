@@ -199,3 +199,14 @@ export async function editTelegramMessageText(
     ...(replyMarkup ? { reply_markup: replyMarkup } : {}),
   });
 }
+
+export async function deleteTelegramMessage(
+  botToken: string,
+  chatId: string | number,
+  messageId: number,
+) {
+  return callTelegram<boolean>(botToken, 'deleteMessage', {
+    chat_id: chatId,
+    message_id: messageId,
+  });
+}

@@ -6,8 +6,12 @@ import { resolveOpsActorByTelegramUser, type OpsActor } from '@/lib/opsAuth';
 import {
   OPS_BOT_UNLOCK_WINDOW_MS,
   getActiveLockoutSeconds,
+  getActivePasscodeStep,
+  hashOpsPasscode,
   isTimestampInFuture,
   recordOpsFailedAttempt,
+  serializePasscodeStepState,
+  validateOpsPasscodeFormat,
   verifyConstantTimeSecret,
   verifyOpsLinkToken,
   verifyOpsPasscode,
@@ -17,6 +21,7 @@ import { enforceRateLimit } from '@/lib/rateLimit';
 import type { TeamMember } from '@/lib/teamAuth';
 import {
   answerTelegramCallbackQuery,
+  deleteTelegramMessage,
   editTelegramMessageText,
   sendTelegramMessage,
 } from '@/lib/telegram';
@@ -27,7 +32,7 @@ export const dynamic = 'force-dynamic';
 
 interface TelegramOpsMessage {
   message_id: number;
-  chat: { id: number | string };
+  chat: { id: number | string; type?: string };
   from?: { id: number | string; first_name?: string };
   text?: string;
 }
@@ -69,7 +74,7 @@ function opsKeyboard(slug: string) {
 
 async function updateActorAuthFields(
   actor: OpsActor,
-  patch: { unlockedUntil?: string; lockState?: string },
+  patch: { unlockedUntil?: string; lockState?: string; passcodeHash?: string },
 ): Promise<void> {
   const app = getAppwriteServerServices();
   if (actor.role === 'owner') {
@@ -80,6 +85,7 @@ async function updateActorAuthFields(
       data: {
         ...(patch.unlockedUntil !== undefined ? { opsOwnerUnlockedUntil: patch.unlockedUntil } : {}),
         ...(patch.lockState !== undefined ? { opsOwnerLockState: patch.lockState } : {}),
+        ...(patch.passcodeHash !== undefined ? { opsOwnerPasscodeHash: patch.passcodeHash } : {}),
       },
     });
     return;
@@ -92,6 +98,7 @@ async function updateActorAuthFields(
     data: {
       ...(patch.unlockedUntil !== undefined ? { opsUnlockedUntil: patch.unlockedUntil } : {}),
       ...(patch.lockState !== undefined ? { opsLockState: patch.lockState } : {}),
+      ...(patch.passcodeHash !== undefined ? { opsPasscodeHash: patch.passcodeHash } : {}),
     },
   });
 }
@@ -339,10 +346,12 @@ export async function POST(
   const lockState = actor.role === 'owner' ? provider.opsOwnerLockState : actor.member.opsLockState;
   const unlockedUntil =
     actor.role === 'owner' ? provider.opsOwnerUnlockedUntil : actor.member.opsUnlockedUntil;
+  const isPrivateChat = !message.chat.type || message.chat.type === 'private';
 
-  // Immediate lock command
+  // Immediate lock command (clears any in-progress passcode change step while keeping lockouts)
   if (/^\/lock(?:@\w+)?(?:\s|$)/i.test(text)) {
-    await updateActorAuthFields(actor, { unlockedUntil: '' });
+    const clearedStepState = serializePasscodeStepState(lockState, null);
+    await updateActorAuthFields(actor, { unlockedUntil: '', lockState: clearedStepState });
     await sendTelegramMessage(
       botToken,
       chatId,
@@ -357,6 +366,17 @@ export async function POST(
   const candidatePasscode = unlockCmd ? unlockCmd[1].trim() : !text.startsWith('/') && !isAlreadyUnlocked ? text : '';
 
   if (candidatePasscode) {
+    await deleteTelegramMessage(botToken, chatId, message.message_id).catch(() => {});
+
+    if (!isPrivateChat) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        '⚠️ لحماية الأمان، أدخل رمز المرور في محادثة خاصة (DM) مع البوت فقط.\nFor security, send your Ops Passcode in a private chat (DM) with the bot only.',
+      );
+      return NextResponse.json({ ok: true });
+    }
+
     if (!storedHash) {
       await sendTelegramMessage(
         botToken,
@@ -395,12 +415,12 @@ export async function POST(
 
     const roleHintAr =
       actor.role === 'owner'
-        ? 'الأوامر المتاحة: /today /pending /revenue /search /scan /app /lock'
-        : 'الأوامر المتاحة: /today /search /scan /app /lock';
+        ? 'الأوامر المتاحة: /today /pending /revenue /search /scan /app /setpasscode /lock'
+        : 'الأوامر المتاحة: /today /search /scan /app /setpasscode /lock';
     const roleHintEn =
       actor.role === 'owner'
-        ? 'Commands: /today /pending /revenue /search /scan /app /lock'
-        : 'Commands: /today /search /scan /app /lock';
+        ? 'Commands: /today /pending /revenue /search /scan /app /setpasscode /lock'
+        : 'Commands: /today /search /scan /app /setpasscode /lock';
 
     await sendTelegramMessage(
       botToken,
@@ -411,14 +431,235 @@ export async function POST(
     return NextResponse.json({ ok: true });
   }
 
-  // Session Gate: reject all commands until unlocked
+  // Session Gate: reject all commands (including /setpasscode) until unlocked
   if (!isAlreadyUnlocked) {
+    if (/^\/setpasscode(?:@\w+)?(?:\s|$)/i.test(text)) {
+      await deleteTelegramMessage(botToken, chatId, message.message_id).catch(() => {});
+    }
     await sendTelegramMessage(
       botToken,
       chatId,
       `🔐 الجلسة مقفولة لحماية بيانات ${provider.name}.\nابعت رمز المرور (Ops Passcode) دلوقتي أو /unlock <الرمز>.\n\n🔐 Locked. Send your Ops Passcode now to unlock.`,
     );
     return NextResponse.json({ ok: true });
+  }
+
+  // Self-service passcode change inside private DM (/setpasscode)
+  const isSetPasscodeCmd = /^\/setpasscode(?:@\w+)?(?:\s|$)/i.test(text);
+  const activePasscodeStep = getActivePasscodeStep(lockState);
+
+  if (isSetPasscodeCmd) {
+    await deleteTelegramMessage(botToken, chatId, message.message_id).catch(() => {});
+
+    if (!isPrivateChat) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        '⚠️ لتغيير رمز المرور بأمان، افتح محادثة خاصة (DM) مع البوت واستخدم /setpasscode.\nFor security, change your passcode in a private chat (DM) with the bot only.',
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!storedHash) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        'لم يتم تعيين رمز مرور بعد في لوحة التحكم. / No Ops Passcode configured yet in dashboard.',
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const activeLockSeconds = getActiveLockoutSeconds(lockState);
+    if (activeLockSeconds > 0) {
+      const mins = Math.ceil(activeLockSeconds / 60);
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        `تم إيقاف المحاولات مؤقتاً. حاول بعد ${mins} دقيقة.\nToo many wrong attempts. Try again in ${mins} min.`,
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const oneLineMatch = /^\/setpasscode(?:@\w+)?\s+(\S+)\s+(\S+)\s*$/i.exec(text);
+    const hasExtraArgs = /^\/setpasscode(?:@\w+)?\s+\S+/i.test(text);
+
+    if (hasExtraArgs && !oneLineMatch) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        'اكتب الأمر كده:\n/setpasscode <الرمز_الحالي> <الرمز_الجديد>\nأو ابعت /setpasscode بس للمتابعة خطوة بخطوة.\n\nUse:\n/setpasscode <current> <new>\nOr send /setpasscode for step-by-step.',
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (oneLineMatch) {
+      const [, currentRaw, nextRaw] = oneLineMatch;
+      if (!verifyOpsPasscode(currentRaw.trim(), storedHash)) {
+        const nextLock = recordOpsFailedAttempt(lockState);
+        await updateActorAuthFields(actor, {
+          lockState: nextLock.serialized,
+          ...(nextLock.locked ? { unlockedUntil: '' } : {}),
+        });
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          nextLock.locked
+            ? 'رمز المرور الحالي غلط 5 مرات — تم القفل لمدة 15 دقيقة. / Wrong current passcode 5 times — locked for 15 min.'
+            : `رمز المرور الحالي غلط (${nextLock.attempts}/5). حاول تاني.\nWrong current passcode (${nextLock.attempts}/5). Try again.`,
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      const validNew = validateOpsPasscodeFormat(nextRaw);
+      if (!validNew.ok) {
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          `⚠️ رمز المرور الجديد لازم يكون 4 إلى 16 حرف إنجليزي أو رقم بدون مسافات.\n${validNew.error}`,
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (verifyOpsPasscode(validNew.passcode, storedHash)) {
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          '⚠️ اختر رمز مرور جديد مختلف عن الرمز الحالي.\nNew passcode must differ from your current passcode.',
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      await updateActorAuthFields(actor, {
+        passcodeHash: hashOpsPasscode(validNew.passcode),
+        lockState: '',
+      });
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        '✅ تم تغيير رمز المرور بنجاح وحذف الرسالة لحمايتك!\nPasscode updated successfully and your message was deleted for privacy.',
+        opsKeyboard(provider.slug),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    // Interactive Step 1
+    await updateActorAuthFields(actor, {
+      lockState: serializePasscodeStepState(lockState, 'await_current'),
+    });
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      '🔐 تغيير رمز المرور (خطوة 1 من 2):\nابعت رمز المرور **الحالي** دلوقتي (أو /cancel للإلغاء).\n\nChange Passcode (Step 1/2):\nSend your **current** passcode now (or /cancel).',
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (activePasscodeStep) {
+    if (/^\/cancel(?:@\w+)?(?:\s|$)/i.test(text)) {
+      await updateActorAuthFields(actor, {
+        lockState: serializePasscodeStepState(lockState, null),
+      });
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        'تم إلغاء تغيير رمز المرور.\nPasscode change cancelled.',
+        opsKeyboard(provider.slug),
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    if (!text.startsWith('/')) {
+      await deleteTelegramMessage(botToken, chatId, message.message_id).catch(() => {});
+
+      if (!isPrivateChat) {
+        await updateActorAuthFields(actor, {
+          lockState: serializePasscodeStepState(lockState, null),
+        });
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          '⚠️ لتغيير رمز المرور بأمان، افتح محادثة خاصة (DM) مع البوت فقط.\nFor security, change your passcode in a private chat (DM) with the bot only.',
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      const activeLockSeconds = getActiveLockoutSeconds(lockState);
+      if (activeLockSeconds > 0) {
+        const mins = Math.ceil(activeLockSeconds / 60);
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          `تم إيقاف المحاولات مؤقتاً. حاول بعد ${mins} دقيقة.\nToo many wrong attempts. Try again in ${mins} min.`,
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (activePasscodeStep === 'await_current') {
+        if (!verifyOpsPasscode(text, storedHash)) {
+          const nextLock = recordOpsFailedAttempt(lockState);
+          await updateActorAuthFields(actor, {
+            lockState: nextLock.serialized,
+            ...(nextLock.locked ? { unlockedUntil: '' } : {}),
+          });
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            nextLock.locked
+              ? 'رمز المرور الحالي غلط 5 مرات — تم القفل لمدة 15 دقيقة. / Wrong current passcode 5 times — locked for 15 min.'
+              : `رمز المرور الحالي غلط (${nextLock.attempts}/5). حاول تاني (أو /cancel).\nWrong current passcode (${nextLock.attempts}/5). Try again (or /cancel).`,
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        await updateActorAuthFields(actor, {
+          lockState: serializePasscodeStepState(lockState, 'await_new'),
+        });
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          '✅ تمام! (خطوة 2 من 2):\nابعت رمز المرور **الجديد** (4 إلى 16 حرف إنجليزي أو رقم بدون مسافات) أو /cancel.\n\nVerified! (Step 2/2):\nSend your **new** passcode (4-16 letters/digits, no spaces) or /cancel.',
+        );
+        return NextResponse.json({ ok: true });
+      }
+
+      if (activePasscodeStep === 'await_new') {
+        const validNew = validateOpsPasscodeFormat(text);
+        if (!validNew.ok) {
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            `⚠️ رمز المرور الجديد لازم يكون 4 إلى 16 حرف إنجليزي أو رقم بدون مسافات (أو /cancel).\n${validNew.error}`,
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        if (verifyOpsPasscode(validNew.passcode, storedHash)) {
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            '⚠️ اختر رمز مرور جديد مختلف عن الرمز الحالي (أو /cancel).\nNew passcode must differ from your current passcode.',
+          );
+          return NextResponse.json({ ok: true });
+        }
+
+        await updateActorAuthFields(actor, {
+          passcodeHash: hashOpsPasscode(validNew.passcode),
+          lockState: '',
+        });
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          '✅ تم تغيير رمز المرور بنجاح وحذف الرسائل لحمايتك!\nPasscode updated successfully and your messages were deleted for privacy.',
+          opsKeyboard(provider.slug),
+        );
+        return NextResponse.json({ ok: true });
+      }
+    }
+
+    // Any other slash command clears the stale interactive step and runs normally
+    await updateActorAuthFields(actor, {
+      lockState: serializePasscodeStepState(lockState, null),
+    });
   }
 
   // Unlocked Commands

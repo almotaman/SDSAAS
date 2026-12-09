@@ -3,6 +3,7 @@ import type { Models } from 'node-appwrite';
 import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { listAllRows } from '@/lib/appwriteServer';
+import { sanitizeSuperadminProvider } from '@/lib/providerPublic';
 import type { Provider } from '@/types/booking';
 
 export async function GET(request: Request) {
@@ -14,7 +15,10 @@ export async function GET(request: Request) {
       'providers',
       [],
     );
-    return NextResponse.json({ providers }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      { providers: providers.map(sanitizeSuperadminProvider) },
+      { headers: { 'Cache-Control': 'no-store' } },
+    );
   } catch (error) {
     const status = errorStatusOf(error) || 500;
     const message = status === 401

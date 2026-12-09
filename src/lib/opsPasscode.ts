@@ -5,10 +5,15 @@ export const OPS_BOT_UNLOCK_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const OPS_WEBAPP_SESSION_MAX_AGE_SECONDS = 12 * 60 * 60;
 export const OPS_MAX_FAILED_ATTEMPTS = 5;
 export const OPS_LOCKOUT_MS = 15 * 60 * 1000;
+export const OPS_PASSCODE_STEP_TTL_MS = 5 * 60 * 1000;
+
+export type OpsPasscodeFlowStep = 'await_current' | 'await_new';
 
 export interface OpsLockState {
   attempts: number;
   lockedUntil?: string;
+  passcodeStep?: OpsPasscodeFlowStep;
+  passcodeStepExpiresAt?: string;
 }
 
 export interface OpsSessionPayload {
@@ -31,11 +36,11 @@ export function validateOpsPasscodeFormat(
   raw: unknown,
 ): { ok: true; passcode: string } | { ok: false; error: string } {
   if (typeof raw !== 'string') {
-    return { ok: false, error: 'Passcode must be 4 to 12 letters or digits.' };
+    return { ok: false, error: 'Passcode must be 4 to 16 letters or digits.' };
   }
   const trimmed = raw.trim();
-  if (!/^[A-Za-z0-9]{4,12}$/.test(trimmed)) {
-    return { ok: false, error: 'Passcode must be 4 to 12 English letters or numbers (no spaces).' };
+  if (!/^[A-Za-z0-9]{4,16}$/.test(trimmed)) {
+    return { ok: false, error: 'Passcode must be 4 to 16 English letters or numbers (no spaces).' };
   }
   return { ok: true, passcode: trimmed };
 }
@@ -92,15 +97,53 @@ export function parseOpsLockState(raw: string | undefined | null): OpsLockState 
   if (!raw) return { attempts: 0 };
   try {
     const parsed = JSON.parse(raw) as Partial<OpsLockState>;
+    const validStep = parsed.passcodeStep === 'await_current' || parsed.passcodeStep === 'await_new'
+      ? parsed.passcodeStep
+      : undefined;
     return {
       attempts: typeof parsed.attempts === 'number' && Number.isFinite(parsed.attempts) && parsed.attempts >= 0
         ? Math.floor(parsed.attempts)
         : 0,
       ...(typeof parsed.lockedUntil === 'string' && parsed.lockedUntil ? { lockedUntil: parsed.lockedUntil } : {}),
+      ...(validStep ? { passcodeStep: validStep } : {}),
+      ...(typeof parsed.passcodeStepExpiresAt === 'string' && parsed.passcodeStepExpiresAt
+        ? { passcodeStepExpiresAt: parsed.passcodeStepExpiresAt }
+        : {}),
     };
   } catch {
     return { attempts: 0 };
   }
+}
+
+export function getActivePasscodeStep(
+  raw: string | undefined | null,
+  nowMs = Date.now(),
+): OpsPasscodeFlowStep | null {
+  const state = parseOpsLockState(raw);
+  if (!state.passcodeStep || !state.passcodeStepExpiresAt) return null;
+  const expiresMs = Date.parse(state.passcodeStepExpiresAt);
+  if (!Number.isFinite(expiresMs) || expiresMs <= nowMs) return null;
+  return state.passcodeStep;
+}
+
+export function serializePasscodeStepState(
+  raw: string | undefined | null,
+  step: OpsPasscodeFlowStep | null,
+  nowMs = Date.now(),
+): string {
+  const current = parseOpsLockState(raw);
+  const next: OpsLockState = {
+    attempts: current.attempts,
+    ...(current.lockedUntil ? { lockedUntil: current.lockedUntil } : {}),
+    ...(step
+      ? {
+          passcodeStep: step,
+          passcodeStepExpiresAt: new Date(nowMs + OPS_PASSCODE_STEP_TTL_MS).toISOString(),
+        }
+      : {}),
+  };
+  if (next.attempts === 0 && !next.lockedUntil && !next.passcodeStep) return '';
+  return JSON.stringify(next);
 }
 
 export function getActiveLockoutSeconds(raw: string | undefined | null, nowMs = Date.now()): number {
@@ -129,9 +172,16 @@ export function recordOpsFailedAttempt(
   const baseAttempts = current.lockedUntil && Date.parse(current.lockedUntil) <= nowMs ? 0 : current.attempts;
   const nextAttempts = baseAttempts + 1;
   const shouldLock = nextAttempts >= OPS_MAX_FAILED_ATTEMPTS;
+  const preserveStep =
+    !shouldLock && current.passcodeStep && current.passcodeStepExpiresAt && Date.parse(current.passcodeStepExpiresAt) > nowMs;
   const nextState: OpsLockState = shouldLock
     ? { attempts: nextAttempts, lockedUntil: new Date(nowMs + OPS_LOCKOUT_MS).toISOString() }
-    : { attempts: nextAttempts };
+    : {
+        attempts: nextAttempts,
+        ...(preserveStep
+          ? { passcodeStep: current.passcodeStep, passcodeStepExpiresAt: current.passcodeStepExpiresAt }
+          : {}),
+      };
 
   return {
     attempts: nextAttempts,

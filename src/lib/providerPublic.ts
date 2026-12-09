@@ -44,3 +44,30 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
     hasOpsBotConfigured: Boolean(provider.opsTelegramBotToken && provider.opsTelegramBotUsername),
   };
 }
+
+export function sanitizeSuperadminProvider(provider: Provider): Provider & {
+  hasCustomerBotConfigured: boolean;
+  hasOpsPasscode: boolean;
+  hasOpsOwnerLinked: boolean;
+  hasOpsBotConfigured: boolean;
+} {
+  const {
+    telegramBotToken,
+    opsTelegramBotToken,
+    opsWebhookSecret: _opsWebhookSecret,
+    opsOwnerLinkToken: _opsOwnerLinkToken,
+    opsOwnerPasscodeHash,
+    opsOwnerUnlockedUntil: _opsOwnerUnlockedUntil,
+    opsOwnerLockState: _opsOwnerLockState,
+    ...safeProvider
+  } = provider;
+  return {
+    ...safeProvider,
+    telegramBotToken: '',
+    opsTelegramBotToken: '',
+    hasCustomerBotConfigured: Boolean(telegramBotToken && provider.telegramBotUsername),
+    hasOpsPasscode: Boolean(opsOwnerPasscodeHash),
+    hasOpsOwnerLinked: Boolean(provider.opsOwnerTelegramUserId && provider.opsOwnerTelegramChatId),
+    hasOpsBotConfigured: Boolean(opsTelegramBotToken && provider.opsTelegramBotUsername),
+  };
+}
