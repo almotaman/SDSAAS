@@ -4,6 +4,7 @@ import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import type { Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { serviceData } from '@/lib/adminServiceValidation';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 
 function managedFileId(imageUrl: string): string | undefined {
   const fileId = /^\/api\/portfolio-images\/([^/]+)\/?$/.exec(imageUrl)?.[1];
@@ -40,6 +41,7 @@ export async function PATCH(
       rowId: serviceId,
       data: { ...data, ...(data.priceEgp!==undefined?{priceEgp:String(data.priceEgp)}:{}), ...(data.priceSdg!==undefined?{priceSdg:String(data.priceSdg)}:{}) },
     });
+    revalidateProviderPublicCache(context.provider.slug);
     const previousFileId = managedFileId(existing.imageUrl);
     if (previousFileId && previousFileId !== managedFileId(service.imageUrl)) {
       try {
@@ -67,6 +69,7 @@ export async function DELETE(
     const service = await requireOwnedProviderRow<Service & Models.Row>(context, 'services', serviceId);
     const { tablesDB, databaseId, storage, portfolioBucketId } = getAppwriteServerServices();
     await tablesDB.deleteRow(databaseId, 'services', serviceId);
+    revalidateProviderPublicCache(context.provider.slug);
     const fileId = managedFileId(service.imageUrl);
     if (fileId) {
       try {

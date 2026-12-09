@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { Channel } from 'appwrite';
 import { CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
 import { AdminRequestError, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
@@ -15,7 +16,8 @@ import {
 } from '@/lib/subscriptionWhatsapp';
 import type { Provider } from '@/types/booking';
 import PlatformSettingsPanel from '@/components/PlatformSettingsPanel';
-import SubscriptionReceiptReview from './SubscriptionReceiptReview';
+
+const SubscriptionReceiptReview = dynamic(() => import('./SubscriptionReceiptReview'), { ssr: false });
 
 type Filter = 'all' | 'pending' | 'active' | 'trial' | 'expired';
 type ProviderAction = 'monthly' | 'yearly' | 'trial' | 'expire';

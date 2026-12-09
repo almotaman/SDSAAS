@@ -1,7 +1,7 @@
 import 'server-only';
 import { Query, type Models } from 'node-appwrite';
 import type { Booking, Provider, Service } from '@/types/booking';
-import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
 
 function isStatusEnumRejection(error: unknown): boolean {
@@ -13,7 +13,11 @@ function isStatusEnumRejection(error: unknown): boolean {
 
 export async function redeemBookingQr(token: string, providerId: string, userId: string) {
   const app = getAppwriteServerServices();
-  const rows = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [Query.equal('qrToken', token)]);
+  const rows = (await app.tablesDB.listRows<Booking & Models.Row>(app.databaseId, 'bookings', [
+    Query.equal('qrToken', token),
+    Query.equal('providerId', providerId),
+    Query.limit(5),
+  ])).rows;
   const booking = rows.find((row) => row.providerId === providerId);
   if (!booking || booking.qrStatus !== 'active' || booking.bookingStatus !== 'confirmed') {
     throw Object.assign(new Error('QR code already redeemed'), { status: 409 });

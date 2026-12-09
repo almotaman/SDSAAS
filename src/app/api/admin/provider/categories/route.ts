@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, listAllRows, Query } from '@/lib/appwriteServer';
 import { resolveProviderCategories, serializeServiceCategories, validateServiceCategories } from '@/lib/categories';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { PortfolioItem, Provider, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -43,21 +44,25 @@ export async function PATCH(request: Request) {
     }
 
     const { tablesDB, databaseId } = getAppwriteServerServices();
-    if (deleteCategory || addedCategory) {
-      const [services, portfolio] = await Promise.all([
+    let cachedServices: (Service & Models.Row)[] | null = null;
+    let cachedPortfolio: (PortfolioItem & Models.Row)[] | null = null;
+    if (deleteCategory || addedCategory || renameFrom) {
+      [cachedServices, cachedPortfolio] = await Promise.all([
         listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
           Query.equal('providerId', provider.$id),
+          Query.select(['$id', 'category']),
         ]),
         listAllRows<PortfolioItem & Models.Row>(tablesDB, databaseId, 'portfolio_items', [
           Query.equal('providerId', provider.$id),
+          Query.select(['$id', 'category']),
         ]),
       ]);
-      if (addedCategory && resolveProviderCategories(provider, services, portfolio)
+      if (addedCategory && resolveProviderCategories(provider, cachedServices, cachedPortfolio)
         .some((category) => category.toLowerCase() === addedCategory.toLowerCase())) {
         return NextResponse.json({ error: 'That category already exists.' }, { status: 409 });
       }
-      if (deleteCategory && (services.some((service) => service.category === deleteCategory) ||
-          portfolio.some((item) => item.category === deleteCategory))) {
+      if (deleteCategory && (cachedServices.some((service) => service.category === deleteCategory) ||
+          cachedPortfolio.some((item) => item.category === deleteCategory))) {
         return NextResponse.json({
           error: 'This category is still used by a service or photo. Move those items to another category first.',
         }, { status: 409 });
@@ -71,35 +76,30 @@ export async function PATCH(request: Request) {
       data: { serviceCategories: serializeServiceCategories(categories) },
     });
 
-    if (renameFrom) {
-      const [services, portfolio] = await Promise.all([
-        listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
-          Query.equal('providerId', provider.$id),
-        ]),
-        listAllRows<PortfolioItem & Models.Row>(tablesDB, databaseId, 'portfolio_items', [
-          Query.equal('providerId', provider.$id),
-        ]),
+    if (renameFrom && cachedServices && cachedPortfolio) {
+      const serviceRows = cachedServices.filter((service) => service.category === renameFrom);
+      const portfolioRows = cachedPortfolio.filter((item) => item.category === renameFrom);
+      await Promise.all([
+        ...serviceRows.map((service) =>
+          tablesDB.updateRow({
+            databaseId,
+            tableId: 'services',
+            rowId: service.$id,
+            data: { category: renameTo },
+          }),
+        ),
+        ...portfolioRows.map((item) =>
+          tablesDB.updateRow({
+            databaseId,
+            tableId: 'portfolio_items',
+            rowId: item.$id,
+            data: { category: renameTo },
+          }),
+        ),
       ]);
-      const serviceRows = services.filter((service) => service.category === renameFrom);
-      const portfolioRows = portfolio.filter((item) => item.category === renameFrom);
-      for (const service of serviceRows) {
-        await tablesDB.updateRow({
-          databaseId,
-          tableId: 'services',
-          rowId: service.$id,
-          data: { category: renameTo },
-        });
-      }
-      for (const item of portfolioRows) {
-        await tablesDB.updateRow({
-          databaseId,
-          tableId: 'portfolio_items',
-          rowId: item.$id,
-          data: { category: renameTo },
-        });
-      }
     }
 
+    revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({ provider: providerRow });
   } catch (error) {
     return adminErrorResponse(error);

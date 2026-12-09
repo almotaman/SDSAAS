@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { buildProviderPlanUpdate, type ProviderPlanAction } from '@/lib/subscriptionPayments';
@@ -31,6 +32,7 @@ export async function POST(
       rowId: providerId,
       data,
     });
+    revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({ provider });
   } catch (error) {
     const status = errorStatusOf(error) || 500;

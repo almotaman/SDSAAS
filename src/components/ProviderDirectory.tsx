@@ -5,12 +5,17 @@ import { useEffect, useState } from 'react';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import type { Provider } from '@/types/booking';
 
-export default function ProviderDirectory() {
-  const [providers, setProviders] = useState<Provider[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function ProviderDirectory({
+  initialProviders = null,
+}: {
+  initialProviders?: Provider[] | null;
+}) {
+  const [providers, setProviders] = useState<Provider[]>(initialProviders ?? []);
+  const [loading, setLoading] = useState(initialProviders === null);
   const [error, setError] = useState('');
 
   useEffect(() => {
+    if (initialProviders !== null) return;
     let cancelled = false;
     async function loadProviders() {
       try {
@@ -31,13 +36,13 @@ export default function ProviderDirectory() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialProviders]);
 
   return (
     <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
       <div className="mb-6">
         <p className="eyebrow">Find your next appointment</p>
-        <h2 className="section-title">Local beauty, styling & rental providers.</h2>
+        <h2 className="section-title">Local beauty, styling &amp; rental providers.</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-stone-600">
           Explore each provider’s portfolio and services, then choose an available date and appointment or pickup slot.
         </p>
@@ -54,7 +59,19 @@ export default function ProviderDirectory() {
             <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
               <div className="flex items-center gap-4">
                 <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
-                  {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 700 })} alt={`${provider.name} logo`} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+                  {provider.logoUrl ? (
+                    <img
+                      src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })}
+                      alt={`${provider.name} logo`}
+                      width={64}
+                      height={64}
+                      loading="lazy"
+                      decoding="async"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    provider.name.trim().charAt(0).toUpperCase()
+                  )}
                 </span>
                 <div className="min-w-0">
                   <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{provider.offersHomeService ? 'Studio + home appointments' : 'Studio appointments'}</p>
@@ -63,7 +80,7 @@ export default function ProviderDirectory() {
                 </div>
               </div>
               <span className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent)]" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
-                View services & available slots <ArrowUpRight size={14} />
+                View services &amp; available slots <ArrowUpRight size={14} />
               </span>
             </a>
           ))}

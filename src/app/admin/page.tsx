@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
 import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
@@ -11,11 +12,12 @@ import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type BookingStatus, type PortfolioItem, type Provider, type Service } from '@/types/booking';
-import AdminBilling from '@/components/AdminBillingV2';
 import { getProviderAccessState } from '@/lib/subscription';
-import BookingQrScanner from '@/components/BookingQrScanner';
-import AdminTeam from '@/components/AdminTeam';
-import AdminTelegramBotSettings from '@/components/AdminTelegramBotSettings';
+
+const AdminBilling = dynamic(() => import('@/components/AdminBillingV2'), { ssr: false });
+const BookingQrScanner = dynamic(() => import('@/components/BookingQrScanner'), { ssr: false });
+const AdminTeam = dynamic(() => import('@/components/AdminTeam'), { ssr: false });
+const AdminTelegramBotSettings = dynamic(() => import('@/components/AdminTelegramBotSettings'), { ssr: false });
 
 type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings' | 'billing' | 'team';
 interface AdminUser { $id: string; email: string; name: string }
@@ -856,7 +858,7 @@ export default function AdminDashboardPage() {
             <div className="grid gap-4 lg:grid-cols-2">
               {data.services.map((service) => (
                 <article key={service.$id} className={`overflow-hidden rounded-3xl bg-white shadow-sm ${!service.isActive ? 'opacity-70' : ''}`}>
-                  {service.imageUrl ? <img src={service.imageUrl} alt="" className="h-40 w-full object-cover" /> : <div className="grid h-32 place-items-center bg-rose-50 text-rose-300"><Scissors size={40} /></div>}
+                  {service.imageUrl ? <img src={service.imageUrl} alt="" loading="lazy" decoding="async" className="h-40 w-full object-cover" /> : <div className="grid h-32 place-items-center bg-rose-50 text-rose-300"><Scissors size={40} /></div>}
                   <div className="p-5">
                     <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(service.category)}</span>
                     <div className="mt-2 flex items-start justify-between gap-3">
@@ -1486,7 +1488,7 @@ function ProviderAvatar({ provider, className }: { provider: Provider; className
       style={{ backgroundColor: provider.accentColor || '#8b5e68' }}
     >
       {provider.logoUrl
-        ? <img src={provider.logoUrl} alt={`${provider.name} logo`} className="h-full w-full object-cover" />
+        ? <img src={provider.logoUrl} alt={`${provider.name} logo`} decoding="async" className="h-full w-full object-cover" />
         : provider.name.trim().charAt(0).toUpperCase()}
     </span>
   );

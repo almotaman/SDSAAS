@@ -3,6 +3,7 @@ import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -47,6 +48,7 @@ export async function POST(request: Request) {
       rowId: provider.$id,
       data: { logoUrl: `/api/portfolio-images/${encodeURIComponent(uploadedFileId)}/` },
     });
+    revalidateProviderPublicCache(provider.slug);
 
     if (previousFileId && previousFileId !== uploadedFileId) {
       try {
@@ -83,6 +85,7 @@ export async function DELETE(request: Request) {
       rowId: provider.$id,
       data: { logoUrl: '' },
     });
+    revalidateProviderPublicCache(provider.slug);
 
     if (fileId) {
       try {

@@ -100,16 +100,10 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     }
 
     const { tablesDB, storage, databaseId, receiptsBucketId } = getAppwriteServerServices();
-    const provider = await tablesDB.getRow<Provider & Models.Row>(
-      databaseId,
-      'providers',
-      providerId,
-    );
-    const service = await tablesDB.getRow<Service & Models.Row>(
-      databaseId,
-      'services',
-      serviceId,
-    );
+    const [provider, service] = await Promise.all([
+      tablesDB.getRow<Provider & Models.Row>(databaseId, 'providers', providerId),
+      tablesDB.getRow<Service & Models.Row>(databaseId, 'services', serviceId),
+    ]);
     if (!provider.isActive || !service.isActive || service.providerId !== provider.$id) {
       return NextResponse.json({ error: 'This provider or service is no longer available.' }, { status: 400 });
     }
@@ -120,13 +114,15 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       return NextResponse.json({ error: 'This provider does not offer home appointments.' }, { status: 400 });
     }
 
-    const bookings = await getProviderAvailability(provider, bookingDate);
-    const relatedServices = await listAllRows<Service & Models.Row>(
-      tablesDB,
-      databaseId,
-      'services',
-      [Query.equal('providerId', provider.$id)],
-    );
+    const [bookings, relatedServices] = await Promise.all([
+      getProviderAvailability(provider, bookingDate),
+      listAllRows<Service & Models.Row>(
+        tablesDB,
+        databaseId,
+        'services',
+        [Query.equal('providerId', provider.$id), Query.select(['$id', 'bufferMinutes'])],
+      ),
+    ]);
     const slots = generateAvailableTimeSlots({
       provider,
       service,

@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
-import { ID, Users } from 'node-appwrite';
+import { ID, Query, Users } from 'node-appwrite';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
 import { resolveBaseProviderSlug } from '@/lib/providerSlug';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import type { Provider, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
@@ -36,7 +37,9 @@ export async function POST(request: Request) {
       }
       throw error;
     }
-    const providers = await listAllRows<Provider & Models.Row>(services.tablesDB, services.databaseId, 'providers', []);
+    const providers = await listAllRows<Provider & Models.Row>(services.tablesDB, services.databaseId, 'providers', [
+      Query.select(['$id', 'slug']),
+    ]);
     const base = resolveBaseProviderSlug(name, user.$id);
     let slug = base;
     let i = 2;
@@ -68,17 +71,18 @@ export async function POST(request: Request) {
         trialEndsAt: new Date(Date.now() + 14 * 86400000).toISOString(),
       },
     });
-    for (const service of [
+    await Promise.all([
       { title: 'Makeup Appointment', category: 'Makeup', durationMinutes: 60, fullPrice: 0, description: 'Customize this starter service with your details.' },
       { title: 'Occasion Dress Rental', category: 'Dress Rental', durationMinutes: 1440, fullPrice: 0, description: 'Add your rental details, price, and availability.' },
-    ]) {
-      await services.tablesDB.createRow<Service & Models.Row>({
+    ].map((service) =>
+      services.tablesDB.createRow<Service & Models.Row>({
         databaseId: services.databaseId,
         tableId: 'services',
         rowId: ID.unique(),
         data: { providerId: provider.$id, ...service, bufferMinutes: 0, depositAmount: 0, imageUrl: '', isActive: true },
-      });
-    }
+      }),
+    ));
+    revalidateProviderPublicCache(slug);
     return NextResponse.json({ userId: user.$id, slug });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'We could not create your shop. Please try again.' }, { status: 500 });

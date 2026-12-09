@@ -1,4 +1,9 @@
+import { notFound } from 'next/navigation';
 import ProviderExperience from '@/components/ProviderExperience';
+import { isValidProviderSlug } from '@/lib/providerSlug';
+import { getCachedProviderCatalog } from '@/lib/publicCache';
+
+export const revalidate = 60;
 
 export default async function BrandPage({
   params,
@@ -6,5 +11,8 @@ export default async function BrandPage({
   params: Promise<{ providerSlug: string }>;
 }) {
   const { providerSlug } = await params;
-  return <ProviderExperience providerSlug={providerSlug} />;
+  if (!isValidProviderSlug(providerSlug)) notFound();
+  const catalog = await getCachedProviderCatalog(providerSlug);
+  if (!catalog) notFound();
+  return <ProviderExperience providerSlug={providerSlug} initialCatalog={catalog} />;
 }

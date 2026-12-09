@@ -4,6 +4,7 @@ import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } fro
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
 import { isValidAppwriteId } from '@/lib/providerSlug';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -127,6 +128,7 @@ export async function PATCH(
         rowId: portfolioId,
         data,
       });
+      revalidateProviderPublicCache(context.provider.slug);
     } catch (error) {
       if (uploadedFileId) {
         await storage.deleteFile(portfolioBucketId, uploadedFileId);
@@ -160,6 +162,7 @@ export async function DELETE(
     const item = await requireOwnedProviderRow<PortfolioItem & Models.Row>(context, 'portfolio_items', portfolioId);
     const { tablesDB, databaseId, storage, portfolioBucketId } = getAppwriteServerServices();
     await tablesDB.deleteRow(databaseId, 'portfolio_items', portfolioId);
+    revalidateProviderPublicCache(context.provider.slug);
     const fileId = managedFileId(item.imageUrl);
     if (fileId) {
       try {

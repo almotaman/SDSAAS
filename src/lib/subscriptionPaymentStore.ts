@@ -87,14 +87,18 @@ export async function commitSubscriptionPaymentReview(
     }
   }
   if (paymentData.status === 'approved' && currentPayment.transactionRef?.trim()) {
-    const normalizedRef = currentPayment.transactionRef.trim().toLowerCase();
-    const allPayments = await listAllRows<SubscriptionPayment & Models.Row>(
-      tablesDB,
+    const trimmedRef = currentPayment.transactionRef.trim();
+    const normalizedRef = trimmedRef.toLowerCase();
+    const matchingPayments = await tablesDB.listRows<SubscriptionPayment & Models.Row>(
       databaseId,
       SUBSCRIPTION_PAYMENTS_TABLE,
-      [],
+      [
+        Query.equal('transactionRef', trimmedRef),
+        Query.select(['$id', 'transactionRef', 'status']),
+        Query.limit(10),
+      ],
     );
-    const conflict = allPayments.some((other) =>
+    const conflict = matchingPayments.rows.some((other) =>
       other.$id !== paymentId &&
       other.transactionRef?.trim().toLowerCase() === normalizedRef &&
       (other.status === 'approved' || other.status === 'processing'),

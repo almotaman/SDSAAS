@@ -108,9 +108,27 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
   const [serviceRows, portfolioRows] = await Promise.all([
     listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
       Query.equal('providerId', provider.$id),
+      Query.equal('isActive', true),
+      Query.select([
+        '$id',
+        'providerId',
+        'title',
+        'category',
+        'durationMinutes',
+        'bufferMinutes',
+        'fullPrice',
+        'depositAmount',
+        'imageUrl',
+        'description',
+        'isActive',
+        'currencyMode',
+        'priceEgp',
+        'priceSdg',
+      ]),
     ]),
     listAllRows<PortfolioItem & Models.Row>(tablesDB, databaseId, 'portfolio_items', [
       Query.equal('providerId', provider.$id),
+      Query.select(['$id', 'providerId', 'serviceId', 'title', 'category', 'imageUrl', 'featured', 'sortOrder']),
     ]),
   ]);
 
@@ -134,6 +152,7 @@ export async function getProviderAvailability(
   return listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', [
     Query.equal('providerId', provider.$id),
     Query.equal('bookingDate', date),
+    Query.select(['$id', 'providerId', 'serviceId', 'bookingDate', 'startTime', 'endTime', 'bookingStatus']),
   ]);
 }
 
@@ -143,7 +162,19 @@ export async function listActiveProviders(): Promise<Provider[]> {
     tablesDB,
     databaseId,
     'providers',
-    [Query.equal('isActive', true)],
+    [
+      Query.equal('isActive', true),
+      Query.select([
+        '$id',
+        'slug',
+        'name',
+        'tagline',
+        'logoUrl',
+        'accentColor',
+        'offersHomeService',
+        'isActive',
+      ]),
+    ],
   );
   return providers
     .filter((provider) => provider.isActive)

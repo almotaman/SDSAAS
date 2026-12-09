@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { findProviderBySlug, getProviderCatalog } from '@/lib/appwriteServer';
 import { isValidProviderSlug } from '@/lib/providerSlug';
+import { buildPublicCacheControl, getCachedProviderCatalog } from '@/lib/publicCache';
 
 export async function GET(
   _request: Request,
@@ -11,12 +11,14 @@ export async function GET(
     if (!isValidProviderSlug(slug)) {
       return NextResponse.json({ error: 'Provider not found.' }, { status: 404 });
     }
-    const provider = await findProviderBySlug(slug);
-    if (!provider) {
+    const catalog = await getCachedProviderCatalog(slug);
+    if (!catalog) {
       return NextResponse.json({ error: 'Provider not found.' }, { status: 404 });
     }
 
-    return NextResponse.json(await getProviderCatalog(provider));
+    return NextResponse.json(catalog, {
+      headers: { 'Cache-Control': buildPublicCacheControl(60, 300) },
+    });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not load this provider.';
     return NextResponse.json({ error: message }, { status: 500 });

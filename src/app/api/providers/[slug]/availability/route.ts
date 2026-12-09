@@ -60,13 +60,15 @@ export async function GET(
       return NextResponse.json({ error: 'Service is not available.' }, { status: 404 });
     }
 
-    const bookings = await getProviderAvailability(provider, date);
-    const serviceRows = await listAllRows<Service & Models.Row>(
-      tablesDB,
-      databaseId,
-      'services',
-      [Query.equal('providerId', provider.$id)],
-    );
+    const [bookings, serviceRows] = await Promise.all([
+      getProviderAvailability(provider, date),
+      listAllRows<Service & Models.Row>(
+        tablesDB,
+        databaseId,
+        'services',
+        [Query.equal('providerId', provider.$id), Query.select(['$id', 'bufferMinutes'])],
+      ),
+    ]);
     const bookedServiceBuffers = Object.fromEntries(
       serviceRows.map((row) => [row.$id, row.bufferMinutes]),
     );

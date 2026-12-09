@@ -5,6 +5,7 @@ import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
 import { resolveBaseProviderSlug } from '@/lib/providerSlug';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { normalizeInstagramHandle } from '@/lib/socialLinks';
 import { setTelegramWebhook } from '@/lib/telegram';
 
@@ -55,10 +56,12 @@ export async function PATCH(request: Request) {
       let candidate = baseSlug;
       let suffix = 2;
       while (true) {
-        const existing = await listAllRows<Provider & Models.Row>(tablesDB, databaseId, 'providers', [
+        const existing = await tablesDB.listRows<Provider & Models.Row>(databaseId, 'providers', [
           Query.equal('slug', candidate),
+          Query.select(['$id', 'slug']),
+          Query.limit(2),
         ]);
-        if (!existing.some((row) => row.$id !== provider.$id)) break;
+        if (!existing.rows.some((row) => row.$id !== provider.$id)) break;
         candidate = `${baseSlug.slice(0, Math.max(1, 58 - String(suffix).length)).replace(/-+$/g, '')}-${suffix}`;
         suffix += 1;
       }
@@ -198,6 +201,10 @@ export async function PATCH(request: Request) {
       } catch {
         return NextResponse.json({ error: 'Bot settings were saved, but Telegram could not register the webhook. Check the bot token and try again.' }, { status: 502 });
       }
+    }
+    revalidateProviderPublicCache(provider.slug);
+    if (updatedProvider.slug !== provider.slug) {
+      revalidateProviderPublicCache(updatedProvider.slug);
     }
     return NextResponse.json({ provider: updatedProvider, ...(webhookUrl ? { webhookUrl } : {}) });
   } catch (error) {

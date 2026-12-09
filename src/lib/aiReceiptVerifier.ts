@@ -1,7 +1,7 @@
 import 'server-only';
 import { GoogleGenAI, Type, type Schema } from '@google/genai';
-import type { Models } from 'node-appwrite';
-import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { Query, type Models } from 'node-appwrite';
+import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import type { Booking } from '@/types/booking';
 import { SAFE_IMAGE_MIME_SET, normalizeClaimedMime } from '@/lib/fileSecurity';
 import { decideReceipt, sanitizePromptText, sanitizeReceiptAnalysis, type ReceiptAnalysis, type ReceiptDecisionResult } from '@/lib/receiptDecision';
@@ -218,21 +218,44 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
     try {
       const { tablesDB, databaseId } = getAppwriteServerServices();
       if (input.referenceScope === 'subscription_payments') {
-        const payments = await listAllRows<Models.Row & { transactionRef?: string }>(tablesDB, databaseId, 'subscription_payments', []);
-        duplicate = payments.some((payment) =>
+        const [paymentsPage, bookingsPage] = await Promise.all([
+          tablesDB.listRows<Models.Row & { transactionRef?: string }>(
+            databaseId,
+            'subscription_payments',
+            [
+              Query.equal('transactionRef', transactionRef),
+              Query.select(['$id', 'transactionRef']),
+              Query.limit(5),
+            ],
+          ),
+          tablesDB.listRows<Booking & Models.Row>(
+            databaseId,
+            'bookings',
+            [
+              Query.equal('depositTransactionRef', transactionRef),
+              Query.select(['$id', 'depositTransactionRef', 'bookingStatus']),
+              Query.limit(10),
+            ],
+          ),
+        ]);
+        duplicate = paymentsPage.rows.some((payment) =>
           payment.$id !== input.bookingId &&
           payment.transactionRef?.trim().toLowerCase() === transactionRef.toLowerCase(),
+        ) || bookingsPage.rows.some((booking) =>
+          booking.depositTransactionRef?.trim().toLowerCase() === transactionRef.toLowerCase() &&
+          (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),
         );
-        if (!duplicate) {
-          const bookings = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', []);
-          duplicate = bookings.some((booking) =>
-            booking.depositTransactionRef?.trim().toLowerCase() === transactionRef.toLowerCase() &&
-            (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),
-          );
-        }
       } else {
-        const bookings = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', []);
-        duplicate = bookings.some((booking) =>
+        const bookingsPage = await tablesDB.listRows<Booking & Models.Row>(
+          databaseId,
+          'bookings',
+          [
+            Query.equal('depositTransactionRef', transactionRef),
+            Query.select(['$id', 'depositTransactionRef', 'bookingStatus']),
+            Query.limit(10),
+          ],
+        );
+        duplicate = bookingsPage.rows.some((booking) =>
           booking.$id !== input.bookingId &&
           booking.depositTransactionRef?.trim().toLowerCase() === transactionRef.toLowerCase() &&
           (booking.bookingStatus === 'confirmed' || booking.bookingStatus === 'checked_in'),

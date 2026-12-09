@@ -69,14 +69,19 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
   const [error, setError] = useState('');
   const [slow, setSlow] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const paymentsRefreshRunning = useRef(false);
   const access = getProviderAccessState(provider);
 
   const refreshPayments = useCallback(async () => {
+    if (paymentsRefreshRunning.current) return;
+    paymentsRefreshRunning.current = true;
     try {
       const result = await adminFetch<{ payments: BillingPayment[] }>('/api/admin/billing/renewal');
       setPayments(result.payments);
     } catch {
       // Keep the last known history visible during a temporary request failure.
+    } finally {
+      paymentsRefreshRunning.current = false;
     }
   }, []);
 

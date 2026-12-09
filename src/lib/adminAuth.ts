@@ -1,9 +1,6 @@
 import 'server-only';
 import { Account, Client, Query, type Models } from 'node-appwrite';
-import {
-  getAppwriteServerServices,
-  listAllRows,
-} from '@/lib/appwriteServer';
+import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import type { Provider } from '@/types/booking';
 
@@ -62,26 +59,24 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
     throw new AdminAccessError('The sign-in service is temporarily unavailable. Please try again shortly.', 503);
   }
 
-  const ownedProviders = await listAllRows<Provider & Models.Row>(
-    services.tablesDB,
+  const ownedProviders = await services.tablesDB.listRows<Provider & Models.Row>(
     services.databaseId,
     'providers',
-    [Query.equal('ownerUserId', user.$id)],
+    [Query.equal('ownerUserId', user.$id), Query.limit(2)],
   );
-  if (ownedProviders.length > 1) {
+  if (ownedProviders.rows.length > 1) {
     throw new AdminAccessError('More than one business is linked to this account.', 409);
   }
-  if (ownedProviders.length === 1) {
-    return { user, provider: ownedProviders[0] };
+  if (ownedProviders.rows.length === 1) {
+    return { user, provider: ownedProviders.rows[0] };
   }
 
-  const emailMatches = await listAllRows<Provider & Models.Row>(
-    services.tablesDB,
+  const emailMatches = await services.tablesDB.listRows<Provider & Models.Row>(
     services.databaseId,
     'providers',
-    [Query.equal('ownerEmail', user.email)],
+    [Query.equal('ownerEmail', user.email), Query.limit(5)],
   );
-  const matchingProviders = emailMatches.filter(
+  const matchingProviders = emailMatches.rows.filter(
     (candidate) => candidate.ownerEmail?.trim().toLowerCase() === user.email.toLowerCase(),
   );
   if (matchingProviders.length > 1) {

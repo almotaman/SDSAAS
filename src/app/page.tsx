@@ -1,7 +1,18 @@
 import { ArrowDown, CalendarDays, Heart, Sparkles } from 'lucide-react';
 import ProviderDirectory from '@/components/ProviderDirectory';
+import { getCachedActiveProviders } from '@/lib/publicCache';
+import type { Provider } from '@/types/booking';
 
-export default function HomePage() {
+export const revalidate = 60;
+
+export default async function HomePage() {
+  let initialProviders: Provider[] | null = null;
+  try {
+    initialProviders = await getCachedActiveProviders();
+  } catch {
+    initialProviders = null;
+  }
+
   return (
     <main className="min-h-screen bg-paper text-ink">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-6 sm:px-8">
@@ -11,7 +22,7 @@ export default function HomePage() {
 
       <section className="mx-auto max-w-6xl px-5 pb-14 pt-12 sm:px-8 sm:pb-20 sm:pt-20">
         <div className="max-w-3xl">
-          <p className="eyebrow flex items-center gap-2"><Sparkles size={13} /> Beauty, styling & rentals for women</p>
+          <p className="eyebrow flex items-center gap-2"><Sparkles size={13} /> Beauty, styling &amp; rentals for women</p>
           <h1 className="mt-5 font-display text-5xl leading-[.98] tracking-[-.04em] sm:text-7xl">
             Your next appointment, <em>beautifully booked.</em>
           </h1>
@@ -43,11 +54,11 @@ export default function HomePage() {
       </section>
 
       <div id="providers">
-        <ProviderDirectory />
+        <ProviderDirectory initialProviders={initialProviders} />
       </div>
 
       <footer className="mx-auto max-w-6xl border-t border-stone-200 px-5 py-7 text-xs text-stone-500 sm:px-8">
-        Saha Studio · Women’s services, appointments & rentals
+        Saha Studio · Women’s services, appointments &amp; rentals
       </footer>
     </main>
   );

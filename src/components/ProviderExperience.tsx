@@ -1,10 +1,13 @@
 'use client';
 
 import { ArrowDown, ArrowUpRight, CalendarDays, Instagram, LoaderCircle, MessageCircle } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
-import BookingDrawer from '@/components/BookingDrawer';
+import type { ProviderCatalog } from '@/lib/appwriteServer';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
+
+const BookingDrawer = dynamic(() => import('@/components/BookingDrawer'), { ssr: false });
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialLinks';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
@@ -20,6 +23,7 @@ import {
 
 interface ProviderExperienceProps {
   providerSlug: string;
+  initialCatalog?: ProviderCatalog;
 }
 
 function getErrorMessage(error: unknown): string {
@@ -45,18 +49,19 @@ function responsiveStorageSrcSet(imageUrl: string, widths: number[]): string | u
   return candidates.map(({ width, src }) => `${src} ${width}w`).join(', ');
 }
 
-export default function ProviderExperience({ providerSlug }: ProviderExperienceProps) {
-  const [provider, setProvider] = useState<Provider | null>(null);
-  const [services, setServices] = useState<Service[]>([]);
-  const [portfolio, setPortfolio] = useState<PortfolioItem[]>([]);
+export default function ProviderExperience({ providerSlug, initialCatalog }: ProviderExperienceProps) {
+  const [provider, setProvider] = useState<Provider | null>(initialCatalog?.provider ?? null);
+  const [services, setServices] = useState<Service[]>(initialCatalog?.services ?? []);
+  const [portfolio, setPortfolio] = useState<PortfolioItem[]>(initialCatalog?.portfolio ?? []);
   const [category, setCategory] = useState('__all_work__');
   const [serviceCategory, setServiceCategory] = useState('__all_services__');
   const [selectedService, setSelectedService] = useState<Service | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialCatalog);
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
+    if (initialCatalog) return;
     let cancelled = false;
 
     async function loadProvider() {
@@ -97,7 +102,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
     return () => {
       cancelled = true;
     };
-  }, [providerSlug]);
+  }, [providerSlug, initialCatalog]);
 
   const providerCategories = useMemo(
     () => provider ? resolveProviderCategories(provider, services, portfolio) : [],
@@ -177,7 +182,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
           <a href={`/${provider.slug}/`} className="flex min-w-0 items-center gap-3">
             <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full font-display text-lg font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
-              {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 128 })} alt={`${provider.name} logo`} className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+              {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 128 })} alt={`${provider.name} logo`} width={44} height={44} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
             <span className="min-w-0">
               <span className="block truncate font-display text-xl">{provider.name}</span>
@@ -202,7 +207,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
         <div className="order-2 max-w-xl lg:order-1">
           <div className="mb-5 flex items-center gap-4">
             <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full font-display text-3xl font-semibold text-white shadow-sm sm:h-24 sm:w-24" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
-              {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })} alt={`${provider.name} logo`} className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
+              {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })} alt={`${provider.name} logo`} width={96} height={96} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0">
               <p className="eyebrow">Welcome to</p>
@@ -232,7 +237,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
         </div>
         {featuredImage ? (
           <div className="order-1 relative h-[22rem] overflow-hidden rounded-[1.7rem] bg-stone-200 sm:h-[34rem] lg:order-2">
-            <img src={heroImage} srcSet={heroImageSrcSet} sizes="(max-width: 768px) 100vw, 700px" alt={`${provider.name} portfolio`} fetchPriority="high" loading="eager" decoding="async" className="h-full w-full object-cover" />
+            <img src={heroImage} srcSet={heroImageSrcSet} sizes="(max-width: 768px) 100vw, 700px" alt={`${provider.name} portfolio`} width={1400} height={900} fetchPriority="high" loading="eager" decoding="async" className="h-full w-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
             {portfolio[0]?.title && <p className="absolute bottom-5 left-5 font-display text-xl text-white">{portfolio[0].title}</p>}
           </div>
@@ -262,7 +267,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             {visiblePortfolio.map((item, index) => (
               <article key={item.$id} className={`group relative overflow-hidden rounded-2xl bg-stone-200 ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}>
-                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
+                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} width={700} height={875} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-4 text-white">
                   <p className="text-[10px] uppercase tracking-[.15em] text-white/90">{categoryLabel(item.category)}</p>
@@ -300,7 +305,7 @@ export default function ProviderExperience({ providerSlug }: ProviderExperienceP
                   aria-label={`View details for ${service.title}`}
                 >
                   <div className="aspect-[1.2/1] bg-stone-100">
-                    {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{categoryLabel(service.category)}</div>}
+                    {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} width={700} height={583} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{categoryLabel(service.category)}</div>}
                   </div>
                   <div className="px-5 pt-5">
                     <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{categoryLabel(service.category)}</p>

@@ -35,7 +35,10 @@ export async function GET(request: Request) {
     }
     const [bookings, services] = await Promise.all([
       getProviderAvailability(provider, date),
-      listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [Query.equal('providerId', provider.$id)]),
+      listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
+        Query.equal('providerId', provider.$id),
+        Query.select(['$id', 'bufferMinutes']),
+      ]),
     ]);
     const slots = generateTimeSlotOptions({
       provider,

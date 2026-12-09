@@ -4,6 +4,7 @@ import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwrit
 import type { Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { serviceData } from '@/lib/adminServiceValidation';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 
 export async function GET(request: Request) {
   try {
@@ -32,6 +33,7 @@ export async function POST(request: Request) {
       rowId: ID.unique(),
       data: { ...data, ...(data.priceEgp!==undefined?{priceEgp:String(data.priceEgp)}:{}), ...(data.priceSdg!==undefined?{priceSdg:String(data.priceSdg)}:{}), providerId: provider.$id },
     });
+    revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({ service }, { status: 201 });
   } catch (error) {
     return adminErrorResponse(error);

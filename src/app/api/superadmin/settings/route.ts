@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
+import { revalidatePlatformSettingsCache } from '@/lib/publicCache';
 import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { getPlatformSettings } from '@/lib/platformSettings';
@@ -48,6 +49,7 @@ export async function PUT(request: Request) {
     }
     if (row) await services.tablesDB.updateRow({ databaseId: services.databaseId, tableId, rowId: 'default', data });
     else await services.tablesDB.createRow({ databaseId: services.databaseId, tableId, rowId: 'default', data, permissions: [] });
+    revalidatePlatformSettingsCache();
     return NextResponse.json(data);
   } catch (error) {
     const status = errorStatusOf(error) || 500;

@@ -1,2 +1,8 @@
-import {NextResponse} from 'next/server';import {getPlatformSettings} from '@/lib/platformSettings';
-export async function GET(){return NextResponse.json(await getPlatformSettings(),{headers:{'Cache-Control':'no-store'}})}
+import { NextResponse } from 'next/server';
+import { buildPublicCacheControl, getCachedPlatformSettings } from '@/lib/publicCache';
+
+export async function GET() {
+  return NextResponse.json(await getCachedPlatformSettings(), {
+    headers: { 'Cache-Control': buildPublicCacheControl(60, 300) },
+  });
+}

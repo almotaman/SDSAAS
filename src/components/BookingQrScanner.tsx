@@ -1,6 +1,6 @@
 'use client';
 
-import { BrowserQRCodeReader } from '@zxing/browser';
+import type { BrowserQRCodeReader } from '@zxing/browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { adminFetch } from '@/lib/adminClient';
 import type { Booking } from '@/types/booking';
@@ -82,8 +82,11 @@ export default function BookingQrScanner({
         const element = video.current;
         if (!element) throw new Error('Camera preview could not be started.');
         element.srcObject = cameraStream;
-        await element.play();
-        reader.current = new BrowserQRCodeReader();
+        const [{ BrowserQRCodeReader: QrReader }] = await Promise.all([
+          import('@zxing/browser'),
+          element.play(),
+        ]);
+        reader.current = new QrReader();
         controls.current = await reader.current.decodeFromStream(cameraStream, element, (result) => {
           if (!result || cancelled) return;
           setToken(normalizeBookingQrToken(result.getText()));

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
@@ -65,6 +66,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
         renewalSubmittedAt: '',
         renewalPlan: '',
       }, { status: payment.status, reviewedAt: payment.reviewedAt });
+      revalidateProviderPublicCache(provider.slug);
       return NextResponse.json({
         ok: true,
         status: 'approved',
@@ -102,6 +104,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       renewalSubmittedAt: '',
       renewalPlan: '',
     }, { status: payment.status, reviewedAt: payment.reviewedAt });
+    revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({
       ok: true,
       status: 'rejected',

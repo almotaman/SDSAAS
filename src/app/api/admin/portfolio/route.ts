@@ -4,6 +4,7 @@ import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwriteServer';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
 import { isValidAppwriteId } from '@/lib/providerSlug';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -120,6 +121,7 @@ export async function POST(request: Request) {
         sortOrder: sortOrderValue,
       },
     });
+    revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({ portfolioItem }, { status: 201 });
   } catch (error) {
     if (uploadedFileId) {

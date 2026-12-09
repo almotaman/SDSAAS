@@ -1,11 +1,13 @@
 'use client';
 
 import { ArrowUpRight } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import BookingDrawer from '@/components/BookingDrawer';
 import type { Provider, Service } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
+
+const BookingDrawer = dynamic(() => import('@/components/BookingDrawer'), { ssr: false });
 
 export default function ServiceDetailBooking({
   provider,
