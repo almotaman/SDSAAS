@@ -69,7 +69,10 @@ export async function POST(request: Request) {
   if (new URL(request.url).searchParams.get('progress') === '1') {
     return createBookingProgressResponse(
       (report) => processRenewalReceipt(request, report),
-      { uncertainMessage: 'We could not confirm whether your subscription receipt was received. Check Billing before uploading again.' },
+      {
+        uncertainMessage: 'The connection ended before Billing could confirm the result. Check Billing before uploading again, or contact Zahya support if the receipt is missing.',
+        useResponseErrorForServerFailures: true,
+      },
     );
   }
   return processRenewalReceipt(request);
@@ -78,6 +81,7 @@ export async function POST(request: Request) {
 async function processRenewalReceipt(request: Request, report?: ReportBookingProgress): Promise<Response> {
   let receiptFileId: string | undefined;
   let paymentId: string | undefined;
+  let phase: 'upload' | 'settings' | 'verification' | 'saving' | 'finalizing' = 'upload';
   try {
     report?.('uploading');
     const { provider } = await requireAdminProvider(request);
@@ -101,6 +105,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     receiptFileId = upload.$id;
 
     report?.('verifying');
+    phase = 'settings';
     const settings = await getPlatformSettings();
     const price = getSubscriptionPlanPrice(settings, plan, process.env.PLATFORM_CURRENCY);
     const handles = {
@@ -109,6 +114,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       bankak: settings.platformBankak,
     };
     const analysisCurrency = price?.currency ?? (process.env.PLATFORM_CURRENCY === 'SDG' ? 'SDG' : 'EGP');
+    phase = 'verification';
     const result = await verifyDepositReceiptWithAI({
       imageBuffer: Buffer.from(await file.arrayBuffer()),
       mimeType: file.type,
@@ -123,6 +129,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     const autoApprove = process.env.PLATFORM_AUTO_APPROVE_SUBSCRIPTIONS === 'true';
     const finalStatus = subscriptionPaymentStatusFor(result, autoApprove);
     const storedStatus = autoApprove && finalStatus === 'approved' ? 'processing' : finalStatus;
+    phase = 'saving';
     const payment = await createSubscriptionPayment({
       providerId: provider.$id,
       providerName: provider.name,
@@ -149,6 +156,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     paymentId = payment.$id;
 
     report?.('finalizing');
+    phase = 'finalizing';
     let updatedProvider: Provider & Models.Row;
     let status = finalStatus;
     let periodEnd = '';
@@ -233,7 +241,35 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       },
     });
   } catch (error) {
-    if (receiptFileId && !paymentId) {
+    if (paymentId) {
+      const savedPayment = await getSubscriptionPayment(paymentId).catch(() => null);
+      if (savedPayment) {
+        let currentPayment = savedPayment;
+        if (savedPayment.status === 'processing') {
+          currentPayment = await updateSubscriptionPayment(paymentId, {
+            status: 'pending_review',
+            userMessage: 'Your receipt was saved, but plan activation could not be finalized. The Zahya team will review it; please do not upload it again.',
+          }).catch(() => savedPayment);
+        }
+        console.error('[subscriptionRenewal] Receipt was saved but final synchronization failed.', {
+          paymentId,
+          error: error instanceof Error ? error.message : 'unknown error',
+        });
+        return NextResponse.json({
+          payment: {
+            $id: currentPayment.$id,
+            status: currentPayment.status,
+            aiDecision: currentPayment.aiDecision,
+            userMessage: currentPayment.userMessage,
+            rejectionReason: currentPayment.rejectionReason,
+            activatedPeriodEnd: currentPayment.activatedPeriodEnd,
+          },
+          warning: 'The receipt is saved in Billing history, but the subscription status could not be fully synchronized. Please check again shortly or contact Zahya support; do not upload it again.',
+        });
+      }
+    }
+
+    if (receiptFileId && !paymentId && phase !== 'saving') {
       try {
         const app = getAppwriteServerServices();
         await app.storage.deleteFile(app.receiptsBucketId, receiptFileId);
@@ -245,6 +281,15 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       paymentId,
       error: error instanceof Error ? error.message : 'unknown error',
     });
-    return NextResponse.json({ error: 'We could not submit your receipt. Please try again or contact Zahya support.' }, { status: 500 });
+    const message = phase === 'upload'
+      ? 'The receipt image could not be saved to secure storage. Nothing was submitted; please try again.'
+      : phase === 'settings'
+        ? 'Zahya payment settings could not be loaded, so no receipt record was created. Please try again shortly.'
+        : phase === 'verification'
+          ? 'The receipt image could not be checked, and no review record was created. Please try again or contact Zahya support.'
+          : phase === 'saving'
+            ? 'The receipt could not be confirmed in the Billing review queue. Check Billing before uploading again; if it is missing, contact Zahya support.'
+            : 'Your receipt may be saved, but its subscription status could not be checked. Do not upload it again; check Billing or contact Zahya support.';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

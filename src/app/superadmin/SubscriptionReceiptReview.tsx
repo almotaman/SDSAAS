@@ -47,7 +47,13 @@ function verdict(payment: Payment) {
   return { label: 'Pending Manual Review', style: 'bg-amber-100 text-amber-950', icon: Clock3 };
 }
 
-export default function SubscriptionReceiptReview({ onPendingCountChange }: { onPendingCountChange?: (count: number) => void }) {
+export default function SubscriptionReceiptReview({
+  onPendingCountChange,
+  onProviderChange,
+}: {
+  onPendingCountChange?: (count: number) => void;
+  onProviderChange?: () => void;
+}) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyPaymentId, setBusyPaymentId] = useState('');
@@ -156,6 +162,7 @@ export default function SubscriptionReceiptReview({ onPendingCountChange }: { on
       setSuccess(action === 'reject'
         ? `Receipt rejected for ${payment.providerName}. The decision has been saved.`
         : `Subscription approved for ${payment.providerName}. The plan is active.`);
+      onProviderChange?.();
       await refresh();
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'The subscription decision could not be saved.');

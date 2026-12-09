@@ -24,6 +24,7 @@ test('auto-approval requires a verified, non-duplicate receipt', () => {
   assert.equal(subscriptionPaymentStatusFor({ decision: 'verified', duplicateReference: false }, true), 'approved');
   assert.equal(subscriptionPaymentStatusFor({ decision: 'verified', duplicateReference: true }, true), 'pending_review');
   assert.equal(subscriptionPaymentStatusFor({ decision: 'manual_review', duplicateReference: false }, true), 'pending_review');
+  assert.equal(subscriptionPaymentStatusFor({ decision: 'unverified', duplicateReference: false }, true), 'pending_review');
   assert.equal(subscriptionPaymentStatusFor({ decision: 'rejected', duplicateReference: false }, true), 'rejected');
 });
 

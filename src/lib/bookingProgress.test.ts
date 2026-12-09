@@ -29,3 +29,15 @@ test('hides server details and marks failed operations as uncertain', async () =
   assert.match(event.message, /contact the studio before trying again/);
   assert.doesNotMatch(event.message, /private stack trace|database details/);
 });
+
+test('preserves a safe route-specific error when the server reports a known failure', async () => {
+  const response = createBookingProgressResponse(async () => Response.json(
+    { error: 'The receipt image could not be saved to secure storage. Nothing was submitted; please try again.' },
+    { status: 500 },
+  ), { useResponseErrorForServerFailures: true });
+  const event = JSON.parse(await response.text());
+
+  assert.equal(event.type, 'error');
+  assert.equal(event.uncertain, false);
+  assert.match(event.message, /secure storage/);
+});

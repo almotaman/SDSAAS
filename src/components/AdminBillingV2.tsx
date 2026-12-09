@@ -32,6 +32,7 @@ interface BillingPayment {
 interface RenewalResponse {
   provider?: Provider;
   payment?: BillingPayment & { activatedPeriodEnd?: string };
+  warning?: string;
 }
 interface StreamEvent {
   type: 'progress' | 'result' | 'error';
@@ -75,7 +76,7 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
       const result = await adminFetch<{ payments: BillingPayment[] }>('/api/admin/billing/renewal');
       setPayments(result.payments);
     } catch {
-      setPayments([]);
+      // Keep the last known history visible during a temporary request failure.
     }
   }, []);
 
@@ -85,6 +86,17 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
       .then((value: PlatformSettings) => setSettings(value))
       .catch(() => setSettings(null));
     void refreshPayments();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refreshPayments();
+    }, 30000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refreshPayments();
+    };
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [refreshPayments]);
 
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -146,13 +158,13 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
       }
       if (streamError) throw new Error(streamError);
       if (!response.ok || !payload?.payment) {
-        throw new Error('We could not confirm whether your receipt was received. Check Billing before uploading again.');
+        throw new Error('The request ended without a saved receipt result. Check Billing before uploading again; if no receipt appears, contact Zahya support.');
       }
       if (payload.provider) onUpdated(payload.provider);
       const resultPayment = payload.payment;
-      if (resultPayment.status === 'approved') setMessage(resultPayment.userMessage || 'Your plan is active.');
-      else if (resultPayment.status === 'rejected') setError(resultPayment.userMessage || 'Receipt not verified. Please upload a clearer receipt.');
-      else setMessage(resultPayment.userMessage || 'Receipt received. The Zahya team will review it before activating your plan.');
+      if (resultPayment.status === 'approved') setMessage([resultPayment.userMessage || 'Your plan is active.', payload.warning].filter(Boolean).join(' '));
+      else if (resultPayment.status === 'rejected') setError([resultPayment.userMessage || 'Receipt not verified. Please upload a clearer receipt.', payload.warning].filter(Boolean).join(' '));
+      else setMessage([resultPayment.userMessage || 'Receipt received. The Zahya team will review it before activating your plan.', payload.warning].filter(Boolean).join(' '));
       setFile(null);
       if (fileInput.current) fileInput.current.value = '';
       await refreshPayments();
@@ -168,7 +180,7 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
 
   const latestPayment = payments[0];
   const priceText = plan === 'monthly' ? settings?.monthlyPriceText : settings?.annualPriceText;
-  const accessMessage = access.isPendingReview
+  const accessMessage = access.isPendingReview || latestPayment?.status === 'pending_review'
     ? 'Subscription Payment Pending Review'
     : access.isExpired
       ? 'Your current subscription period has ended.'

@@ -9,6 +9,7 @@ export type ReportBookingProgress = (step: BookingProgressStep) => void;
 
 export interface BookingProgressResponseOptions {
   uncertainMessage?: string;
+  useResponseErrorForServerFailures?: boolean;
 }
 
 const STEP_MESSAGES: Record<BookingProgressStep, string> = {
@@ -40,12 +41,14 @@ export function createBookingProgressResponse(
           const response = await run(report);
           const body = await response.json().catch(() => ({})) as { error?: unknown };
           if (!response.ok) {
+            const isServerFailure = response.status >= 500;
+            const hasSafeServerMessage = isServerFailure && options.useResponseErrorForServerFailures && typeof body.error === 'string';
             send({
               type: 'error',
-              message: response.status >= 500
+              message: isServerFailure && !hasSafeServerMessage
                 ? options.uncertainMessage ?? 'We could not confirm the result. Your booking or receipt may already have been received; please contact the studio before trying again.'
                 : typeof body.error === 'string' ? body.error : 'We could not complete this request.',
-              uncertain: response.status >= 500,
+              uncertain: isServerFailure && !hasSafeServerMessage,
             });
           } else {
             send({ type: 'result', data: body });

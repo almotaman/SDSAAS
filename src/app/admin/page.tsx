@@ -183,6 +183,7 @@ export default function AdminDashboardPage() {
   const dataRef = useRef<DashboardState | null>(null);
   dataRef.current = data;
   const scheduleRefreshRunning = useRef(false);
+  const subscriptionRefreshRunning = useRef(false);
 
   useEffect(() => {
     setSetupDismissed(localStorage.getItem('zahya-setup-dismissed') === '1');
@@ -240,6 +241,32 @@ export default function AdminDashboardPage() {
     }
   }, [router]);
 
+  const refreshSubscriptionSilently = useCallback(async () => {
+    if (subscriptionRefreshRunning.current || !dataRef.current) return;
+    subscriptionRefreshRunning.current = true;
+    try {
+      const result = await adminFetch<{ provider: Provider }>('/api/admin/session/', { cache: 'no-store' });
+      setData((current) => current && current.provider.$id === result.provider.$id ? {
+        ...current,
+        provider: {
+          ...current.provider,
+          subscriptionStatus: result.provider.subscriptionStatus,
+          currentPeriodEnd: result.provider.currentPeriodEnd,
+          trialEndsAt: result.provider.trialEndsAt,
+          renewalSubmittedAt: result.provider.renewalSubmittedAt,
+          renewalPlan: result.provider.renewalPlan,
+          renewalReceiptUrl: result.provider.renewalReceiptUrl,
+        },
+      } : current);
+    } catch (requestError) {
+      if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {
+        router.replace('/admin/login/');
+      }
+    } finally {
+      subscriptionRefreshRunning.current = false;
+    }
+  }, [router]);
+
   useEffect(() => {
     void refresh();
   }, [refresh]);
@@ -247,9 +274,10 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     if (!data) return;
     let active = true;
-    const { client, databaseId } = getAppwriteServices();
     let unsubscribe = () => {};
+    let unsubscribeProvider = () => {};
     try {
+      const { client, databaseId } = getAppwriteServices();
       unsubscribe = client.subscribe(
         Channel.tablesdb(databaseId).table('bookings').row(),
         () => {
@@ -260,20 +288,38 @@ export default function AdminDashboardPage() {
       // The periodic no-store refresh below remains the fallback if Realtime is unavailable.
       console.warn('Bookings Realtime subscription could not be opened; using schedule polling.', realtimeError);
     }
+    try {
+      const { client, databaseId } = getAppwriteServices();
+      unsubscribeProvider = client.subscribe(
+        Channel.tablesdb(databaseId).table('providers').row(data.provider.$id),
+        () => {
+          if (active) void refreshSubscriptionSilently();
+        },
+      );
+    } catch (realtimeError) {
+      console.warn('Provider Realtime subscription could not be opened; using subscription polling.', realtimeError);
+    }
     const intervalId = window.setInterval(() => {
-      if (!document.hidden) void refreshScheduleSilently();
+      if (!document.hidden) {
+        void refreshScheduleSilently();
+        void refreshSubscriptionSilently();
+      }
     }, 30_000);
     const refreshWhenVisible = () => {
-      if (!document.hidden) void refreshScheduleSilently();
+      if (!document.hidden) {
+        void refreshScheduleSilently();
+        void refreshSubscriptionSilently();
+      }
     };
     document.addEventListener('visibilitychange', refreshWhenVisible);
     return () => {
       active = false;
       unsubscribe();
+      unsubscribeProvider();
       window.clearInterval(intervalId);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
     };
-  }, [data?.provider.$id, refreshScheduleSilently]);
+  }, [data?.provider.$id, refreshScheduleSilently, refreshSubscriptionSilently]);
 
   useEffect(() => {
     if (!data?.provider) return;
@@ -282,7 +328,13 @@ export default function AdminDashboardPage() {
     setOpenTime(data.provider.openTime ?? '09:00');
     setCloseTime(data.provider.closeTime ?? '21:00');
     setIs24Hours(data.provider.is24Hours ?? false);
-  }, [data?.provider]);
+  }, [
+    data?.provider.name,
+    data?.provider.workingDays,
+    data?.provider.openTime,
+    data?.provider.closeTime,
+    data?.provider.is24Hours,
+  ]);
 
   useEffect(() => {
     const booking = selectedBooking;

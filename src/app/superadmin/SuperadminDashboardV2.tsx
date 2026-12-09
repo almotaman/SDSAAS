@@ -1,8 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Channel } from 'appwrite';
 import { CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
 import { createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
+import { getAppwriteServices } from '@/lib/appwrite';
 import { getProviderAccessState } from '@/lib/subscription';
 import {
   buildSubscriptionWhatsAppMessage,
@@ -45,9 +47,14 @@ export default function SuperadminDashboardV2() {
   const [whatsAppPlan, setWhatsAppPlan] = useState<SubscriptionWhatsAppPlan>('monthly');
   const [whatsAppReason, setWhatsAppReason] = useState('');
   const refreshRunning = useRef(false);
+  const refreshAgain = useRef(false);
 
   const refresh = useCallback(async () => {
-    if (document.visibilityState !== 'visible' || refreshRunning.current) return;
+    if (document.visibilityState !== 'visible') return;
+    if (refreshRunning.current) {
+      refreshAgain.current = true;
+      return;
+    }
     refreshRunning.current = true;
     try {
       const jwt = await createAdminJwt();
@@ -72,6 +79,10 @@ export default function SuperadminDashboardV2() {
       setError(requestError instanceof Error ? requestError.message : 'Refresh failed.');
     } finally {
       refreshRunning.current = false;
+      if (refreshAgain.current) {
+        refreshAgain.current = false;
+        window.setTimeout(() => void refresh(), 0);
+      }
     }
   }, []);
 
@@ -85,6 +96,26 @@ export default function SuperadminDashboardV2() {
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
+  }, [refresh]);
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribe = () => {};
+    try {
+      const { client, databaseId } = getAppwriteServices();
+      unsubscribe = client.subscribe(
+        Channel.tablesdb(databaseId).table('providers').row(),
+        () => {
+          if (active) void refresh();
+        },
+      );
+    } catch (realtimeError) {
+      console.warn('Superadmin provider Realtime subscription could not be opened; polling remains enabled.', realtimeError);
+    }
+    return () => {
+      active = false;
+      unsubscribe();
     };
   }, [refresh]);
 
@@ -242,7 +273,7 @@ export default function SuperadminDashboardV2() {
         {filtered.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-stone-600">No businesses match this filter.</p>}
       </section>
 
-      <SubscriptionReceiptReview onPendingCountChange={setPendingRenewalCount} />
+      <SubscriptionReceiptReview onPendingCountChange={setPendingRenewalCount} onProviderChange={() => void refresh()} />
 
       {whatsAppProvider && (
         <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={`WhatsApp message for ${whatsAppProvider.name}`} onClick={() => setWhatsAppProvider(null)}>

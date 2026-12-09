@@ -47,7 +47,9 @@ test('routes recognizable receipts missing a timestamp or transaction ID to manu
 });
 
 test('rejects explicit non-payment evidence, recipient mismatch, or a confirmed underpayment', () => {
-  assert.equal(decideReceipt({ ...completeReceipt, evidenceType: 'not_payment' }, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'rejected');
+  const nonReceipt = decideReceipt({ ...completeReceipt, evidenceType: 'not_payment', transactionRef: null }, null, 'EGP', '2026-12-09T11:00:00.000Z');
+  assert.equal(nonReceipt.decision, 'rejected');
+  assert.match(nonReceipt.userMessage, /does not appear to be a payment receipt/);
   assert.equal(decideReceipt({ ...completeReceipt, recipientStatus: 'mismatch' }, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'rejected');
   assert.equal(decideReceipt({ ...completeReceipt, extractedAmount: 399 }, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'rejected');
   assert.equal(decideReceipt({ ...completeReceipt, transferStatus: 'unclear', extractedAmount: 399 }, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'rejected');

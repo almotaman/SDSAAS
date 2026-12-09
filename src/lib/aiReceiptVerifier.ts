@@ -80,6 +80,7 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
   const prompt = [
     'Assess this image as evidence of a bank, mobile-wallet, or payment-app transfer. This includes a photo of a Vodafone Cash, InstaPay, or other wallet SMS/push notification shown on another phone screen. Do not infer unreadable values.',
     'Set evidenceType="payment_receipt" for a recognizable payment receipt, "wallet_notification" for a recognizable transfer SMS/push or wallet notification, "not_payment" when the image is clearly unrelated to a payment (including a logo or brand graphic by itself, QR code, flyer, selfie, beauty/fashion photo, meme, or random image), and "unclear" only when you genuinely cannot identify what the image shows.',
+    'Classify the visible subject before extracting payment details: a person, face, selfie, salon/beauty photo, unrelated everyday image, or standalone logo with no transfer details MUST be "not_payment". Do not use "unclear" just because the unrelated subject or brand is unfamiliar; reserve "unclear" for an image too blurred, cropped, or obscured to tell whether payment evidence is present.',
     'A payment brand logo alone is not a receipt or transfer notification. Missing timestamp, transaction ID, amount, recipient, unclear success status, or low image quality does not by itself prove the image is unrelated; use unknown/unclear values instead.',
     'Set transferStatus="failed" only when the image clearly says the transfer failed; use "unclear" when success cannot be established. Set recipientStatus="mismatch" only when visible recipient details clearly conflict with the configured payment handles; otherwise use "unknown" when absent or unreadable.',
     'Extract the exact transferred amount and currency when visible. Extract a transaction timestamp as ISO 8601 when possible and a transaction reference only when visibly present. Never invent either value.',
@@ -100,7 +101,25 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
       contents: [{ role: 'user', parts: [{ text: prompt }, imagePart] }],
       config,
     });
-    return parseAnalysis(primary.text);
+    const primaryAnalysis = parseAnalysis(primary.text);
+    if (primaryAnalysis.evidenceType !== 'unclear') return primaryAnalysis;
+
+    try {
+      const clarification = await ai.models.generateContent({
+        model: 'gemini-3.8-flash',
+        contents: [{
+          role: 'user',
+          parts: [{
+            text: `${prompt}\nA first pass could not identify this image. Re-check the whole image carefully: if it clearly depicts a person, selfie, logo, beauty/fashion photo, or other non-payment subject with no transfer evidence, return evidenceType="not_payment". Return "unclear" only if the image is genuinely too obscured to classify.`,
+          }, imagePart],
+        }],
+        config,
+      });
+      const clarifiedAnalysis = parseAnalysis(clarification.text);
+      return clarifiedAnalysis.evidenceType === 'unclear' ? primaryAnalysis : clarifiedAnalysis;
+    } catch {
+      return primaryAnalysis;
+    }
   } catch (primaryError) {
     try {
       const fallback = await ai.models.generateContent({
