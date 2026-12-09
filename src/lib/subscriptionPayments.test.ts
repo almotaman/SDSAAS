@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
-import { extendSubscriptionPeriod, getSubscriptionPlanPrice, isSubscriptionPaymentReviewable, subscriptionPaymentStatusFor } from './subscriptionPayments.ts';
+import { canOverrideSubscriptionPayment, countPendingRenewalApprovals, extendSubscriptionPeriod, getSubscriptionPlanPrice, isSubscriptionPaymentReviewable, subscriptionPaymentStatusFor } from './subscriptionPayments.ts';
+// @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
+import { buildSubscriptionWhatsAppMessage, subscriptionWhatsAppUrl } from './subscriptionWhatsapp.ts';
 
 const now = new Date('2026-12-09T12:00:00.000Z');
 
@@ -45,4 +47,40 @@ test('pending and AI-rejected payments can be reviewed, but approved payments ca
   assert.equal(isSubscriptionPaymentReviewable('rejected'), true);
   assert.equal(isSubscriptionPaymentReviewable('rejected', '2026-12-09T12:00:00.000Z'), false);
   assert.equal(isSubscriptionPaymentReviewable('approved'), false);
+});
+
+test('counts pending approvals from reviewable payment rows rather than provider status', () => {
+  assert.equal(countPendingRenewalApprovals([
+    { status: 'pending_review' },
+    { status: 'rejected', reviewedAt: '' },
+    { status: 'rejected', reviewedAt: '2026-12-09T12:00:00.000Z' },
+    { status: 'approved' },
+    { status: 'processing' },
+  ]), 2);
+});
+
+test('allows an override only for a reviewable payment without a duplicate reference', () => {
+  assert.equal(canOverrideSubscriptionPayment('pending_review', '', false), true);
+  assert.equal(canOverrideSubscriptionPayment('pending_review', '', true), false);
+  assert.equal(canOverrideSubscriptionPayment('rejected', '2026-12-09T12:00:00.000Z', false), false);
+  assert.equal(canOverrideSubscriptionPayment('approved', '', false), false);
+});
+
+test('builds ready-to-send subscription WhatsApp templates with encoded links', () => {
+  assert.match(buildSubscriptionWhatsAppMessage('approved', {
+    businessName: 'Luna Studio',
+    plan: 'yearly',
+    periodEnd: '2027-12-09T12:00:00.000Z',
+  }), /Luna Studio.*yearly.*approved.*2027/);
+  assert.match(buildSubscriptionWhatsAppMessage('rejected', {
+    businessName: 'Luna Studio',
+    plan: 'monthly',
+    rejectionReason: 'Recipient did not match',
+  }), /Luna Studio.*monthly.*Recipient did not match.*re-upload/);
+  assert.match(buildSubscriptionWhatsAppMessage('reminder', {
+    businessName: 'Luna Studio',
+    plan: 'monthly',
+  }), /Luna Studio.*monthly.*renewal is due/);
+  assert.match(subscriptionWhatsAppUrl('+249 123-456-789', 'Plan approved'), /^https:\/\/wa\.me\/249123456789\?text=/);
+  assert.equal(subscriptionWhatsAppUrl('', 'Plan approved'), '');
 });

@@ -8,7 +8,7 @@ import { decideReceipt, type ReceiptAnalysis, type ReceiptDecisionResult } from 
 export interface VerifyDepositReceiptInput {
   imageBuffer: Buffer;
   mimeType: string;
-  expectedAmount: number;
+  expectedAmount: number | null;
   currency: 'EGP' | 'SDG';
   bookingCreatedAt: string;
   studioPaymentHandles: {
@@ -83,7 +83,9 @@ async function analyze(input: VerifyDepositReceiptInput): Promise<ReceiptAnalysi
     'A payment brand logo alone is not a receipt or transfer notification. Missing timestamp, transaction ID, amount, recipient, unclear success status, or low image quality does not by itself prove the image is unrelated; use unknown/unclear values instead.',
     'Set transferStatus="failed" only when the image clearly says the transfer failed; use "unclear" when success cannot be established. Set recipientStatus="mismatch" only when visible recipient details clearly conflict with the configured payment handles; otherwise use "unknown" when absent or unreadable.',
     'Extract the exact transferred amount and currency when visible. Extract a transaction timestamp as ISO 8601 when possible and a transaction reference only when visibly present. Never invent either value.',
-    `Expected amount for this ${isSubscriptionReceipt ? 'subscription plan' : 'booking'}: ${input.expectedAmount} ${input.currency}.`,
+    input.expectedAmount === null
+      ? `The expected ${isSubscriptionReceipt ? 'subscription plan' : 'booking'} amount is not configured. Do not infer an amount requirement or approve the transfer automatically.`
+      : `Expected amount for this ${isSubscriptionReceipt ? 'subscription plan' : 'booking'}: ${input.expectedAmount} ${input.currency}.`,
     isSubscriptionReceipt
       ? `Subscription receipt submitted at (ISO 8601): ${input.bookingCreatedAt}. Its transfer timestamp may predate this submission; do not reject a genuine transfer only for that reason.`
       : `Booking created at (ISO 8601): ${input.bookingCreatedAt}. The transfer timestamp must be after this time for automatic verification.`,
@@ -155,6 +157,29 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
 
   const rawRef = analysis.transactionRef?.trim() || '';
   const transactionRef = rawRef ? truncateCodePoints(rawRef, 128) : null;
+  const decisionOptions = {
+    hasConfiguredPaymentHandles: Object.values(input.studioPaymentHandles).some((handle) => Boolean(handle?.trim())),
+    requireTimestampAfterCreatedAt: input.requireTimestampAfterCreatedAt,
+  };
+  const preliminaryResult = decideReceipt(
+    { ...analysis, transactionRef },
+    input.expectedAmount,
+    input.currency,
+    input.bookingCreatedAt,
+    decisionOptions,
+  );
+  if (preliminaryResult.decision === 'rejected') {
+    return {
+      ...preliminaryResult,
+      note: truncateCodePoints(preliminaryResult.note, 1000),
+      extractedAmount: analysis.extractedAmount,
+      extractedCurrency: analysis.extractedCurrency,
+      transactionTimestamp: analysis.transactionTimestamp,
+      recipientStatus: analysis.recipientStatus,
+      evidenceType: analysis.evidenceType,
+      duplicateReference: false,
+    };
+  }
   let duplicate = false;
   if (transactionRef) {
     try {
@@ -202,9 +227,8 @@ export async function verifyDepositReceiptWithAI(input: VerifyDepositReceiptInpu
     input.currency,
     input.bookingCreatedAt,
     {
-      hasConfiguredPaymentHandles: Object.values(input.studioPaymentHandles).some((handle) => Boolean(handle?.trim())),
+      ...decisionOptions,
       duplicateReference: duplicate,
-      requireTimestampAfterCreatedAt: input.requireTimestampAfterCreatedAt,
     },
   );
   return {

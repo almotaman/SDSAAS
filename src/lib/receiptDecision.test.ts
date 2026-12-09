@@ -54,6 +54,19 @@ test('rejects explicit non-payment evidence, recipient mismatch, or a confirmed 
   assert.equal(decideReceipt({ ...completeReceipt, evidenceType: 'unclear', extractedAmount: 399 }, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'unverified');
 });
 
+test('classifies non-payment evidence even without configured prices or payment handles', () => {
+  const rejected = decideReceipt({ ...completeReceipt, evidenceType: 'not_payment' }, null, 'EGP', '2026-12-09T11:00:00.000Z', {
+    hasConfiguredPaymentHandles: false,
+    duplicateReference: true,
+  });
+  assert.equal(rejected.decision, 'rejected');
+
+  const plausibleButUnpriced = decideReceipt(completeReceipt, null, 'EGP', '2026-12-09T11:00:00.000Z', {
+    hasConfiguredPaymentHandles: false,
+  });
+  assert.equal(plausibleButUnpriced.decision, 'unverified');
+});
+
 test('does not send failed, duplicate, or otherwise uncertain transfers to manual review', () => {
   assert.equal(decideReceipt(completeReceipt, 400, 'EGP', '2026-12-09T11:00:00.000Z', { hasConfiguredPaymentHandles: true, duplicateReference: true }).decision, 'unverified');
   assert.equal(decideReceipt({ ...completeReceipt, recipientStatus: 'unknown' }, 400, 'EGP', '2026-12-09T11:00:00.000Z').decision, 'unverified');

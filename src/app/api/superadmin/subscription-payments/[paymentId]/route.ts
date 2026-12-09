@@ -3,6 +3,7 @@ import type { Models } from 'node-appwrite';
 import { requireSuperadmin } from '@/lib/superadminAuth';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import {
+  canOverrideSubscriptionPayment,
   extendSubscriptionPeriod,
   isSubscriptionPaymentReviewable,
 } from '@/lib/subscriptionPayments';
@@ -17,8 +18,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
     await requireSuperadmin(request);
     const { paymentId } = await params;
     const body = await request.json() as { action?: string; reason?: string };
-    if (body.action !== 'approve' && body.action !== 'reject') {
-      return NextResponse.json({ error: 'Choose approve or reject.' }, { status: 400 });
+    if (body.action !== 'approve' && body.action !== 'reject' && body.action !== 'override') {
+      return NextResponse.json({ error: 'Choose approve, reject, or override.' }, { status: 400 });
     }
     const payment = await getSubscriptionPayment(paymentId);
     if (!isSubscriptionPaymentReviewable(payment.status, payment.reviewedAt)) {
@@ -28,17 +29,33 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
     const provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', payment.providerId);
     const reviewedAt = new Date().toISOString();
 
-    if (body.action === 'approve') {
+    if (body.action === 'approve' && payment.aiDecision === 'rejected') {
+      return NextResponse.json({ error: 'Use Override / Mark Verified and provide a reason to approve an AI-rejected receipt.' }, { status: 409 });
+    }
+
+    if (body.action === 'approve' || body.action === 'override') {
+      if (body.action === 'override' && !canOverrideSubscriptionPayment(payment.status, payment.reviewedAt, payment.duplicateReference)) {
+        return NextResponse.json({ error: 'This payment cannot be overridden because it is already processed or has a duplicate reference.' }, { status: 409 });
+      }
       if (payment.duplicateReference) {
         return NextResponse.json({ error: 'This receipt uses a transaction reference already seen on another subscription payment.' }, { status: 409 });
+      }
+      const overrideReason = typeof body.reason === 'string' ? body.reason.trim().slice(0, 500) : '';
+      if (body.action === 'override' && overrideReason.length < 4) {
+        return NextResponse.json({ error: 'Enter a clear reason of at least four characters for this override.' }, { status: 400 });
       }
       const currentPeriodEnd = extendSubscriptionPeriod(provider.currentPeriodEnd, payment.plan, new Date(), provider.trialEndsAt);
       await commitSubscriptionPaymentReview(payment.$id, {
         status: 'approved',
-        userMessage: 'Your subscription receipt was approved. Your plan is active now.',
+        userMessage: body.action === 'override'
+          ? 'Your subscription receipt was reviewed and approved. Your plan is active now.'
+          : 'Your subscription receipt was approved. Your plan is active now.',
         rejectionReason: '',
+        ...(body.action === 'override' ? {
+          aiNote: `${payment.aiNote}\nManual override by superadmin: ${overrideReason}`.slice(0, 1000),
+        } : {}),
         reviewedAt,
-        reviewedBy: 'superadmin',
+        reviewedBy: body.action === 'override' ? 'superadmin-override' : 'superadmin',
         activatedPeriodEnd: currentPeriodEnd,
       }, provider.$id, {
         subscriptionStatus: 'active',

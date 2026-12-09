@@ -40,7 +40,7 @@ function parseTransferTimestamp(value: string | null): number {
 
 export function decideReceipt(
   analysis: ReceiptAnalysis,
-  expectedAmount: number,
+  expectedAmount: number | null,
   currency: 'EGP' | 'SDG',
   bookingCreatedAt: string,
   options: {
@@ -52,7 +52,7 @@ export function decideReceipt(
   const transactionRef = analysis.transactionRef?.trim()
     ? Array.from(analysis.transactionRef.trim()).slice(0, 128).join('')
     : null;
-  const amountIsComparable = analysis.extractedCurrency === currency &&
+  const amountIsComparable = expectedAmount !== null && analysis.extractedCurrency === currency &&
     typeof analysis.extractedAmount === 'number' &&
     Number.isFinite(analysis.extractedAmount) &&
     analysis.extractedAmount >= 0;
@@ -74,7 +74,7 @@ export function decideReceipt(
       userMessage: 'The recipient details do not match the studio payment details.',
     };
   }
-  if (isPaymentEvidence && amountIsComparable && analysis.extractedAmount! < expectedAmount) {
+  if (isPaymentEvidence && expectedAmount !== null && amountIsComparable && analysis.extractedAmount! < expectedAmount) {
     return {
       decision: 'rejected',
       transactionRef,
@@ -93,6 +93,8 @@ export function decideReceipt(
 
   if (
     isPaymentEvidence &&
+    expectedAmount !== null &&
+    options.hasConfiguredPaymentHandles &&
     analysis.transferStatus === 'successful' &&
     amountIsComparable &&
     analysis.extractedAmount! >= expectedAmount &&

@@ -16,7 +16,9 @@ function noStore(response: Response): Response {
 export async function GET(request: Request) {
   try {
     const { provider } = await requireAdminProvider(request);
-    await cleanupExpiredBookings();
+    await cleanupExpiredBookings().catch(() => {
+      console.warn('[adminBookings] Expired booking cleanup failed; returning the current schedule.');
+    });
     const { tablesDB, databaseId } = getAppwriteServerServices();
     const bookings = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', [
       Query.equal('providerId', provider.$id),

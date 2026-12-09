@@ -1,8 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock3, Eye, LoaderCircle, X } from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
+import { countPendingRenewalApprovals } from '@/lib/subscriptionPayments';
 
 type Payment = {
   $id: string;
@@ -36,32 +37,53 @@ function verdict(payment: Payment) {
   if (payment.aiDecision === 'rejected') {
     return { label: 'AI Rejected', style: 'bg-rose-100 text-rose-900', icon: AlertCircle };
   }
+  if (payment.aiDecision === 'unverified') {
+    return { label: 'AI Unverified', style: 'bg-stone-100 text-stone-800', icon: AlertCircle };
+  }
   return { label: 'Pending Manual Review', style: 'bg-amber-100 text-amber-950', icon: Clock3 };
 }
 
-export default function SubscriptionReceiptReview() {
+export default function SubscriptionReceiptReview({ onPendingCountChange }: { onPendingCountChange?: (count: number) => void }) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyPaymentId, setBusyPaymentId] = useState('');
   const [error, setError] = useState('');
   const [rejectionReasons, setRejectionReasons] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<{ paymentId: string; url: string } | null>(null);
+  const refreshRunning = useRef(false);
 
-  const refresh = useCallback(async () => {
-    setLoading(true);
+  const refresh = useCallback(async (silent = false) => {
+    if (refreshRunning.current) return;
+    refreshRunning.current = true;
+    if (!silent) setLoading(true);
     try {
       const result = await adminFetch<{ payments: Payment[] }>('/api/superadmin/subscription-payments');
       setPayments(result.payments);
+      onPendingCountChange?.(countPendingRenewalApprovals(result.payments));
       setError('');
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : 'Subscription receipts could not be loaded.');
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
+      refreshRunning.current = false;
     }
-  }, []);
+  }, [onPendingCountChange]);
 
   useEffect(() => {
     void refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') void refresh(true);
+    }, 15000);
+    const refreshWhenVisible = () => {
+      if (document.visibilityState === 'visible') void refresh(true);
+    };
+    window.addEventListener('focus', refreshWhenVisible);
+    document.addEventListener('visibilitychange', refreshWhenVisible);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refreshWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWhenVisible);
+    };
   }, [refresh]);
 
   useEffect(() => () => {
@@ -87,10 +109,10 @@ export default function SubscriptionReceiptReview() {
     }
   }
 
-  async function review(payment: Payment, action: 'approve' | 'reject') {
+  async function review(payment: Payment, action: 'approve' | 'reject' | 'override') {
     const reason = rejectionReasons[payment.$id]?.trim() ?? '';
-    if (action === 'reject' && reason.length < 4) {
-      setError(`Add a clear rejection reason for ${payment.providerName} before rejecting this receipt.`);
+    if ((action === 'reject' || action === 'override') && reason.length < 4) {
+      setError(`Add a clear ${action === 'reject' ? 'rejection' : 'override'} reason for ${payment.providerName} before continuing.`);
       return;
     }
     setBusyPaymentId(payment.$id);
@@ -169,21 +191,21 @@ export default function SubscriptionReceiptReview() {
 
               {reviewable && (
                 <div className="space-y-3 border-t border-stone-200 pt-4">
-                  <label className="block text-sm font-semibold text-stone-800" htmlFor={`reject-reason-${payment.$id}`}>Owner-facing rejection reason</label>
+                  <label className="block text-sm font-semibold text-stone-800" htmlFor={`reject-reason-${payment.$id}`}>Reason for rejection or override</label>
                   <textarea
                     id={`reject-reason-${payment.$id}`}
                     value={rejectionReasons[payment.$id] ?? payment.rejectionReason}
                     onChange={(event) => setRejectionReasons((current) => ({ ...current, [payment.$id]: event.target.value }))}
                     rows={2}
                     maxLength={500}
-                    placeholder="Explain what needs to be corrected, such as a mismatched recipient or unreadable amount."
+                    placeholder="Required for rejection or override. Explain the decision for the audit record."
                     className="w-full rounded-xl border border-stone-300 p-3 text-sm"
                   />
                   <div className="flex flex-wrap gap-2">
                     <button
                       type="button"
                       onClick={() => void review(payment, 'approve')}
-                      disabled={isBusy || payment.duplicateReference || payment.status === 'processing'}
+                      disabled={isBusy || payment.duplicateReference || payment.status === 'processing' || payment.aiDecision === 'rejected'}
                       className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-4 py-2.5 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isBusy ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
@@ -197,8 +219,19 @@ export default function SubscriptionReceiptReview() {
                     >
                       Reject Receipt
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void review(payment, 'override')}
+                      disabled={isBusy || payment.duplicateReference || payment.status === 'processing'}
+                      className="rounded-full border border-amber-400 px-4 py-2.5 text-sm font-bold text-amber-950 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Override / Mark Verified
+                    </button>
                   </div>
                 </div>
+              )}
+              {payment.status === 'approved' && payment.reviewedBy === 'superadmin-override' && (
+                <p className="rounded-xl bg-amber-50 p-3 text-sm font-semibold text-amber-950">Manually overridden by Superadmin; the AI verdict above remains unchanged.</p>
               )}
               {payment.status === 'processing' && <p className="flex items-center gap-2 text-sm text-stone-600"><LoaderCircle size={16} className="animate-spin" />Finalizing automatic activation…</p>}
               {payment.status === 'rejected' && payment.reviewedAt && <p className="text-sm text-stone-600">The owner can upload a clearer receipt for another review.</p>}

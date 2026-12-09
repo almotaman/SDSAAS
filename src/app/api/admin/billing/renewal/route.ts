@@ -5,6 +5,7 @@ import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import { verifyDepositReceiptWithAI, type VerifiedDepositReceipt } from '@/lib/aiReceiptVerifier';
 import { getPlatformSettings } from '@/lib/platformSettings';
+import { formatAiVerificationNote } from '@/lib/receiptDecision';
 import {
   extendSubscriptionPeriod,
   getSubscriptionPlanPrice,
@@ -21,21 +22,6 @@ import {
 import type { Provider } from '@/types/booking';
 
 const MAX_RECEIPT_SIZE = 8 * 1024 * 1024;
-
-function safeReceiptResult(note: string, userMessage: string): VerifiedDepositReceipt {
-  return {
-    decision: 'unverified',
-    transactionRef: null,
-    note,
-    userMessage,
-    extractedAmount: null,
-    extractedCurrency: 'UNKNOWN',
-    transactionTimestamp: null,
-    recipientStatus: 'unknown',
-    evidenceType: 'unclear',
-    duplicateReference: false,
-  };
-}
 
 function publicStatusMessage(result: VerifiedDepositReceipt, status: string, periodEnd?: string): string {
   if (status === 'rejected') {
@@ -122,24 +108,17 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       vodafoneCash: settings.platformVodafoneCash,
       bankak: settings.platformBankak,
     };
-    const hasPlatformPaymentDetails = Object.values(handles).some((value) => Boolean(value.trim()));
-    const result = price && hasPlatformPaymentDetails
-      ? await verifyDepositReceiptWithAI({
-        imageBuffer: Buffer.from(await file.arrayBuffer()),
-        mimeType: file.type,
-        expectedAmount: price.amount,
-        currency: price.currency,
-        bookingCreatedAt: submittedAt,
-        studioPaymentHandles: handles,
-        referenceScope: 'subscription_payments',
-        requireTimestampAfterCreatedAt: false,
-      })
-      : safeReceiptResult(
-        !price
-          ? 'The selected subscription plan amount or EGP/SDG currency is not configured in platform settings.'
-          : 'Platform payment recipient details are not configured.',
-        'The receipt was received, but the platform payment details need review before it can be verified.',
-      );
+    const analysisCurrency = price?.currency ?? (process.env.PLATFORM_CURRENCY === 'SDG' ? 'SDG' : 'EGP');
+    const result = await verifyDepositReceiptWithAI({
+      imageBuffer: Buffer.from(await file.arrayBuffer()),
+      mimeType: file.type,
+      expectedAmount: price?.amount ?? null,
+      currency: analysisCurrency,
+      bookingCreatedAt: submittedAt,
+      studioPaymentHandles: handles,
+      referenceScope: 'subscription_payments',
+      requireTimestampAfterCreatedAt: false,
+    });
 
     const autoApprove = process.env.PLATFORM_AUTO_APPROVE_SUBSCRIPTIONS === 'true';
     const finalStatus = subscriptionPaymentStatusFor(result, autoApprove);
@@ -154,7 +133,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       submittedAt,
       status: storedStatus,
       aiDecision: result.decision,
-      aiNote: result.note,
+      aiNote: formatAiVerificationNote(result.decision, result.note),
       userMessage: publicStatusMessage(result, storedStatus),
       extractedAmount: result.extractedAmount,
       extractedCurrency: result.extractedCurrency,

@@ -70,3 +70,17 @@ export function isSubscriptionPaymentReviewable(
 ): boolean {
   return status === 'pending_review' || (status === 'rejected' && !reviewedAt);
 }
+
+export function countPendingRenewalApprovals(
+  payments: Array<{ status: SubscriptionPaymentStatus | 'processing'; reviewedAt?: string }>,
+): number {
+  return payments.filter((payment) => isSubscriptionPaymentReviewable(payment.status, payment.reviewedAt)).length;
+}
+
+export function canOverrideSubscriptionPayment(
+  status: SubscriptionPaymentStatus | 'processing',
+  reviewedAt: string | undefined,
+  duplicateReference: boolean,
+): boolean {
+  return !duplicateReference && isSubscriptionPaymentReviewable(status, reviewedAt);
+}
