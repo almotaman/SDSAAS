@@ -29,39 +29,87 @@ export function buildBookingWhatsAppMessage(
   provider: Provider,
   direction: 'clientToProvider' | 'providerToClient' = 'providerToClient',
 ): string {
-  const dateTime = `${booking.bookingDate} at ${booking.startTime}–${booking.endTime}`;
+  const dateTime = `${booking.bookingDate} (${booking.startTime}–${booking.endTime})`;
 
   if (booking.bookingStatus === 'confirmed') {
-    const location = booking.locationMode === 'home'
+    const arLocation = booking.locationMode === 'home'
+      ? `في البيت${booking.clientAddress ? ` (${booking.clientAddress})` : ''}`
+      : `في الصالون${provider.studioAddress ? ` (${provider.studioAddress})` : ''}`;
+    const enLocation = booking.locationMode === 'home'
       ? `${direction === 'clientToProvider' ? 'my home' : 'your home'}${booking.clientAddress ? ` (${booking.clientAddress})` : ''}`
       : `${direction === 'clientToProvider' ? 'your studio' : 'our studio'}${provider.studioAddress ? ` (${provider.studioAddress})` : ''}`;
     const balance = price(Math.max(0, booking.totalPrice - booking.depositRequired));
-    return direction === 'clientToProvider'
-      ? `Hello ${provider.name}, thank you for confirming my booking for ${serviceTitle} on ${dateTime} at ${location}. I understand the remaining balance due is ${balance}.`
-      : `Hello ${booking.clientName}, your booking for ${serviceTitle} is confirmed for ${dateTime} at ${location}. Remaining balance due: ${balance}. We look forward to seeing you!`;
+
+    if (direction === 'clientToProvider') {
+      return [
+        `أهلاً ${provider.name}! شكراً على تأكيد حجزي لـ ${serviceTitle} يوم ${dateTime} ${arLocation}.`,
+        `المتبقي عند الحضور: ${balance}.`,
+        '',
+        `Hi ${provider.name}! Thanks for confirming ${serviceTitle} on ${dateTime} at ${enLocation}. Left to pay when I arrive: ${balance}.`,
+      ].join('\n');
+    }
+
+    return [
+      `أهلاً ${booking.clientName}! 🎉 تم تأكيد حجزك في ${provider.name}`,
+      `الخدمة: ${serviceTitle}`,
+      `الموعد: ${dateTime}`,
+      `المكان: ${arLocation}`,
+      `المتبقي عند الحضور: ${balance}`,
+      'مستنيينك!',
+      '',
+      `Hi ${booking.clientName}! 🎉 Your booking at ${provider.name} is confirmed for ${serviceTitle} on ${dateTime} at ${enLocation}. Left to pay when you arrive: ${balance}. See you soon!`,
+    ].join('\n');
   }
 
   if (booking.bookingStatus === 'pending' && booking.depositStatus === 'pending_review') {
-    return direction === 'clientToProvider'
-      ? `Hello ${provider.name}, I submitted a booking request for ${serviceTitle} on ${dateTime} and uploaded my deposit receipt. Please let me know once it has been reviewed.`
-      : `Hello ${booking.clientName}, we received your booking request and deposit receipt for ${serviceTitle} on ${dateTime}. Your request and receipt are under review. We will message you when it is confirmed.`;
+    if (direction === 'clientToProvider') {
+      return [
+        `أهلاً ${provider.name}! طلبت حجز لـ ${serviceTitle} يوم ${dateTime} ورفعت صورة الإيصال.`,
+        'يا ريت تأكدولي الموعد أول ما تراجعوه.',
+        '',
+        `Hi ${provider.name}! I booked ${serviceTitle} for ${dateTime} and uploaded my receipt photo. Please let me know once it's confirmed!`,
+      ].join('\n');
+    }
+
+    return [
+      `أهلاً ${booking.clientName}! وصلنا طلب حجزك وإيصال الدفع لـ ${serviceTitle} يوم ${dateTime}.`,
+      'بنراجع الإيصال دلوقتي وهنأكدلك الحجز قريب!',
+      '',
+      `Hi ${booking.clientName}! We got your booking and receipt for ${serviceTitle} on ${dateTime}. We are checking it now and will confirm soon!`,
+    ].join('\n');
   }
 
   if (booking.bookingStatus === 'pending' && booking.depositStatus === 'unpaid') {
-    const methods = [
-      provider.instapayHandle?.trim() ? `InstaPay: ${provider.instapayHandle.trim()}` : '',
-      provider.vodafoneCashNumber?.trim() ? `Vodafone Cash: ${provider.vodafoneCashNumber.trim()}` : '',
-      provider.bankakAccount?.trim() ? `Bankak: ${provider.bankakAccount.trim()}` : '',
+    const arMethods = [
+      provider.instapayHandle?.trim() ? `• InstaPay: ${provider.instapayHandle.trim()}` : '',
+      provider.vodafoneCashNumber?.trim() ? `• فودافون كاش / Vodafone Cash: ${provider.vodafoneCashNumber.trim()}` : '',
+      provider.bankakAccount?.trim() ? `• بنكك / Bankak: ${provider.bankakAccount.trim()}` : '',
     ].filter(Boolean);
-    const paymentDetails = methods.length
-      ? `\n\nSend the deposit using:\n${methods.map((method) => `• ${method}`).join('\n')}`
-      : '';
-    return direction === 'clientToProvider'
-      ? `Hello ${provider.name}, I submitted a booking request for ${serviceTitle} on ${dateTime}. The deposit required is ${price(booking.depositRequired)}.${paymentDetails}\n\nI will transfer the deposit and send or upload the receipt to hold my slot.`
-      : `Hello ${booking.clientName}, we received your booking request for ${serviceTitle} on ${dateTime}. Deposit required to hold your slot: ${price(booking.depositRequired)}.${paymentDetails}\n\nPlease transfer the deposit and send or upload the receipt so we can lock in your slot.`;
+    const paymentBlock = arMethods.length ? `\n\nتقدر تحول هنا / Pay using:\n${arMethods.join('\n')}` : '';
+
+    if (direction === 'clientToProvider') {
+      return [
+        `أهلاً ${provider.name}! طلبت حجز لـ ${serviceTitle} يوم ${dateTime}.`,
+        `العربون المطلوب لتثبيت الموعد: ${price(booking.depositRequired)}.${paymentBlock}`,
+        'هحول العربون وأبعت الإيصال دلوقتي.',
+        '',
+        `Hi ${provider.name}! I booked ${serviceTitle} for ${dateTime}. Deposit needed: ${price(booking.depositRequired)}. Sending the receipt next!`,
+      ].join('\n');
+    }
+
+    return [
+      `أهلاً ${booking.clientName}! وصلنا طلب حجزك لـ ${serviceTitle} يوم ${dateTime}.`,
+      `لتأكيد الموعد، حول العربون: ${price(booking.depositRequired)} وابعتلنا صورة الإيصال.${paymentBlock}`,
+      '',
+      `Hi ${booking.clientName}! We got your booking request for ${serviceTitle} on ${dateTime}. Please send the ${price(booking.depositRequired)} deposit and share the receipt photo to lock your spot.`,
+    ].join('\n');
   }
 
-  return `Hello ${booking.clientName}, regarding your booking for ${serviceTitle} on ${dateTime}, please contact us if you have any questions.`;
+  return [
+    `أهلاً ${booking.clientName}، بخصوص حجزك لـ ${serviceTitle} يوم ${dateTime} — كلمنا لو محتاج أي مساعدة.`,
+    '',
+    `Hi ${booking.clientName}, about your ${serviceTitle} booking on ${dateTime} — message us if you need any help!`,
+  ].join('\n');
 }
 
 export function bookingWhatsAppUrl(phone: string, message: string): string {

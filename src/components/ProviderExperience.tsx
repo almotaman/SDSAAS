@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Instagram, LoaderCircle, MessageCircle, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Globe, Instagram, LoaderCircle, MessageCircle, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
@@ -9,13 +9,20 @@ import type { ProviderCatalog } from '@/lib/appwriteServer';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 
 const BookingDrawer = dynamic(() => import('@/components/BookingDrawer'), { ssr: false });
-import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
+import { resolveProviderCategories } from '@/lib/categories';
 import {
   computeMultiServiceQuote,
   formatDurationLabel,
   resolveAvailableCurrencyLines,
   type PublicSpecialist,
 } from '@/lib/multiServiceBooking';
+import {
+  getStorefrontCopy,
+  localizedCategory,
+  readSavedUiLang,
+  saveUiLang,
+  type UiLang,
+} from '@/lib/storefrontI18n';
 import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialLinks';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
@@ -57,6 +64,7 @@ function responsiveStorageSrcSet(imageUrl: string, widths: number[]): string | u
 }
 
 export default function ProviderExperience({ providerSlug, initialCatalog }: ProviderExperienceProps) {
+  const [lang, setLang] = useState<UiLang>('ar');
   const [provider, setProvider] = useState<Provider | null>(initialCatalog?.provider ?? null);
   const [services, setServices] = useState<Service[]>(initialCatalog?.services ?? []);
   const [portfolio, setPortfolio] = useState<PortfolioItem[]>(initialCatalog?.portfolio ?? []);
@@ -68,6 +76,19 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const [loading, setLoading] = useState(!initialCatalog);
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
+
+  const t = useMemo(() => getStorefrontCopy(lang), [lang]);
+  const isRtl = lang === 'ar';
+
+  useEffect(() => {
+    setLang(readSavedUiLang());
+  }, []);
+
+  function toggleLang() {
+    const next: UiLang = lang === 'ar' ? 'en' : 'ar';
+    setLang(next);
+    saveUiLang(next);
+  }
 
   useEffect(() => {
     if (initialCatalog) return;
@@ -219,8 +240,8 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   }
 
   return (
-    <main className={`min-h-screen bg-paper text-ink ${selectedServices.length > 0 ? 'pb-28' : ''}`} style={{ '--accent': provider.accentColor } as React.CSSProperties}>
-      {access.isExpired && <div role="status" className="bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-950">This studio is temporarily not accepting online bookings</div>}
+    <main dir={isRtl ? 'rtl' : 'ltr'} className={`min-h-screen bg-paper text-ink ${selectedServices.length > 0 ? 'pb-28' : ''}`} style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+      {access.isExpired && <div role="status" className="bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-950">{t.closedBanner}</div>}
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
           <a href={`/${provider.slug}/`} className="flex min-w-0 items-center gap-3">
@@ -233,6 +254,14 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
             </span>
           </a>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLang}
+              aria-label="Switch language"
+              className="inline-flex h-9 items-center gap-1 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+            >
+              <Globe size={13} /> {t.langToggleLabel}
+            </button>
             {instagramHandle && (
               <a className="icon-button h-9 w-9" href={`https://instagram.com/${instagramHandle}`} target="_blank" rel="noopener noreferrer" aria-label="Instagram">
                 <Instagram size={16} />
@@ -241,7 +270,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
             {whatsappUrl && <a className="icon-button h-9 w-9" href={whatsappUrl} target="_blank" rel="noopener noreferrer" aria-label="WhatsApp">
               <MessageCircle size={16} />
             </a>}
-            <a className="primary-button min-h-10 px-4" href="#services">Book appointment</a>
+            <a className="primary-button min-h-10 px-4" href="#services">{t.bookAppointmentBtn}</a>
           </div>
         </div>
       </header>
@@ -253,16 +282,16 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
               {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })} alt={`${provider.name} logo`} width={96} height={96} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0">
-              <p className="eyebrow">Welcome to</p>
+              <p className="eyebrow">{t.welcomeTo}</p>
               <p className="truncate font-display text-2xl sm:text-3xl">{provider.name}</p>
               <p className="mt-1 line-clamp-2 text-sm text-stone-600">{provider.tagline}</p>
             </div>
           </div>
-          <p className="eyebrow flex items-center gap-2"><CalendarDays size={13} /> Women’s beauty, styling & rentals</p>
+          <p className="eyebrow flex items-center gap-2"><CalendarDays size={13} /> {t.eyebrowBeauty}</p>
           <h1 className="mt-5 font-display text-5xl leading-[.98] tracking-[-.04em] sm:text-7xl">{provider.name}</h1>
           <p className="mt-5 text-base leading-7 text-stone-600">{provider.tagline}</p>
           <p className="mt-4 text-sm leading-6 text-stone-600">
-            {provider.offersHomeService ? 'Studio and home appointments available.' : 'Studio appointments available.'}
+            {provider.offersHomeService ? t.studioAndHomeNote : t.studioAppointmentsNote}
             {provider.studioAddress ? ` ${provider.studioAddress}` : ''}
           </p>
           <StudioLocationButtons
@@ -275,8 +304,8 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
               lng: provider.studioLng,
             }}
           />
-          <a className="primary-button mt-7" href="#services">Choose a service or rental <ArrowDown className="ml-2" size={15} /></a>
-          <p className="mt-5 text-xs text-stone-600">The deposit amount to hold your slot is shown with each service.</p>
+          <a className="primary-button mt-7" href="#services">{t.chooseServiceBtn} <ArrowDown className="mx-2" size={15} /></a>
+          <p className="mt-5 text-xs text-stone-600">{t.depositShownNote}</p>
         </div>
         {featuredImage ? (
           <div className="order-1 relative h-[22rem] overflow-hidden rounded-[1.7rem] bg-stone-200 sm:h-[34rem] lg:order-2">
@@ -286,7 +315,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           </div>
         ) : (
           <div className="order-1 grid h-[22rem] place-items-center rounded-[1.7rem] bg-white text-stone-600 sm:h-[34rem] lg:order-2">
-            Add portfolio images to introduce your work.
+            {t.portfolioTitle}
           </div>
         )}
       </section>
@@ -295,14 +324,14 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
         <section className="mx-auto max-w-7xl px-4 pb-14 pt-8 sm:px-8 sm:pb-20">
           <div className="mb-7 flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <p className="eyebrow">Portfolio</p>
-              <h2 className="section-title">Work & styles.</h2>
+              <p className="eyebrow">{t.portfolioEyebrow}</p>
+              <h2 className="section-title">{t.portfolioTitle}</h2>
             </div>
-            <div className="flex flex-wrap gap-2" aria-label="Filter portfolio">
-              <button type="button" onClick={() => setCategory('__all_work__')} className={`filter-pill ${category === '__all_work__' ? 'filter-pill-active' : ''}`}>All work</button>
+            <div className="flex flex-wrap gap-2" aria-label={t.portfolioEyebrow}>
+              <button type="button" onClick={() => setCategory('__all_work__')} className={`filter-pill ${category === '__all_work__' ? 'filter-pill-active' : ''}`}>{t.allWork}</button>
               {portfolioCategories.map((entry) => (
                 <button key={entry} type="button" onClick={() => setCategory(entry)} className={`filter-pill ${category === entry ? 'filter-pill-active' : ''}`}>
-                  {categoryLabel(entry)}
+                  {localizedCategory(entry, lang)}
                 </button>
               ))}
             </div>
@@ -313,7 +342,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} width={700} height={875} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
                 <div className="absolute bottom-4 left-4 text-white">
-                  <p className="text-[10px] uppercase tracking-[.15em] text-white/90">{categoryLabel(item.category)}</p>
+                  <p className="text-[10px] uppercase tracking-[.15em] text-white/90">{localizedCategory(item.category, lang)}</p>
                   <h3 className="mt-1 font-display text-lg">{item.title}</h3>
                 </div>
               </article>
@@ -324,19 +353,19 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
 
       <section id="services" className="mx-auto max-w-7xl px-4 pb-20 pt-10 sm:px-8">
         <div className="mb-8">
-          <p className="eyebrow">Appointments & rentals</p>
-          <h2 className="section-title">Choose your service or rental slot.</h2>
-          <p className="mt-2 text-sm text-stone-600">Tap any card to combine one or multiple services into a single appointment.</p>
+          <p className="eyebrow">{t.appointmentsEyebrow}</p>
+          <h2 className="section-title">{t.appointmentsTitle}</h2>
+          <p className="mt-2 text-sm text-stone-600">{t.tapCardWebHint}</p>
         </div>
         {services.length === 0 ? (
-          <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-600">There are no active appointments or rentals available right now.</div>
+          <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-600">{t.noActiveServices}</div>
         ) : (
           <>
-            <div className="mb-5 flex flex-wrap gap-2" aria-label="Filter services">
-              <button type="button" onClick={() => setServiceCategory('__all_services__')} className={`filter-pill ${serviceCategory === '__all_services__' ? 'filter-pill-active' : ''}`}>All services</button>
+            <div className="mb-5 flex flex-wrap gap-2" aria-label={t.appointmentsEyebrow}>
+              <button type="button" onClick={() => setServiceCategory('__all_services__')} className={`filter-pill ${serviceCategory === '__all_services__' ? 'filter-pill-active' : ''}`}>{t.allServices}</button>
               {serviceCategories.map((entry) => (
                 <button key={entry} type="button" onClick={() => setServiceCategory(entry)} className={`filter-pill ${serviceCategory === entry ? 'filter-pill-active' : ''}`}>
-                  {categoryLabel(entry)}
+                  {localizedCategory(entry, lang)}
                 </button>
               ))}
             </div>
@@ -359,7 +388,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 }`}
               >
                 <div className="relative aspect-[1.2/1] bg-stone-100">
-                  {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} width={700} height={583} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{categoryLabel(service.category)}</div>}
+                  {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} width={700} height={583} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{localizedCategory(service.category, lang)}</div>}
                   <span
                     aria-hidden="true"
                     className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
@@ -372,27 +401,27 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                   </span>
                 </div>
                 <div className="px-5 pt-5">
-                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{categoryLabel(service.category)}</p>
+                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{localizedCategory(service.category, lang)}</p>
                   <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
                   <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
                 </div>
                 <div className="px-5 pb-5">
                   <div className="mt-4 space-y-1 text-xs text-stone-600">
-                    <p className="flex items-center gap-1.5"><Clock3 size={13} /> {formatDurationLabel(service.durationMinutes)} slot{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes} min prep time` : ''}</p>
-                    <p>Deposit to hold slot: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
+                    <p className="flex items-center gap-1.5"><Clock3 size={13} /> {formatDurationLabel(service.durationMinutes)} {t.slotDurationSuffix}{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes}m ${t.prepWord}` : ''}</p>
+                    <p>{t.depositLabel}: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
                   </div>
                   <div
                     className="mt-5 flex items-center justify-between gap-2 border-t border-stone-100 pt-4"
                     onClick={(event) => event.stopPropagation()}
                     onKeyDown={(event) => event.stopPropagation()}
                   >
-                    <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')} <span className="font-normal text-stone-600">total</span></span>
+                    <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</span>
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}
                         className="rounded-full border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
                       >
-                        Details
+                        {t.details}
                       </Link>
                       <button
                         type="button"
@@ -405,7 +434,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                             : 'bg-[var(--accent)] text-white hover:brightness-90'
                         }`}
                       >
-                        {isSelected ? <><Check size={13} /> Selected</> : <>Select <ArrowUpRight size={13} /></>}
+                        {isSelected ? <><Check size={13} /> {t.selected}</> : <>{t.select} <ArrowUpRight size={13} /></>}
                       </button>
                     </div>
                   </div>
@@ -421,7 +450,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
       <footer className="border-t border-stone-200 px-4 py-8 text-center text-xs text-stone-600">
         <p className="font-display text-lg text-ink">{provider.name}</p>
         <p className="mt-1">{provider.studioAddress}</p>
-        <p className="mt-3"><a href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">Contact on WhatsApp <ArrowUpRight size={12} /></a></p>
+        <p className="mt-3"><a href={`https://wa.me/${provider.whatsappNumber.replace(/\D/g, '')}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 underline underline-offset-4">{t.messageOnWhatsApp} <ArrowUpRight size={12} /></a></p>
       </footer>
 
       {selectedServices.length >= 1 && selectionQuote && !drawerOpen && (
@@ -429,10 +458,10 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">
-                {selectedServices.length} service{selectedServices.length > 1 ? 's' : ''} · {formatDurationLabel(selectionQuote.totalDurationMinutes)}
+                {t.serviceWord(selectedServices.length)} · {formatDurationLabel(selectionQuote.totalDurationMinutes)}
               </p>
               <p className="mt-0.5 truncate text-xs text-stone-600">
-                Total <b>{formatCurrency(selectionQuote.totalPrice, selectionQuote.currency || 'SDG')}</b> · Deposit now{' '}
+                {t.total} <b>{formatCurrency(selectionQuote.totalPrice, selectionQuote.currency || 'SDG')}</b> · {t.depositLabel}{' '}
                 <b>{formatCurrency(selectionQuote.depositRequired, selectionQuote.currency || 'SDG')}</b>
               </p>
             </div>
@@ -440,10 +469,10 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
               <button
                 type="button"
                 onClick={() => setSelectedIds([])}
-                aria-label="Clear selected services"
+                aria-label={t.clear}
                 className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
               >
-                <X size={13} /> Clear
+                <X size={13} /> {t.clear}
               </button>
               <button
                 type="button"
@@ -451,7 +480,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 onClick={() => setDrawerOpen(true)}
                 className="primary-button min-h-10 px-5 text-xs"
               >
-                Continue to Book
+                {t.continueToBook}
               </button>
             </div>
           </div>
@@ -464,6 +493,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           provider={provider}
           services={selectedServices}
           specialists={specialists}
+          lang={lang}
           open
           onClose={() => setDrawerOpen(false)}
           onRemoveService={removeSelectedService}

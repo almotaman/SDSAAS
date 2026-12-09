@@ -10,14 +10,32 @@ export async function sendTelegramBookingConfirmation(provider: Provider, bookin
   const location = booking.locationMode === 'studio'
     ? getStudioLocationLinks({ name: provider.name, address: provider.studioAddress, mapsUrl: provider.studioMapsUrl, lat: provider.studioLat, lng: provider.studioLng })
     : null;
+  const arStatus = booking.depositStatus === 'verified'
+    ? 'تم دفع وتأكيد العربون ✅'
+    : booking.depositStatus === 'pending_review'
+      ? 'الإيصال قيد المراجعة'
+      : 'الدفع عند الحضور';
+  const enStatus = booking.depositStatus === 'verified'
+    ? 'Paid / Ready ✅'
+    : booking.depositStatus === 'pending_review'
+      ? 'Checking receipt'
+      : 'Pay at arrival';
+
   const lines = [
-    `Your appointment at ${provider.name} is confirmed!`,
+    `🎉 تم تأكيد حجزك في ${provider.name}!`,
+    `الخدمة: ${service.title}`,
+    `الموعد: ${booking.bookingDate} · ${booking.startTime}–${booking.endTime}`,
+    `الحالة: ${arStatus}`,
+    'ورّي صورة الكود دي عند الباب للدخول 👇',
+    '',
+    `🎉 Your booking at ${provider.name} is confirmed!`,
     `${service.title} · ${booking.bookingDate} · ${booking.startTime}–${booking.endTime}`,
-    `Deposit status: ${booking.depositStatus === 'verified' ? 'Paid / verified' : booking.depositStatus === 'pending_review' ? 'Receipt under review' : 'Awaiting payment'}`,
-    ...(location?.mapsUrl ? [`Google Maps: ${location.mapsUrl}`] : []),
-    ...(location?.uberUrl ? [`Uber: ${location.uberUrl}`] : []),
-    ...(location?.didiUrl ? [`DiDi: ${location.didiUrl}`] : []),
-    `Your single-use check-in pass: ${passUrl}`,
+    `Payment: ${enStatus}`,
+    'Show this QR picture at the door when you arrive.',
+    ...(location?.mapsUrl ? [`🗺️ Google Maps: ${location.mapsUrl}`] : []),
+    ...(location?.uberUrl ? [`🚗 Uber: ${location.uberUrl}`] : []),
+    ...(location?.didiUrl ? [`🚕 DiDi: ${location.didiUrl}`] : []),
+    `🎟️ التذكرة / Pass: ${passUrl}`,
   ];
   const text = lines.join('\n');
   const qr = await QRCode.toBuffer(passUrl, { width: 720, margin: 2, errorCorrectionLevel: 'H' });
@@ -26,9 +44,13 @@ export async function sendTelegramBookingConfirmation(provider: Provider, bookin
 }
 
 function paymentStatusText(booking: Booking): string {
-  if (booking.depositStatus === 'verified') return 'Deposit: paid and verified.';
-  if (booking.depositStatus === 'pending_review') return 'Deposit: receipt received and under review.';
-  return `Deposit: awaiting payment (${booking.depositRequired} due).`;
+  if (booking.depositStatus === 'verified') {
+    return 'العربون مؤكد ✅ / Deposit paid!';
+  }
+  if (booking.depositStatus === 'pending_review') {
+    return 'وصلنا الإيصال وبنراجعه دلوقتي / We got your receipt and are checking it!';
+  }
+  return `العربون المطلوب: ${booking.depositRequired} — ابعت صورة الإيصال هنا / Deposit needed: ${booking.depositRequired} — reply with receipt photo.`;
 }
 
 export async function notifyTelegramBookingStatusChange(
@@ -53,19 +75,44 @@ export async function notifyTelegramBookingStatusChange(
 
   if (nextStatus === 'checked_in') {
     if (previousStatus === 'checked_in') return false;
-    await sendTelegramMessage(botToken, chatId, `Thank you, ${after.clientName} — you are checked in at ${provider.name} for ${service.title} today at ${after.startTime}.`);
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      [
+        `أهلاً بك يا ${after.clientName}! تم تسجيل دخولك في ${provider.name} لـ ${service.title} اليوم الساعة ${after.startTime} ✅`,
+        '',
+        `Welcome ${after.clientName}! You are checked in at ${provider.name} for ${service.title} today at ${after.startTime} ✅`,
+      ].join('\n'),
+    );
     return true;
   }
 
   if (nextStatus === 'cancelled') {
     if (previousStatus === 'cancelled') return false;
-    await sendTelegramMessage(botToken, chatId, `Your ${service.title} appointment at ${provider.name} on ${after.bookingDate} at ${after.startTime} has been cancelled. Its time slot has been released and is available to book again.`);
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      [
+        `تم إلغاء حجز ${service.title} في ${provider.name} يوم ${after.bookingDate} الساعة ${after.startTime}. تقدر تحجز وقت تاني في أي وقت!`,
+        '',
+        `Your ${service.title} booking at ${provider.name} on ${after.bookingDate} at ${after.startTime} was cancelled. You can book a new time anytime!`,
+      ].join('\n'),
+    );
     return true;
   }
 
   if (nextStatus === 'pending' && (previousStatus !== 'pending' || scheduleChanged)) {
-    const rescheduleText = scheduleChanged ? 'Your appointment has been rescheduled.' : 'Your appointment is now pending.';
-    await sendTelegramMessage(botToken, chatId, `${rescheduleText}\n${service.title} at ${provider.name}: ${after.bookingDate}, ${after.startTime}–${after.endTime}.\n${paymentStatusText(after)}`);
+    const arHeader = scheduleChanged ? 'تم تغيير موعد حجزك 🕒' : 'حجزك قيد الانتظار ⏳';
+    const enHeader = scheduleChanged ? 'Your booking time changed 🕒' : 'Your booking is pending ⏳';
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      [
+        `${arHeader} — ${enHeader}`,
+        `${service.title} · ${provider.name}: ${after.bookingDate} · ${after.startTime}–${after.endTime}`,
+        paymentStatusText(after),
+      ].join('\n'),
+    );
     return true;
   }
 

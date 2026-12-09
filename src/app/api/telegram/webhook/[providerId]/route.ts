@@ -64,11 +64,11 @@ function isImageDocument(doc: TelegramDocument | undefined): doc is TelegramDocu
 
 function menuMarkup(slug: string) {
   return { inline_keyboard: [[
-    { text: '📅 Book Appointment', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=book` } },
+    { text: '📅 احجز موعد · Book Now', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=book` } },
   ], [
-    { text: '✏️ Edit / Reschedule', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=edit` } },
+    { text: '✏️ تغيير الموعد · Reschedule', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=edit` } },
   ], [
-    { text: '❌ Cancel Appointment', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=cancel` } },
+    { text: '❌ إلغاء الحجز · Cancel', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=cancel` } },
   ]] };
 }
 
@@ -81,8 +81,8 @@ function bookingStatusOf(booking: Booking & Models.Row): string | undefined {
 }
 
 function confirmationReply(booking: Booking & Models.Row, provider: Provider & Models.Row): string {
-  const pass = booking.qrToken ? ` Your check-in pass: https://www.zahya.tech/check-in/${encodeURIComponent(booking.qrToken)}` : '';
-  return `Your appointment at ${provider.name} is already confirmed for ${booking.bookingDate} at ${booking.startTime}.${pass}`;
+  const pass = booking.qrToken ? `\n🎟️ تذكرة الدخول / Pass: https://www.zahya.tech/check-in/${encodeURIComponent(booking.qrToken)}` : '';
+  return `حجزك مؤكد بالفعل في ${provider.name} يوم ${booking.bookingDate} الساعة ${booking.startTime} ✅\nYour booking at ${provider.name} is already confirmed for ${booking.bookingDate} at ${booking.startTime}.${pass}`;
 }
 
 function errorDetails(error: unknown): { message: string; code?: number | string; type?: string } {
@@ -153,7 +153,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     if (message.text && /^\/(start|menu)(?:@\w+)?(?:\s|$)/i.test(message.text)) {
       stage = 'send Telegram welcome menu';
-      await sendTelegramMessage(provider.telegramBotToken, message.chat.id, `Welcome to ${provider.name}! How can we help you today?`, menuMarkup(provider.slug));
+      await sendTelegramMessage(
+        provider.telegramBotToken,
+        message.chat.id,
+        `أهلاً بك في ${provider.name}! اختار من القائمة 👇\nWelcome to ${provider.name}! Pick an option below:`,
+        menuMarkup(provider.slug),
+      );
       return NextResponse.json({ ok: true });
     }
 
@@ -162,7 +167,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if ((!hasPhoto && !hasImageDocument) || !message.from) return NextResponse.json({ ok: true });
     isPhotoReceipt = true;
     if (!hasPhoto && message.document?.file_size && message.document.file_size > MAX_RECEIPT_BYTES) {
-      await replyToChat('This receipt image is too large (maximum 20 MB). Please send a smaller screenshot.');
+      await replyToChat('حجم الصورة كبير جداً (الحد الأقصى 20 ميجا). ابعت صورة أصغر.\nPhoto is too big (max 20 MB). Please send a smaller screenshot.');
       return NextResponse.json({ ok: true });
     }
     const userId = String(message.from.id);
@@ -179,7 +184,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         await replyToChat(confirmationReply(confirmed, provider));
         return NextResponse.json({ ok: true });
       }
-      await replyToChat('Please book an appointment first. Send /start to choose an available time slot.');
+      await replyToChat('احجز موعد الأول وبعدين ابعت الإيصال هنا! اضغط /start للحجز.\nPlease book an appointment first, then send the receipt here. Tap /start to book.');
       return NextResponse.json({ ok: true });
     }
     bookingIdForLog = pending.$id;
@@ -195,7 +200,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       maxBytes: MAX_RECEIPT_BYTES,
     });
     if (!mediaCheck.ok) {
-      await replyToChat('Please send the receipt as a clear photo or image screenshot under 20 MB (JPG, PNG, or WEBP).');
+      await replyToChat('من فضلك ابعت صورة واضحة للإيصال (JPG أو PNG أو WEBP أقل من 20 ميجا).\nPlease send a clear photo of your receipt (JPG, PNG, or WEBP under 20 MB).');
       return NextResponse.json({ ok: true });
     }
     const normalizedMime = mediaCheck.mimeType;
@@ -253,7 +258,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
           error: cleanupError,
         });
       }
-      await replyToChat('We could not attach your receipt to the booking just now. Please try sending the screenshot again in a moment.');
+      await replyToChat('حصلت مشكلة بسيطة واحنا بنحفظ الإيصال. جرب تبعته تاني كمان شوية.\nCould not save receipt right now. Please try sending the photo again in a moment.');
       return NextResponse.json({ ok: true });
     }
 
@@ -283,7 +288,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       if (latestStatus === 'confirmed' || latestStatus === 'checked_in') {
         await replyToChat(confirmationReply(latest, provider));
       } else {
-        await replyToChat(`Your receipt was received, but this appointment is now ${latestStatus || 'no longer pending'}. We left the booking unchanged. Please contact ${provider.name} if you need help.`);
+        await replyToChat(`وصلنا الإيصال، بس حالة الحجز ده حالياً (${latestStatus || 'غير متاح'}). كلم ${provider.name} لو محتاج مساعدة.\nGot your receipt, but this booking is ${latestStatus || 'closed'}. Please message ${provider.name} for help.`);
       }
       return NextResponse.json({ ok: true });
     }
@@ -340,20 +345,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       if (effectiveDecision === 'rejected') {
         stage = 'send receipt rejection explanation to Telegram';
         await replyToChat(
-          `${aiResult.userMessage}\n\nPlease send a clear transfer screenshot showing the amount, recipient, and transaction reference, or contact ${provider.name} on WhatsApp.`,
+          `${aiResult.userMessage}\n\nابعت صورة واضحة بتظهر المبلغ والمستلم ورقم العملية، أو كلم ${provider.name} على واتساب.\nPlease send a clear screenshot showing the amount, account, and reference number, or contact ${provider.name}.`,
         );
       } else if (effectiveDecision === 'manual_review' || effectiveDecision === 'verified') {
         stage = 'send manual-review confirmation to Telegram';
         const reviewMessage = effectiveDecision === 'verified'
-          ? 'Your transfer details were verified, but the studio owner must confirm the booking.'
-          : aiResult.userMessage;
-        await replyToChat(`${reviewMessage} We will send your confirmation and QR pass here after the studio team reviews it.`);
+          ? 'وصلنا الإيصال! الصالون هيأكدلك الحجز قريب جداً ويبعتلك كود الدخول. / Receipt looks good! Studio will confirm and send your QR pass soon.'
+          : `${aiResult.userMessage}\nالصالون هيراجع الإيصال ويبعتلك التأكيد وكود الدخول هنا قريب.`;
+        await replyToChat(reviewMessage);
       } else {
         stage = 'send receipt verification guidance to Telegram';
         const guidance = duplicateRace
-          ? 'We could not verify this transaction reference. Please contact the studio before sending another payment.'
+          ? 'رقم العملية ده مستخدم قبل كده! كلم الصالون الأول قبل أي تحويل جديد. / This transaction number was already used. Contact the studio first.'
           : aiResult.userMessage;
-        await replyToChat(`${guidance} Your booking is not confirmed until the payment can be verified.`);
+        await replyToChat(`${guidance}\nالحجز هيتأكد أول ما نراجع الدفع. / Your booking confirms once payment is checked.`);
       }
     }
     return NextResponse.json({ ok: true });
@@ -370,8 +375,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     });
     if (isPhotoReceipt && replyToChat && !replyAttempted) {
       let recoveryMessage = receiptAttached
-        ? `We received your receipt, but automatic processing did not finish. ${providerForReply?.name ?? 'The studio'} can review it manually; please wait for an update before sending it again.`
-        : 'We could not finish saving your receipt. Please try sending the screenshot again in a moment.';
+        ? `وصلنا الإيصال! ${providerForReply?.name ?? 'الصالون'} هيراجعه ويأكدلك قريب، استنى ردنا قبل ما تبعت تاني.\nWe got your receipt! The studio will check it soon.`
+        : 'مقدرناش نكمل حفظ الإيصال دلوقتي. ابعت الصورة تاني كمان دقيقة.\nCould not save photo right now. Please send it again in a moment.';
       if (receiptAttached && appForRecovery && bookingIdForLog && providerForReply) {
         try {
           const latest = await appForRecovery.tablesDB.getRow<Booking & Models.Row>(appForRecovery.databaseId, 'bookings', bookingIdForLog);

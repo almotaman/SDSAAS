@@ -302,11 +302,15 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     let depositStatus: Booking['depositStatus'] = booking.depositStatus;
     let verificationMessage: string | undefined;
     let receiptOutcome: ReceiptDecision | 'none' = 'none';
-    let qrPassUrl: string | undefined;
+    const baseQrPassUrl = booking.qrToken
+      ? new URL(`/check-in/${encodeURIComponent(booking.qrToken)}`, request.url).toString()
+      : undefined;
+    let qrPassUrl: string | undefined = baseQrPassUrl;
 
-    if (noDepositAutoConfirm && booking.qrToken) {
-      qrPassUrl = new URL(`/check-in/${encodeURIComponent(booking.qrToken)}`, request.url).toString();
-      verificationMessage = 'No deposit is required. Your appointment is confirmed with your single-use QR pass.';
+    if (noDepositAutoConfirm && baseQrPassUrl) {
+      verificationMessage = 'تم تأكيد حجزك! مش مطلوب عربون، الكود جاهز للدخول. / Confirmed! No deposit needed—show this QR at the door.';
+    } else if (!receipt) {
+      verificationMessage = 'حجزنا لك الموعد مبدئياً. ادفع العربون وارفع الإيصال عشان يتأكد، والكود هيتفعل فور التأكيد. / Slot held! Send deposit & upload receipt—your QR will activate once confirmed.';
     }
 
     if (receipt && receiptBuffer && verifiedReceipt && uploadedFileId) {
@@ -402,13 +406,13 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       }
 
       if (bookingStatus === 'confirmed' && depositStatus === 'verified') {
-        verificationMessage = 'Your deposit was verified automatically and your booking is confirmed.';
+        verificationMessage = 'تم تأكيد الدفع وحجزك مؤكد! ورّي الكود ده عند الباب. / Payment verified & booking confirmed! Show this QR at the door.';
       } else if (receiptOutcome === 'rejected') {
-        verificationMessage = `${aiResult.userMessage} You can upload a replacement receipt here, or message ${provider.name} on WhatsApp.`;
+        verificationMessage = `${aiResult.userMessage}\nجرب ترفع صورة أوضح للإيصال أو كلم ${provider.name} على واتساب. / Upload a clearer receipt or message ${provider.name} on WhatsApp.`;
       } else if (receiptOutcome === 'verified') {
-        verificationMessage = 'Your transfer details were verified. The studio owner will confirm your booking shortly.';
+        verificationMessage = 'وصلنا الإيصال! الصالون هيأكدلك الموعد قريب جداً. / Receipt looks good! The studio will confirm your slot soon.';
       } else if (verifiedReceipt.mimeType === 'application/pdf') {
-        verificationMessage = `Your receipt is queued for ${provider.name} to review. Please wait for the studio team to update you.`;
+        verificationMessage = `وصلنا ملف الإيصال! ${provider.name} هيراجعه ويأكدلك قريب. / Receipt received! ${provider.name} will check it and confirm soon.`;
       } else {
         verificationMessage = aiResult.userMessage;
       }
@@ -423,13 +427,15 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
           await sendTelegramBookingConfirmation(provider, { ...booking, bookingStatus, depositStatus }, summaryService);
         } else if (depositStatus === 'unpaid' && quote.depositRequired > 0) {
           const paymentMsg = [
-            `Your ${quote.titlesSummary} slot (${bookingDate} · ${slot.startTime}–${slot.endTime}) is held pending deposit confirmation.`,
-            `Deposit: ${quote.depositRequired} ${effectiveCurrency}.`,
-            `InstaPay: ${provider.instapayHandle || 'not provided'}`,
-            `Vodafone Cash: ${provider.vodafoneCashNumber || 'not provided'}`,
-            `Bankak: ${provider.bankakAccount || 'not provided'}`,
-            'Please send the deposit and reply here with a screenshot of your receipt.',
-          ].join('\n');
+            `أهلاً! حجزنا لك مبدئياً: ${quote.titlesSummary} (${bookingDate} · ${slot.startTime}–${slot.endTime})`,
+            `العربون المطلوب: ${quote.depositRequired} ${effectiveCurrency}`,
+            provider.instapayHandle ? `InstaPay: ${provider.instapayHandle}` : '',
+            provider.vodafoneCashNumber ? `فودافون كاش / Vodafone Cash: ${provider.vodafoneCashNumber}` : '',
+            provider.bankakAccount ? `بنكك / Bankak: ${provider.bankakAccount}` : '',
+            'حول العربون وابعت صورة الإيصال هنا عشان يتأكد الحجز فوراً! ✅',
+            '',
+            `Hi! Your slot is held (${bookingDate} · ${slot.startTime}–${slot.endTime}). Send deposit (${quote.depositRequired} ${effectiveCurrency}) and reply here with your receipt photo!`,
+          ].filter(Boolean).join('\n');
           await sendTelegramMessage(provider.telegramBotToken, verifiedTelegramId, paymentMsg);
         }
       } catch (telegramNotifyError) {

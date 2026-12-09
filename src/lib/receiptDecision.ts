@@ -100,7 +100,7 @@ export function decideReceipt(
       decision: 'rejected',
       transactionRef,
       note: sanitized.reason || 'The image is not a payment receipt or transfer notification.',
-      userMessage: 'This image does not appear to be a payment receipt or transfer notification.',
+      userMessage: 'هذه الصورة ليست إيصال دفع. من فضلك ابعت صورة واضحة لإيصال التحويل. / This image does not appear to be a payment receipt.',
     };
   }
   if (injectionSuspected) {
@@ -108,7 +108,7 @@ export function decideReceipt(
       decision: 'unverified',
       transactionRef: null,
       note: 'Verification output contained untrusted instruction-like content and requires manual review.',
-      userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
+      userMessage: 'مقدرناش نقرأ الصورة تلقائياً. جرب تبعت صورة أوضح أو كلم الصالون. / We could not read this image automatically. Please upload a clearer photo or contact the studio.',
     };
   }
   if (isPaymentEvidence && options.hasConfiguredPaymentHandles && sanitized.recipientStatus === 'mismatch') {
@@ -116,7 +116,7 @@ export function decideReceipt(
       decision: 'rejected',
       transactionRef,
       note: sanitized.reason || 'The transfer recipient does not match the studio payment details.',
-      userMessage: 'The recipient details do not match the studio payment details.',
+      userMessage: 'بيانات المستلم في الإيصال لا تطابق حساب الصالون. تأكد من الحساب وحاول تاني. / The recipient does not match the studio account.',
     };
   }
   if (isPaymentEvidence && expectedAmount !== null && amountIsComparable && sanitized.extractedAmount! < expectedAmount) {
@@ -124,7 +124,7 @@ export function decideReceipt(
       decision: 'rejected',
       transactionRef,
       note: sanitized.reason || 'The transferred amount is less than the required deposit.',
-      userMessage: 'The transferred amount is below the required deposit.',
+      userMessage: 'المبلغ المحوّل أقل من العربون المطلوب. / The amount sent is less than the required deposit.',
     };
   }
   if (options.duplicateReference) {
@@ -132,7 +132,7 @@ export function decideReceipt(
       decision: 'unverified',
       transactionRef,
       note: 'This transaction reference has already appeared on another payment.',
-      userMessage: 'We could not verify this transaction reference. Please contact the studio before sending another payment.',
+      userMessage: 'رقم العملية ده اتبعت قبل كده. كلم الصالون قبل ما تحول تاني. / This receipt reference was already used. Please check with the studio first.',
     };
   }
 
@@ -156,7 +156,7 @@ export function decideReceipt(
         decision: 'verified',
         transactionRef,
         note: sanitized.reason || 'The transfer details were verified.',
-        userMessage: 'Your transfer details were verified.',
+        userMessage: 'تم التحقق من التحويل بنجاح! ✅ / Payment verified!',
       };
     }
   }
@@ -171,8 +171,8 @@ export function decideReceipt(
       transactionRef,
       note,
       userMessage: sanitized.evidenceType === 'wallet_notification'
-        ? "We received your transfer notification. Because it doesn't include a full transaction ID or timestamp, the studio owner will confirm the transfer arrived and send your confirmation shortly."
-        : 'We received your payment receipt. It is missing a clear transaction ID or timestamp, so the studio owner will confirm the transfer arrived and send your confirmation shortly.',
+        ? 'وصلتنا رسالة التحويل! لأنها بدون رقم عملية أو وقت كامل، الصالون هيراجع الحساب ويأكدلك قريب. / We got your transfer message! The studio will check and confirm soon.'
+        : 'وصلنا الإيصال! لأن رقم العملية أو الوقت مش واضح كامل، الصالون هيراجع الحساب ويأكدلك قريب. / We got your receipt! The studio will check and confirm soon.',
     };
   }
 
@@ -181,7 +181,7 @@ export function decideReceipt(
     transactionRef,
     note: sanitized.reason || 'The payment details could not be verified from this image.',
     userMessage: sanitized.evidenceType === 'unclear'
-      ? 'We could not identify a clear payment receipt or transfer notification in this image. Please upload a clearer image or contact the studio for help.'
-      : 'We could not verify a completed transfer from this image. Please upload a clearer receipt or contact the studio for help.',
+      ? 'الصورة مش واضحة كفاية. من فضلك ابعت صورة أوضح للإيصال أو كلم الصالون. / Photo is not clear enough. Please send a clearer receipt or message the studio.'
+      : 'مقدرناش نتأكد من التحويل في الصورة دي. ابعت صورة أوضح أو كلم الصالون. / Could not confirm transfer from this photo. Send a clearer photo or contact the studio.',
   };
 }

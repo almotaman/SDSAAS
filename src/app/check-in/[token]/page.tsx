@@ -34,6 +34,8 @@ export default async function BookingPassPage({ params }: { params: Promise<{ to
   const parsed = parseBookingNotes(booking.notes, service ? [service] : [], booking.serviceId);
   const serviceName = parsed.serviceNames.join(' + ') || service?.title || 'Booking';
   const checkedIn = booking.qrStatus === 'used' || booking.bookingStatus === 'checked_in';
+  const isConfirmed = booking.bookingStatus === 'confirmed';
+  const isPending = booking.bookingStatus === 'pending';
   const passUrl = `https://www.zahya.tech/check-in/${encodeURIComponent(token)}`;
   const qr = await QRCode.toDataURL(passUrl, { width: 280, margin: 2, color: { dark: '#201916', light: '#ffffff' } });
 
@@ -42,27 +44,46 @@ export default async function BookingPassPage({ params }: { params: Promise<{ to
       <main className="grid min-h-screen place-items-center bg-[#f7f2ec] p-5">
         <article className="w-full max-w-md overflow-hidden rounded-[2rem] border border-[#e7d8c6] bg-white shadow-xl">
           <header className="bg-[#271d1a] p-7 text-center text-white">
-            <p className="text-xs font-semibold uppercase tracking-[.25em] text-[#e8cda9]">Zahya · Digital Booking Pass</p>
+            <p className="text-xs font-semibold uppercase tracking-[.25em] text-[#e8cda9]">Zahya · تذكرة الحجز · Booking Pass</p>
             <h1 className="mt-3 font-display text-3xl">{provider.name}</h1>
           </header>
           <section className="p-6 text-center">
-            <span className={`inline-flex rounded-full px-4 py-2 text-xs font-bold ${checkedIn ? 'bg-stone-200 text-stone-800' : 'bg-emerald-100 text-emerald-900'}`}>
-              {checkedIn ? 'Already Checked In / Redeemed' : 'Valid Single-Use Pass'}
+            <span className={`inline-flex rounded-full px-4 py-2 text-xs font-bold ${
+              checkedIn
+                ? 'bg-stone-200 text-stone-800'
+                : isPending
+                  ? 'bg-amber-100 text-amber-900'
+                  : isConfirmed
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : 'bg-rose-100 text-rose-900'
+            }`}>
+              {checkedIn
+                ? 'تم الدخول · Already Checked In'
+                : isPending
+                  ? 'في انتظار تأكيد الصالون · Waiting Confirmation'
+                  : isConfirmed
+                    ? 'تذكرة صالحة للدخول · Valid Single-Use Pass'
+                    : 'غير متاح · Not Active'}
             </span>
             {checkedIn && <p className="mt-2 text-xs text-stone-500">Used {booking.qrUsedAt ? new Date(booking.qrUsedAt).toLocaleString() : 'already'}</p>}
+            {isPending && (
+              <p className="mt-2 text-xs text-amber-800">
+                الكود ده هيتفعّل أول ما الصالون يأكد الحجز. / Active as soon as the studio confirms your booking.
+              </p>
+            )}
             <dl className="mt-6 grid grid-cols-2 gap-4 text-left">
-              <div><dt className="text-xs text-stone-500">Client</dt><dd className="font-semibold">{booking.clientName}</dd></div>
-              <div><dt className="text-xs text-stone-500">Service</dt><dd className="font-semibold">{serviceName}</dd></div>
-              <div><dt className="text-xs text-stone-500">Date</dt><dd className="font-semibold">{booking.bookingDate}</dd></div>
-              <div><dt className="text-xs text-stone-500">Time</dt><dd className="font-semibold">{booking.startTime}–{booking.endTime}</dd></div>
+              <div><dt className="text-xs text-stone-500">العميل · Client</dt><dd className="font-semibold">{booking.clientName}</dd></div>
+              <div><dt className="text-xs text-stone-500">الخدمة · Service</dt><dd className="font-semibold">{serviceName}</dd></div>
+              <div><dt className="text-xs text-stone-500">التاريخ · Date</dt><dd className="font-semibold">{booking.bookingDate}</dd></div>
+              <div><dt className="text-xs text-stone-500">الوقت · Time</dt><dd className="font-semibold">{booking.startTime}–{booking.endTime}</dd></div>
             </dl>
             <div className="mt-6 inline-block rounded-2xl border border-stone-100 p-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={qr} alt="QR code for this booking pass" width="240" height="240" />
-              <p className="mt-2 text-[10px] font-bold uppercase tracking-widest text-stone-500">Pass code</p>
+              <p className="mt-2 text-[10px] font-bold uppercase tracking-widest text-stone-500">كود الدخول · Pass code</p>
               <p className="break-all font-mono text-xs">{token}</p>
             </div>
-            {!checkedIn && <StaffRedeem providerId={booking.providerId} token={token} />}
+            {isConfirmed && !checkedIn && <StaffRedeem providerId={booking.providerId} token={token} />}
           </section>
         </article>
       </main>

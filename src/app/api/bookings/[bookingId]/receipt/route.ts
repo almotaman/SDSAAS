@@ -186,19 +186,19 @@ async function processReplacementReceipt(
 
     let verificationMessage: string;
     if (latest.bookingStatus === 'confirmed' && latest.depositStatus === 'verified') {
-      verificationMessage = 'Your deposit was verified automatically and your booking is confirmed.';
+      verificationMessage = 'تم تأكيد الدفع وحجزك مؤكد! ورّي الكود ده عند الباب. / Payment verified & booking confirmed! Show this QR at the door.';
       outcome = 'verified';
     } else if (outcome === 'rejected') {
-      verificationMessage = `${aiResult.userMessage} You can upload another image, or message ${provider.name} on WhatsApp.`;
+      verificationMessage = `${aiResult.userMessage}\nجرب ترفع صورة أوضح أو كلم ${provider.name} على واتساب. / Upload a clearer photo or message ${provider.name} on WhatsApp.`;
     } else if (outcome === 'verified') {
-      verificationMessage = 'Your transfer details were verified. The studio owner will confirm your booking shortly.';
+      verificationMessage = 'وصلنا الإيصال! الصالون هيأكدلك الموعد قريب جداً. / Receipt looks good! The studio will confirm your slot soon.';
     } else if (aiResult.decision === 'manual_review' || aiResult.decision === 'unverified') {
       verificationMessage = aiResult.userMessage;
     } else {
-      verificationMessage = 'Your receipt is with the studio team for manual review. We will update you when the booking is confirmed.';
+      verificationMessage = 'وصلنا الإيصال! الصالون بيراجعه وهنبعتلك التأكيد قريب. / Receipt received! Studio is reviewing it now.';
     }
 
-    const qrPassUrl = latest.bookingStatus === 'confirmed' && latest.qrToken
+    const qrPassUrl = latest.qrToken
       ? new URL(`/check-in/${encodeURIComponent(latest.qrToken)}`, request.url).toString()
       : undefined;
     const qrDataUrl = qrPassUrl

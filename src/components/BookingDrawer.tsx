@@ -24,7 +24,6 @@ import {
   validateClientReceiptFile,
   type BookingApiResponse,
 } from '@/lib/bookingStreamClient';
-import { categoryLabel } from '@/lib/categories';
 import { formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
 import {
   computeMultiServiceQuote,
@@ -32,6 +31,7 @@ import {
   resolveAvailableCurrencyLines,
   type PublicSpecialist,
 } from '@/lib/multiServiceBooking';
+import { getStorefrontCopy, localizedCategory, type UiLang } from '@/lib/storefrontI18n';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import type { Provider, Service, TimeSlotOption } from '@/types/booking';
 
@@ -40,6 +40,7 @@ interface BookingDrawerProps {
   service?: Service;
   services?: Service[];
   specialists?: PublicSpecialist[];
+  lang?: UiLang;
   open: boolean;
   onClose: () => void;
   onRemoveService?: (serviceId: string) => void;
@@ -66,10 +67,14 @@ export default function BookingDrawer({
   service,
   services,
   specialists = [],
+  lang = 'ar',
   open,
   onClose,
   onRemoveService,
 }: BookingDrawerProps) {
+  const t = getStorefrontCopy(lang);
+  const isRtl = lang === 'ar';
+
   const initialServices = useMemo(
     () => (services && services.length > 0 ? services : service ? [service] : []),
     [services, service],
@@ -172,7 +177,7 @@ export default function BookingDrawer({
     setError('');
 
     if (!selectedTime) {
-      setError('Choose an available time before continuing.');
+      setError(t.errMissingSlot);
       return;
     }
 
@@ -185,7 +190,7 @@ export default function BookingDrawer({
     const receiptFile = receipt instanceof File && receipt.size > 0 ? receipt : undefined;
 
     if (locationMode === 'home' && !clientAddress) {
-      setError('Add the address for your home appointment.');
+      setError(t.errMissingAddress);
       return;
     }
     const fileError = validateClientReceiptFile(receiptFile);
@@ -324,10 +329,10 @@ export default function BookingDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50">
+    <div className="fixed inset-0 z-50" dir={isRtl ? 'rtl' : 'ltr'}>
       <button
         type="button"
-        aria-label="Close booking"
+        aria-label={t.close}
         onClick={closeIfIdle}
         disabled={requestBusy}
         className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]"
@@ -336,7 +341,7 @@ export default function BookingDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="booking-title"
-        className="absolute bottom-0 right-0 flex h-[96dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-w-xl sm:rounded-none"
+        className={`absolute bottom-0 flex h-[96dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-w-xl sm:rounded-none ${isRtl ? 'left-0' : 'right-0'}`}
         style={{ '--accent': provider.accentColor } as React.CSSProperties}
       >
         <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 sm:px-7">
@@ -345,11 +350,11 @@ export default function BookingDrawer({
             <h2 id="booking-title" className="font-display text-2xl">
               {confirmation
                 ? isConfirmed
-                  ? 'Booking Confirmed!'
-                  : 'Request received'
+                  ? t.confirmedTitle
+                  : t.pendingTitle
                 : selectedServices.length > 1
-                  ? `Book ${selectedServices.length} services`
-                  : 'Book an appointment or rental slot'}
+                  ? `${t.continueToBook} (${t.serviceWord(selectedServices.length)})`
+                  : t.bookAppointmentBtn}
             </h2>
           </div>
           <button
@@ -357,16 +362,16 @@ export default function BookingDrawer({
             onClick={closeIfIdle}
             disabled={requestBusy}
             className="icon-button disabled:cursor-not-allowed disabled:opacity-50"
-            aria-label="Close"
+            aria-label={t.close}
           >
             <X size={19} />
           </button>
         </div>
 
         {confirmation ? (
-          <div className="flex flex-1 flex-col items-center justify-center overflow-y-auto px-6 py-10 text-center">
+          <div className="flex flex-1 flex-col items-center justify-start overflow-y-auto px-6 py-8 text-center">
             <div
-              className={`grid h-16 w-16 place-items-center rounded-full ${
+              className={`grid h-16 w-16 shrink-0 place-items-center rounded-full ${
                 isConfirmed
                   ? 'bg-emerald-100 text-emerald-700'
                   : isReceiptRejected || isReceiptUnverified
@@ -382,65 +387,44 @@ export default function BookingDrawer({
                 <Hourglass size={25} />
               )}
             </div>
-            <p className="eyebrow mt-6">
+            <p className="eyebrow mt-5">
               {isConfirmed
-                ? 'Booking confirmed'
+                ? t.confirmedBadge
                 : isReceiptRejected
-                  ? 'Receipt not verified'
+                  ? t.rejectedBadge
                   : isReceiptUnverified
-                    ? 'Receipt needs a clearer image'
-                    : 'Pending owner confirmation'}
+                    ? t.unclearBadge
+                    : t.pendingBadge}
             </p>
             <h3 className="mt-2 font-display text-3xl font-bold">
               {isConfirmed
-                ? 'Booking Confirmed!'
+                ? t.confirmedTitle
                 : isReceiptRejected
-                  ? 'Receipt Not Verified'
+                  ? t.rejectedTitle
                   : isReceiptUnverified
-                    ? 'Could Not Verify Receipt'
-                    : 'Pending Owner Confirmation'}
+                    ? t.unclearTitle
+                    : t.pendingTitle}
             </h3>
             <p className="mt-2 text-sm font-medium text-stone-600">{confirmedSummaryTitle}</p>
             {replacingReceipt && progressStep && (
               <div className="mt-4 w-full">
-                <BookingProgressPanel step={progressStep} slow={slowRequest} replacement />
+                <BookingProgressPanel step={progressStep} slow={slowRequest} replacement lang={lang} />
               </div>
             )}
             {isConfirmed ? (
-              <div role="status" className="mt-4 w-full rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-left text-sm leading-6 text-emerald-950">
+              <div role="status" className="mt-4 w-full whitespace-pre-line rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-start text-sm leading-6 text-emerald-950">
                 <p className="font-semibold">
-                  {confirmation.verificationMessage ?? 'Your booking is confirmed.'}
+                  {confirmation.verificationMessage ?? t.confirmedTitle}
                 </p>
-                {confirmation.qrDataUrl && (
-                  <div className="mt-3 rounded-xl bg-white p-3 text-center">
-                    <img
-                      src={confirmation.qrDataUrl}
-                      alt="Single-use QR check-in pass"
-                      width={180}
-                      height={180}
-                      className="mx-auto"
-                    />
-                  </div>
-                )}
-                {confirmation.qrPassUrl && (
-                  <a
-                    className="mt-3 inline-flex font-semibold underline underline-offset-4"
-                    href={confirmation.qrPassUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    Open your QR check-in pass
-                  </a>
-                )}
               </div>
             ) : isReceiptRejected || isReceiptUnverified ? (
               <div
                 role="alert"
-                className={`mt-4 w-full rounded-2xl border-2 p-4 text-left text-sm leading-6 ${
+                className={`mt-4 w-full whitespace-pre-line rounded-2xl border-2 p-4 text-start text-sm leading-6 ${
                   isReceiptRejected ? 'border-rose-300 bg-rose-50 text-rose-950' : 'border-amber-300 bg-amber-50 text-amber-950'
                 }`}
               >
-                <p className="font-bold">{confirmation.verificationMessage ?? 'This receipt could not be verified.'}</p>
+                <p className="font-bold">{confirmation.verificationMessage ?? t.rejectedTitle}</p>
                 {confirmation.bookingStatus === 'pending' && (
                   <>
                     <input
@@ -463,19 +447,19 @@ export default function BookingDrawer({
                       }`}
                     >
                       {replacingReceipt
-                        ? 'Checking replacement…'
+                        ? t.checkingReplacement
                         : replacementUncertain
-                          ? 'Contact studio before retrying'
-                          : 'Re-upload Clearer Receipt'}
+                          ? t.contactStudioBeforeRetry
+                          : t.reuploadClearer}
                     </button>
                     {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
                   </>
                 )}
               </div>
             ) : isReceiptPending ? (
-              <div role="status" className="mt-4 w-full rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-left text-sm leading-6 text-amber-950">
+              <div role="status" className="mt-4 w-full whitespace-pre-line rounded-2xl border-2 border-amber-300 bg-amber-50 p-4 text-start text-sm leading-6 text-amber-950">
                 <p className="font-semibold">
-                  {confirmation.verificationMessage ?? 'Your receipt is queued for studio review.'}
+                  {confirmation.verificationMessage ?? t.pendingTitle}
                 </p>
                 {confirmation.bookingStatus === 'pending' && (
                   <>
@@ -497,49 +481,81 @@ export default function BookingDrawer({
                       className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-amber-800 px-5 font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
                     >
                       {replacingReceipt
-                        ? 'Checking replacement…'
+                        ? t.checkingReplacement
                         : replacementUncertain
-                          ? 'Contact studio before retrying'
-                          : 'Upload a Clearer Receipt (Optional)'}
+                          ? t.contactStudioBeforeRetry
+                          : t.uploadReceiptOptional}
                     </button>
                     {replacementError && <p role="alert" className="mt-2 text-sm font-medium">{replacementError}</p>}
                   </>
                 )}
               </div>
             ) : (
-              <p className="mt-3 max-w-md text-sm leading-6 text-stone-600">
-                {confirmation.verificationMessage ?? 'Your booking request has been sent to the studio for confirmation.'}
+              <p className="mt-3 max-w-md whitespace-pre-line text-sm leading-6 text-stone-600">
+                {confirmation.verificationMessage ?? t.pendingTitle}
               </p>
             )}
-            <div className="my-7 w-full rounded-2xl bg-white p-5 text-left text-sm">
+
+            {/* ALWAYS Display Scannable QR Code in Checkout Confirmation */}
+            {confirmation.qrDataUrl && (
+              <div className={`mt-4 w-full rounded-2xl border p-4 ${
+                isConfirmed ? 'border-emerald-200 bg-emerald-50/40' : 'border-amber-200 bg-white'
+              }`}>
+                <p className="text-sm font-bold text-stone-900">
+                  {isConfirmed ? t.qrReadyHeading : t.qrPendingHeading}
+                </p>
+                <p className="mt-1 text-xs text-stone-600">
+                  {isConfirmed ? t.qrReadyHint : t.qrPendingHint}
+                </p>
+                <img
+                  src={confirmation.qrDataUrl}
+                  alt="Booking QR pass"
+                  width={185}
+                  height={185}
+                  className="mx-auto mt-3 rounded-xl bg-white p-2 shadow-sm"
+                />
+                {confirmation.qrPassUrl && (
+                  <a
+                    className="mt-3 inline-flex text-xs font-bold text-[var(--accent)] underline underline-offset-4"
+                    href={confirmation.qrPassUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    {t.openFullPass}
+                  </a>
+                )}
+              </div>
+            )}
+
+            <div className="my-6 w-full rounded-2xl bg-white p-5 text-start text-sm">
               <p className="flex justify-between gap-4">
-                <span className="text-stone-500">Date</span>
+                <span className="text-stone-500">{t.pickDate}</span>
                 <span>{confirmation.date}</span>
               </p>
               <p className="mt-3 flex justify-between gap-4">
-                <span className="text-stone-500">Time</span>
+                <span className="text-stone-500">{t.whenLabel}</span>
                 <span>{confirmation.startTime}–{confirmation.endTime}</span>
               </p>
               {confirmation.specialistName && (
                 <p className="mt-3 flex justify-between gap-4">
-                  <span className="text-stone-500">Specialist</span>
+                  <span className="text-stone-500">{t.specialistLabel}</span>
                   <span>{confirmation.specialistName}</span>
                 </p>
               )}
               <p className="mt-3 flex justify-between gap-4">
-                <span className="text-stone-500">Location</span>
-                <span>{confirmation.locationMode === 'home' ? 'Home service' : 'Studio'}</span>
+                <span className="text-stone-500">{t.locationLabel}</span>
+                <span>{confirmation.locationMode === 'home' ? t.homeService : t.atStudio}</span>
               </p>
               <p className="mt-3 flex justify-between gap-4">
-                <span className="text-stone-500">Total</span>
+                <span className="text-stone-500">{t.total}</span>
                 <span>{formatCurrency(confirmation.totalPrice, confirmation.currency || activeCurrency)}</span>
               </p>
               <p className="mt-2 flex justify-between gap-4">
-                <span className="text-stone-500">Deposit</span>
+                <span className="text-stone-500">{t.depositLabel}</span>
                 <span>{formatCurrency(confirmation.depositRequired, confirmation.currency || activeCurrency)}</span>
               </p>
               <p className="mt-2 flex justify-between gap-4 font-semibold">
-                <span>Remaining balance</span>
+                <span>{t.dueAtStudio}</span>
                 <span>
                   {formatCurrency(
                     Math.max(0, confirmation.totalPrice - confirmation.depositRequired),
@@ -561,7 +577,7 @@ export default function BookingDrawer({
               />
             )}
             <a className="primary-button w-full" href={whatsappUrl} target="_blank" rel="noreferrer">
-              Message {provider.name} on WhatsApp
+              {t.messageOnWhatsApp}
             </a>
             <button
               type="button"
@@ -569,28 +585,27 @@ export default function BookingDrawer({
               disabled={requestBusy}
               className="mt-4 text-sm text-stone-500 underline underline-offset-4 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Continue browsing
+              {t.continueBrowsing}
             </button>
           </div>
         ) : (
           <form id="booking-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
-              {/* Selected Services Summary & Remove */}
               <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="font-display text-xl">
                       {selectedServices.length === 1
                         ? selectedServices[0].title
-                        : `${selectedServices.length} Services Selected`}
+                        : t.serviceWord(selectedServices.length)}
                     </p>
-                    <p className="mt-1 text-xs capitalize text-stone-500">
-                      {selectedServices.length === 1 ? `${categoryLabel(selectedServices[0].category)} · ` : ''}
-                      {formatDurationLabel(quote.totalDurationMinutes)} total duration
-                      {quote.combinedBufferMinutes > 0 ? ` · ${quote.combinedBufferMinutes}m prep` : ''}
+                    <p className="mt-1 text-xs text-stone-500">
+                      {selectedServices.length === 1 ? `${localizedCategory(selectedServices[0].category, lang)} · ` : ''}
+                      {formatDurationLabel(quote.totalDurationMinutes)}
+                      {quote.combinedBufferMinutes > 0 ? ` · +${quote.combinedBufferMinutes}m ${t.prepWord}` : ''}
                     </p>
                   </div>
-                  <p className="shrink-0 text-right text-sm font-semibold">
+                  <p className="shrink-0 text-end text-sm font-semibold">
                     {formatCurrency(quote.totalPrice, activeCurrency)}
                   </p>
                 </div>
@@ -610,7 +625,7 @@ export default function BookingDrawer({
                             <button
                               type="button"
                               onClick={() => handleRemove(entry.$id)}
-                              aria-label={`Remove ${entry.title}`}
+                              aria-label={`${t.remove} ${entry.title}`}
                               className="rounded-full p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
                             >
                               <Trash2 size={13} />
@@ -624,7 +639,7 @@ export default function BookingDrawer({
 
                 {currencyLines.length > 1 && (
                   <div className="mt-3 flex items-center gap-2 border-t border-stone-100 pt-3">
-                    <span className="text-xs font-semibold text-stone-600">Currency:</span>
+                    <span className="text-xs font-semibold text-stone-600">{t.currency}:</span>
                     {currencyLines.map((line) => (
                       <button
                         key={line.currency}
@@ -645,33 +660,32 @@ export default function BookingDrawer({
 
                 <div className="mt-4 space-y-2 border-t border-stone-100 pt-3 text-xs">
                   <p className="flex justify-between gap-2">
-                    <span className="text-stone-500">Service / rental total</span>
-                    <span className="text-right font-medium">{formatCurrency(quote.totalPrice, activeCurrency)}</span>
+                    <span className="text-stone-500">{t.subtotal}</span>
+                    <span className="text-end font-medium">{formatCurrency(quote.totalPrice, activeCurrency)}</span>
                   </p>
                   <p className="flex justify-between gap-2">
-                    <span className="text-stone-500">Deposit to hold slot</span>
-                    <span className="text-right font-semibold">{formatCurrency(quote.depositRequired, activeCurrency)}</span>
+                    <span className="text-stone-500">{t.depositDueNow}</span>
+                    <span className="text-end font-semibold">{formatCurrency(quote.depositRequired, activeCurrency)}</span>
                   </p>
                   <p className="flex justify-between gap-2 font-semibold">
-                    <span>Remaining balance</span>
-                    <span className="text-right">{formatCurrency(quote.balanceDue, activeCurrency)}</span>
+                    <span>{t.dueAtStudio}</span>
+                    <span className="text-end">{formatCurrency(quote.balanceDue, activeCurrency)}</span>
                   </p>
                 </div>
 
                 {quote.depositRequired > 0 && (provider.instapayHandle || provider.vodafoneCashNumber || provider.bankakAccount) && (
                   <div className="mt-4 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
-                    <p className="font-semibold">Deposit payment details</p>
-                    {provider.instapayHandle && <p className="mt-1">InstaPay: {provider.instapayHandle}</p>}
-                    {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: {provider.vodafoneCashNumber}</p>}
-                    {provider.bankakAccount && <p className="mt-1">Bankak: {provider.bankakAccount}</p>}
-                    <p className="mt-2 text-[10px] leading-4">Send the deposit and upload the receipt to request confirmation of your slot.</p>
+                    <p className="font-semibold">{t.payUsingHeader}</p>
+                    {provider.instapayHandle && <p className="mt-1">InstaPay: <b dir="ltr">{provider.instapayHandle}</b></p>}
+                    {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: <b dir="ltr">{provider.vodafoneCashNumber}</b></p>}
+                    {provider.bankakAccount && <p className="mt-1">Bankak: <b dir="ltr">{provider.bankakAccount}</b></p>}
                   </div>
                 )}
               </div>
 
               {specialists.length > 0 && (
                 <section className="rounded-2xl border border-stone-200 bg-white p-4">
-                  <p className="field-label flex items-center gap-2"><UserCheck size={14} /> Preferred specialist</p>
+                  <p className="field-label flex items-center gap-2"><UserCheck size={14} /> {t.preferredSpecialist}</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button
                       type="button"
@@ -683,7 +697,7 @@ export default function BookingDrawer({
                           : 'border border-stone-200 bg-stone-50 text-stone-700'
                       }`}
                     >
-                      Any available
+                      {t.anyAvailable}
                     </button>
                     {specialists.map((member) => (
                       <button
@@ -705,8 +719,8 @@ export default function BookingDrawer({
               )}
 
               <section className="rounded-2xl border border-stone-200 bg-white p-4">
-                <p className="field-label flex items-center gap-2"><CalendarDays size={14} /> Select Date & Time Slot</p>
-                <label htmlFor="booking-date" className="sr-only">Appointment or pickup date</label>
+                <p className="field-label flex items-center gap-2"><CalendarDays size={14} /> {t.pickDate}</p>
+                <label htmlFor="booking-date" className="sr-only">{t.pickDate}</label>
                 <input
                   id="booking-date"
                   name="bookingDate"
@@ -720,21 +734,21 @@ export default function BookingDrawer({
 
                 <fieldset className="mt-4">
                   <legend className="field-label flex items-center gap-2">
-                    <Clock3 size={14} /> Available slots ({formatDurationLabel(quote.totalDurationMinutes)})
+                    <Clock3 size={14} /> {t.availableTimes} ({formatDurationLabel(quote.totalDurationMinutes)})
                   </legend>
                   {availabilityLoading ? (
-                    <p className="py-3 text-sm text-stone-500">Checking availability…</p>
+                    <p className="py-3 text-sm text-stone-500">{t.checkingTimes}</p>
                   ) : availabilityError ? (
                     <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{availabilityError}</p>
                   ) : slots.length === 0 ? (
                     <p className="rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
-                      No available slots for this date. Please choose another day or contact the provider.
+                      {t.noSlotsDay}
                     </p>
                   ) : (
                     <>
                       {availableSlots.length === 0 && (
                         <p className="mb-3 rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
-                          No continuous {formatDurationLabel(quote.totalDurationMinutes)} slots are free on this date. Please choose another day.
+                          {t.noSlotsForDuration}
                         </p>
                       )}
                       <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
@@ -757,8 +771,8 @@ export default function BookingDrawer({
                       </div>
                       <p className="mt-2 text-[10px] text-stone-500">
                         {provider.is24Hours
-                          ? 'Open 24/7 on your selected days.'
-                          : `Open ${formatClockTime(provider.openTime ?? WORKING_HOURS.startTime)} to ${formatClockTime(provider.closeTime ?? WORKING_HOURS.endTime)} on selected days.`}
+                          ? t.open247
+                          : `${formatClockTime(provider.openTime ?? WORKING_HOURS.startTime)} – ${formatClockTime(provider.closeTime ?? WORKING_HOURS.endTime)}`}
                       </p>
                     </>
                   )}
@@ -767,17 +781,17 @@ export default function BookingDrawer({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label htmlFor="booking-client-name" className="field-label">Full name</label>
-                  <input id="booking-client-name" name="clientName" required autoComplete="name" className="field-input" placeholder="Your name" />
+                  <label htmlFor="booking-client-name" className="field-label">{t.fullName}</label>
+                  <input id="booking-client-name" name="clientName" required autoComplete="name" className="field-input" placeholder={t.namePlaceholder} />
                 </div>
                 <div className="sm:col-span-2">
-                  <label htmlFor="booking-client-whatsapp" className="field-label">WhatsApp number</label>
-                  <input id="booking-client-whatsapp" name="clientWhatsapp" type="tel" required autoComplete="tel" className="field-input" placeholder="+249…" />
+                  <label htmlFor="booking-client-whatsapp" className="field-label">{t.whatsappPhone}</label>
+                  <input id="booking-client-whatsapp" name="clientWhatsapp" dir="ltr" type="tel" required autoComplete="tel" className="field-input" placeholder="+249…" />
                 </div>
               </div>
 
               <fieldset>
-                <legend className="field-label">Appointment or rental location</legend>
+                <legend className="field-label">{t.locationLabel}</legend>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -787,7 +801,7 @@ export default function BookingDrawer({
                       locationMode === 'studio' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'
                     }`}
                   >
-                    Studio
+                    {t.atStudio}
                   </button>
                   {provider.offersHomeService && (
                     <button
@@ -798,13 +812,13 @@ export default function BookingDrawer({
                         locationMode === 'home' ? 'border-[var(--accent)] bg-[var(--accent)] text-white' : 'border-stone-200 bg-white'
                       }`}
                     >
-                      Home service
+                      {t.homeService}
                     </button>
                   )}
                 </div>
-                <p className="mt-2 text-xs leading-5 text-stone-500">
-                  {locationMode === 'studio' ? provider.studioAddress : 'The provider will travel to your address.'}
-                </p>
+                {locationMode === 'studio' && provider.studioAddress && (
+                  <p className="mt-2 text-xs leading-5 text-stone-500">{provider.studioAddress}</p>
+                )}
                 {locationMode === 'studio' && (
                   <StudioLocationButtons
                     className="mt-3"
@@ -819,30 +833,30 @@ export default function BookingDrawer({
                 )}
                 {locationMode === 'home' && (
                   <div className="mt-3">
-                    <label htmlFor="booking-address" className="field-label">Home address</label>
-                    <textarea id="booking-address" name="clientAddress" required rows={2} className="field-input" placeholder="Street, area, and any directions" />
+                    <label htmlFor="booking-address" className="field-label">{t.homeAddress}</label>
+                    <textarea id="booking-address" name="clientAddress" required rows={2} className="field-input" placeholder={t.homeAddressPlaceholder} />
                   </div>
                 )}
               </fieldset>
 
               {quote.depositRequired > 0 && (
                 <div>
-                  <label htmlFor="booking-receipt" className="field-label flex items-center gap-2"><Upload size={14} /> Deposit receipt (optional)</label>
+                  <label htmlFor="booking-receipt" className="field-label flex items-center gap-2"><Upload size={14} /> {t.receiptOptionalLabel}</label>
                   <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
-                  <p className="mt-1.5 text-[10px] text-stone-500">Common image formats or PDF, up to 20 MB.</p>
+                  <p className="mt-1.5 text-[10px] text-stone-500">{t.receiptHelpText}</p>
                 </div>
               )}
 
               <div>
-                <label htmlFor="booking-notes" className="field-label">Prep notes (optional)</label>
-                <textarea id="booking-notes" name="notes" rows={2} className="field-input" placeholder="Anything you would like the provider to know?" />
+                <label htmlFor="booking-notes" className="field-label">{t.prepNotesOptional}</label>
+                <textarea id="booking-notes" name="notes" rows={2} className="field-input" placeholder={t.prepNotesPlaceholder} />
               </div>
             </div>
 
             <div className="border-t border-stone-200 bg-paper px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
               {submitting && progressStep && (
                 <div className="mb-3">
-                  <BookingProgressPanel step={progressStep} slow={slowRequest} hasReceipt={bookingHasReceipt} />
+                  <BookingProgressPanel step={progressStep} slow={slowRequest} hasReceipt={bookingHasReceipt} lang={lang} />
                 </div>
               )}
               {error && <p role="alert" className="mb-3 text-xs text-rose-700">{error}</p>}
@@ -852,18 +866,13 @@ export default function BookingDrawer({
                 className="primary-button w-full disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {submissionUncertain
-                  ? 'Contact studio before retrying'
+                  ? t.contactStudioBeforeRetry
                   : submitting
-                    ? 'Processing booking…'
+                    ? t.processingBooking
                     : quote.depositRequired === 0
-                      ? 'Confirm appointment'
-                      : 'Send booking request'}
+                      ? t.confirmAppointment
+                      : t.sendBookingRequest}
               </button>
-              <p className="mt-2 text-center text-[10px] text-stone-500">
-                {quote.depositRequired === 0
-                  ? 'No deposit needed today — your appointment confirms right away.'
-                  : 'Your appointment or rental request stays pending until the provider confirms it.'}
-              </p>
             </div>
           </form>
         )}
