@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
+import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwriteServer';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { isValidAppwriteId } from '@/lib/providerSlug';
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 function validImageUrl(value: string): boolean {
@@ -67,20 +69,40 @@ export async function POST(request: Request) {
     if (!hasUpload && !validImageUrl(imageUrl)) {
       return NextResponse.json({ error: 'Upload an image or enter a valid HTTP(S) image URL.' }, { status: 400 });
     }
-    if (hasUpload && (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(imageEntry.type))) {
-      return NextResponse.json({ error: 'Upload an image under 4 MB.' }, { status: 400 });
+    let uploadBuffer: Buffer | undefined;
+    let uploadExtension: string | undefined;
+    if (hasUpload) {
+      if (imageEntry.size > MAX_IMAGE_SIZE) {
+        return NextResponse.json({ error: 'Upload an image under 4 MB.' }, { status: 400 });
+      }
+      uploadBuffer = Buffer.from(await imageEntry.arrayBuffer());
+      const mediaCheck = validateUploadedMedia(uploadBuffer, imageEntry.type, {
+        allowPdf: false,
+        maxBytes: MAX_IMAGE_SIZE,
+      });
+      if (!mediaCheck.ok) {
+        return NextResponse.json({ error: 'Upload a valid image under 4 MB.' }, { status: 400 });
+      }
+      uploadExtension = mediaCheck.extension;
     }
 
     const { tablesDB, storage, databaseId, portfolioBucketId } = getAppwriteServerServices();
     if (serviceId) {
+      if (!isValidAppwriteId(serviceId)) {
+        return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
+      }
       const service = await tablesDB.getRow(databaseId, 'services', serviceId);
       if (service.providerId !== provider.$id) {
         return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
       }
     }
     let storedImageUrl = imageUrl;
-    if (hasUpload) {
-      const file = await storage.createFile(portfolioBucketId, ID.unique(), imageEntry);
+    if (hasUpload && uploadBuffer && uploadExtension) {
+      const file = await storage.createFile(
+        portfolioBucketId,
+        ID.unique(),
+        InputFile.fromBuffer(uploadBuffer, `portfolio.${uploadExtension}`),
+      );
       uploadedFileId = file.$id;
       storedImageUrl = `/api/portfolio-images/${encodeURIComponent(file.$id)}/`;
     }

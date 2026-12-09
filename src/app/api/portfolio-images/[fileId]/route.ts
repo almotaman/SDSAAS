@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { ImageFormat } from 'node-appwrite';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { SAFE_IMAGE_MIME_SET, normalizeClaimedMime } from '@/lib/fileSecurity';
+import { isValidAppwriteId } from '@/lib/providerSlug';
 
 export async function GET(
   request: Request,
@@ -8,15 +10,19 @@ export async function GET(
 ) {
   try {
     const { fileId } = await params;
+    if (!isValidAppwriteId(fileId)) {
+      return NextResponse.json({ error: 'Invalid portfolio image identifier.' }, { status: 400 });
+    }
     const { storage, portfolioBucketId } = getAppwriteServerServices();
     const file = await storage.getFile(portfolioBucketId, fileId);
-    if (!file.mimeType.startsWith('image/')) {
-      return NextResponse.json({ error: 'This file is not a portfolio image.' }, { status: 415 });
+    const safeMime = normalizeClaimedMime(file.mimeType);
+    if (!SAFE_IMAGE_MIME_SET.has(safeMime)) {
+      return NextResponse.json({ error: 'This file is not a supported portfolio image.' }, { status: 415 });
     }
     const url = new URL(request.url);
     const widthValue = url.searchParams.get('width');
     let contents: ArrayBuffer;
-    let contentType = file.mimeType;
+    let contentType = safeMime;
     if (widthValue !== null) {
       const requestedWidth = Number(widthValue);
       if (!Number.isInteger(requestedWidth) || requestedWidth < 1) {
@@ -43,6 +49,7 @@ export async function GET(
         'Content-Type': contentType,
         'Cache-Control': 'public, max-age=31536000, immutable',
         'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
       },
     });
   } catch (error) {

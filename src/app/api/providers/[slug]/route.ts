@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { findProviderBySlug, getProviderCatalog } from '@/lib/appwriteServer';
+import { isValidProviderSlug } from '@/lib/providerSlug';
 
 export async function GET(
   _request: Request,
@@ -7,6 +8,9 @@ export async function GET(
 ) {
   try {
     const { slug } = await params;
+    if (!isValidProviderSlug(slug)) {
+      return NextResponse.json({ error: 'Provider not found.' }, { status: 404 });
+    }
     const provider = await findProviderBySlug(slug);
     if (!provider) {
       return NextResponse.json({ error: 'Provider not found.' }, { status: 404 });

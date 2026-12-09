@@ -1,13 +1,24 @@
 import { NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import { ID, Query, type Models } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
 import { getAppwriteServerServices, listAllRows, getReceiptViewUrl } from '@/lib/appwriteServer';
 import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { isValidAppwriteId, isValidProviderSlug } from '@/lib/providerSlug';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { downloadTelegramFile, sendTelegramMessage } from '@/lib/telegram';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
 import { formatAiVerificationNote } from '@/lib/receiptDecision';
 import type { Booking, Provider, Service } from '@/types/booking';
+
+function isValidWebhookSecret(received: string | null, expected: string | undefined): boolean {
+  if (!expected || !received) return false;
+  const expectedBuf = Buffer.from(expected, 'utf8');
+  const receivedBuf = Buffer.from(received, 'utf8');
+  return expectedBuf.length === receivedBuf.length && timingSafeEqual(expectedBuf, receivedBuf);
+}
 
 const MAX_RECEIPT_BYTES = 20 * 1024 * 1024;
 const RECEIPT_EXTENSION_BY_MIME: Record<string, string> = {
@@ -88,9 +99,12 @@ function errorDetails(error: unknown): { message: string; code?: number | string
 
 export async function POST(request: Request, { params }: { params: Promise<{ providerId: string }> }) {
   const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (secret && request.headers.get('x-telegram-bot-api-secret-token') !== secret) {
+  if (!isValidWebhookSecret(request.headers.get('x-telegram-bot-api-secret-token'), secret)) {
     return NextResponse.json({ error: 'Unauthorized.' }, { status: 401 });
   }
+  const { providerId } = await params;
+  const limited = enforceRateLimit(request, { scope: 'telegram-webhook', subject: providerId, limit: 120, windowMs: 60 * 1000 });
+  if (limited) return limited;
   let providerIdForLog = 'unknown';
   let stage = 'initialize webhook';
   let providerForReply: (Provider & Models.Row) | undefined;
@@ -102,20 +116,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
   let replyAttempted = false;
   let bookingIdForLog: string | undefined;
   try {
-    const { providerId } = await params;
     providerIdForLog = providerId;
     stage = 'initialize Appwrite server client';
     const app = getAppwriteServerServices();
     appForRecovery = app;
     stage = 'load provider';
     let provider: (Provider & Models.Row) | undefined;
-    try {
-      provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', providerId);
-    } catch {
+    if (isValidAppwriteId(providerId)) {
+      try {
+        provider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', providerId);
+      } catch {
+        provider = undefined;
+      }
+    }
+    if (!provider && isValidProviderSlug(providerId)) {
       const matches = await app.tablesDB.listRows<Provider & Models.Row>(app.databaseId, 'providers', [Query.equal('slug', providerId), Query.limit(1)]);
       provider = matches.rows[0];
     }
-    if (!provider?.telegramBotToken) return NextResponse.json({ ok: true });
+    if (!provider?.isActive || !provider?.telegramBotToken) return NextResponse.json({ ok: true });
     providerForReply = provider;
     stage = 'parse Telegram update';
     const update = await request.json() as { message?: TelegramMessage };
@@ -171,16 +189,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       ? [...message.photo!].sort((left, right) => right.width * right.height - left.width * left.height)[0].file_id
       : message.document!.file_id;
     const { buffer, mimeType } = await downloadTelegramFile(provider.telegramBotToken, fileId);
-    if (buffer.byteLength === 0 || buffer.byteLength > MAX_RECEIPT_BYTES) {
-      await replyToChat('Please send a receipt image under 20 MB.');
+    const mediaCheck = validateUploadedMedia(buffer, mimeType, {
+      allowPdf: false,
+      allowGenericBinaryClaim: true,
+      maxBytes: MAX_RECEIPT_BYTES,
+    });
+    if (!mediaCheck.ok) {
+      await replyToChat('Please send the receipt as a clear photo or image screenshot under 20 MB (JPG, PNG, or WEBP).');
       return NextResponse.json({ ok: true });
     }
-    const normalizedMime = mimeType.toLowerCase();
-    const extension = RECEIPT_EXTENSION_BY_MIME[normalizedMime];
-    if (!extension) {
-      await replyToChat('Please send the receipt as a clear photo or image screenshot (JPG, PNG, or WEBP).');
-      return NextResponse.json({ ok: true });
-    }
+    const normalizedMime = mediaCheck.mimeType;
+    const extension = RECEIPT_EXTENSION_BY_MIME[normalizedMime] ?? mediaCheck.extension;
     stage = 'upload receipt to booking-receipts';
     const receiptFile = await app.storage.createFile(
       app.receiptsBucketId,
@@ -245,7 +264,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     stage = 'verify receipt with Gemini';
     const aiResult = await verifyDepositReceiptWithAI({
       imageBuffer: buffer,
-      mimeType: normalizedMime === 'image/jpg' ? 'image/jpeg' : normalizedMime,
+      mimeType: normalizedMime,
       expectedAmount: pending.depositRequired,
       currency,
       bookingCreatedAt: pending.$createdAt ?? new Date().toISOString(),
@@ -273,7 +292,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       ? truncateCodePoints(aiResult.transactionRef.trim(), 128)
       : undefined;
 
-    if (provider.autoApproveDeposits === true && aiResult.decision === 'verified') {
+    let duplicateRace = false;
+    if (provider.autoApproveDeposits === true && aiResult.decision === 'verified' && boundedTransactionRef) {
+      const existingRefs = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [
+        Query.equal('depositTransactionRef', boundedTransactionRef),
+      ]);
+      duplicateRace = existingRefs.some((row) =>
+        row.$id !== pending.$id &&
+        (row.bookingStatus === 'confirmed' || row.bookingStatus === 'checked_in'),
+      );
+    }
+
+    if (provider.autoApproveDeposits === true && aiResult.decision === 'verified' && !duplicateRace) {
       stage = 'save AI-approved booking confirmation';
       const qrToken = crypto.randomUUID();
       const confirmed = await app.tablesDB.updateRow<Booking & Models.Row>({
@@ -294,29 +324,36 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       await notifyTelegramBookingStatusChange(provider, pending, confirmed as Booking, service);
     } else {
       stage = 'save AI verification result for manual review';
+      const effectiveDecision = duplicateRace ? 'unverified' : aiResult.decision;
+      const effectiveNote = duplicateRace
+        ? 'This transaction reference has already appeared on another confirmed booking.'
+        : aiResult.note;
       await app.tablesDB.updateRow({
         databaseId: app.databaseId,
         tableId: 'bookings',
         rowId: pending.$id,
         data: {
-          aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
+          aiVerificationNote: formatAiVerificationNote(effectiveDecision, effectiveNote),
           ...(boundedTransactionRef ? { depositTransactionRef: boundedTransactionRef } : {}),
         },
       });
-      if (aiResult.decision === 'rejected') {
+      if (effectiveDecision === 'rejected') {
         stage = 'send receipt rejection explanation to Telegram';
         await replyToChat(
           `${aiResult.userMessage}\n\nPlease send a clear transfer screenshot showing the amount, recipient, and transaction reference, or contact ${provider.name} on WhatsApp.`,
         );
-      } else if (aiResult.decision === 'manual_review' || aiResult.decision === 'verified') {
+      } else if (effectiveDecision === 'manual_review' || effectiveDecision === 'verified') {
         stage = 'send manual-review confirmation to Telegram';
-        const reviewMessage = aiResult.decision === 'verified'
+        const reviewMessage = effectiveDecision === 'verified'
           ? 'Your transfer details were verified, but the studio owner must confirm the booking.'
           : aiResult.userMessage;
         await replyToChat(`${reviewMessage} We will send your confirmation and QR pass here after the studio team reviews it.`);
       } else {
         stage = 'send receipt verification guidance to Telegram';
-        await replyToChat(`${aiResult.userMessage} Your booking is not confirmed until the payment can be verified.`);
+        const guidance = duplicateRace
+          ? 'We could not verify this transaction reference. Please contact the studio before sending another payment.'
+          : aiResult.userMessage;
+        await replyToChat(`${guidance} Your booking is not confirmed until the payment can be verified.`);
       }
     }
     return NextResponse.json({ ok: true });

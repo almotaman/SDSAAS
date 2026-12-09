@@ -76,14 +76,34 @@ export async function commitSubscriptionPaymentReview(
   expectedPayment?: Pick<SubscriptionPayment, 'status' | 'reviewedAt'>,
 ): Promise<void> {
   const { tablesDB, databaseId } = getAppwriteServerServices();
+  const currentPayment = await tablesDB.getRow<SubscriptionPayment & Models.Row>(
+    databaseId,
+    SUBSCRIPTION_PAYMENTS_TABLE,
+    paymentId,
+  );
   if (expectedPayment) {
-    const currentPayment = await tablesDB.getRow<SubscriptionPayment & Models.Row>(
-      databaseId,
-      SUBSCRIPTION_PAYMENTS_TABLE,
-      paymentId,
-    );
     if (currentPayment.status !== expectedPayment.status || currentPayment.reviewedAt !== expectedPayment.reviewedAt) {
       throw Object.assign(new Error('This payment was updated by another reviewer. Refresh the queue before trying again.'), { status: 409 });
+    }
+  }
+  if (paymentData.status === 'approved' && currentPayment.transactionRef?.trim()) {
+    const normalizedRef = currentPayment.transactionRef.trim().toLowerCase();
+    const allPayments = await listAllRows<SubscriptionPayment & Models.Row>(
+      tablesDB,
+      databaseId,
+      SUBSCRIPTION_PAYMENTS_TABLE,
+      [],
+    );
+    const conflict = allPayments.some((other) =>
+      other.$id !== paymentId &&
+      other.transactionRef?.trim().toLowerCase() === normalizedRef &&
+      (other.status === 'approved' || other.status === 'processing'),
+    );
+    if (conflict) {
+      throw Object.assign(
+        new Error('This transaction reference has already been approved on another subscription payment.'),
+        { status: 409 },
+      );
     }
   }
   const transaction = await tablesDB.createTransaction();

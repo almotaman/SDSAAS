@@ -1,5 +1,7 @@
 import 'server-only';
 import { Client, ID, Query, Storage, TablesDB, type Models } from 'node-appwrite';
+import { sanitizePublicProvider } from '@/lib/providerPublic';
+import { isValidProviderSlug } from '@/lib/providerSlug';
 import type { Booking, PortfolioItem, Provider, Service } from '@/types/booking';
 
 const EXPECTED_PROJECT_ID = '6aeb7def003ccdb081d0';
@@ -86,7 +88,10 @@ export async function listAllRows<Row extends Models.Row>(
   }
 }
 
+export { sanitizePublicProvider };
+
 export async function findProviderBySlug(slug: string): Promise<Provider | null> {
+  if (!isValidProviderSlug(slug)) return null;
   const { tablesDB, databaseId } = getAppwriteServerServices();
   const result = await tablesDB.listRows<Provider & Models.Row>(
     databaseId,
@@ -95,16 +100,7 @@ export async function findProviderBySlug(slug: string): Promise<Provider | null>
   );
   const provider = result.rows.find((row) => row.isActive);
   if (!provider) return null;
-  const {
-    ownerUserId: _ownerUserId,
-    ownerEmail: _ownerEmail,
-    telegramBotToken: _telegramBotToken,
-    renewalReceiptUrl: _renewalReceiptUrl,
-    renewalSubmittedAt: _renewalSubmittedAt,
-    renewalPlan: _renewalPlan,
-    ...publicProvider
-  } = provider;
-  return publicProvider;
+  return sanitizePublicProvider(provider);
 }
 
 export async function getProviderCatalog(provider: Provider): Promise<ProviderCatalog> {
@@ -118,16 +114,8 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
     ]),
   ]);
 
-  const {
-    ownerUserId: _ownerUserId,
-    ownerEmail: _ownerEmail,
-    renewalReceiptUrl: _renewalReceiptUrl,
-    renewalSubmittedAt: _renewalSubmittedAt,
-    renewalPlan: _renewalPlan,
-    ...publicProvider
-  } = provider;
   return {
-    provider: publicProvider,
+    provider: sanitizePublicProvider(provider),
     services: serviceRows.filter((service) => service.isActive),
     portfolio: portfolioRows
       .filter((item) => item.imageUrl)
@@ -159,15 +147,7 @@ export async function listActiveProviders(): Promise<Provider[]> {
   );
   return providers
     .filter((provider) => provider.isActive)
-    .map(({
-      ownerUserId: _ownerUserId,
-      ownerEmail: _ownerEmail,
-      telegramBotToken: _telegramBotToken,
-      renewalReceiptUrl: _renewalReceiptUrl,
-      renewalSubmittedAt: _renewalSubmittedAt,
-      renewalPlan: _renewalPlan,
-      ...provider
-    }) => provider);
+    .map((provider) => sanitizePublicProvider(provider));
 }
 
 export function getReceiptViewUrl(fileId: string): string {

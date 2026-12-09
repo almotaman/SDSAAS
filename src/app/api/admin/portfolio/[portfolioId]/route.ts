@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
+import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { isValidAppwriteId } from '@/lib/providerSlug';
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 function validImageUrl(value: string): boolean {
@@ -53,6 +55,9 @@ export async function PATCH(
       }
       const serviceId = body.serviceId.trim();
       if (serviceId) {
+        if (!isValidAppwriteId(serviceId)) {
+          return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
+        }
         const { tablesDB, databaseId } = getAppwriteServerServices();
         const service = await tablesDB.getRow(databaseId, 'services', serviceId);
         if (service.providerId !== context.provider.$id) {
@@ -81,11 +86,23 @@ export async function PATCH(
     let replacementUrl: string | undefined;
     const imageEntry = formData?.get('image');
     if (imageEntry instanceof File && imageEntry.size > 0) {
-      if (imageEntry.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(imageEntry.type)) {
+      if (imageEntry.size > MAX_IMAGE_SIZE) {
         return NextResponse.json({ error: 'Upload an image under 4 MB.' }, { status: 400 });
       }
+      const imageBuffer = Buffer.from(await imageEntry.arrayBuffer());
+      const mediaCheck = validateUploadedMedia(imageBuffer, imageEntry.type, {
+        allowPdf: false,
+        maxBytes: MAX_IMAGE_SIZE,
+      });
+      if (!mediaCheck.ok) {
+        return NextResponse.json({ error: 'Upload a valid image under 4 MB.' }, { status: 400 });
+      }
       const { storage, portfolioBucketId } = getAppwriteServerServices();
-      const file = await storage.createFile(portfolioBucketId, ID.unique(), imageEntry);
+      const file = await storage.createFile(
+        portfolioBucketId,
+        ID.unique(),
+        InputFile.fromBuffer(imageBuffer, `portfolio.${mediaCheck.extension}`),
+      );
       uploadedFileId = file.$id;
       replacementUrl = `/api/portfolio-images/${encodeURIComponent(file.$id)}/`;
     } else if (body.imageUrl !== undefined && typeof body.imageUrl === 'string' && body.imageUrl.trim()) {

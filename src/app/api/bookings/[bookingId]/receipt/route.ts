@@ -1,17 +1,18 @@
 import { NextResponse } from 'next/server';
-import type { Models } from 'node-appwrite';
+import { Query, type Models } from 'node-appwrite';
+import { InputFile } from 'node-appwrite/file';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
-import { getAppwriteServerServices, getReceiptViewUrl, ID } from '@/lib/appwriteServer';
+import { getAppwriteServerServices, getReceiptViewUrl, ID, listAllRows } from '@/lib/appwriteServer';
 import { isValidBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { isValidAppwriteId } from '@/lib/providerSlug';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote, type ReceiptDecision, type ReceiptDecisionResult } from '@/lib/receiptDecision';
 import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib/bookingProgress';
 import type { Booking, Provider, Service } from '@/types/booking';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
-const RECEIPT_EXTENSIONS = new Set([
-  'jpg', 'jpeg', 'png', 'gif', 'webp', 'avif', 'heic', 'bmp', 'tif', 'tiff', 'pdf',
-]);
 
 function receiptCurrency(service: Service, provider: Provider): 'EGP' | 'SDG' {
   const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
@@ -28,6 +29,8 @@ function manualReviewResult(): ReceiptDecisionResult {
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ bookingId: string }> }) {
+  const limited = enforceRateLimit(request, { scope: 'booking-receipt', limit: 15, windowMs: 5 * 60 * 1000 });
+  if (limited) return limited;
   if (new URL(request.url).searchParams.get('progress') === '1') {
     return createBookingProgressResponse((report) => processReplacementReceipt(request, params, report));
   }
@@ -40,6 +43,9 @@ async function processReplacementReceipt(
   report?: ReportBookingProgress,
 ): Promise<Response> {
   const { bookingId } = await params;
+  if (!isValidAppwriteId(bookingId)) {
+    return NextResponse.json({ error: 'Invalid booking identifier.' }, { status: 400 });
+  }
   let uploadedFileId: string | undefined;
   let uploadedReceiptUrl: string | undefined;
   let receiptAttached = false;
@@ -59,9 +65,15 @@ async function processReplacementReceipt(
 
     const receiptEntry = formData.get('receipt');
     const receipt = receiptEntry instanceof File && receiptEntry.size > 0 ? receiptEntry : undefined;
-    const extension = receipt?.name.split('.').pop()?.toLowerCase();
-    if (!receipt || receipt.size > MAX_RECEIPT_SIZE || !extension || !RECEIPT_EXTENSIONS.has(extension) ||
-      (!receipt.type.startsWith('image/') && receipt.type !== 'application/pdf')) {
+    if (!receipt || receipt.size > MAX_RECEIPT_SIZE) {
+      return NextResponse.json({ error: 'Upload a supported image or PDF receipt up to 20 MB.' }, { status: 400 });
+    }
+    const receiptBuffer = Buffer.from(await receipt.arrayBuffer());
+    const mediaCheck = validateUploadedMedia(receiptBuffer, receipt.type, {
+      allowPdf: true,
+      maxBytes: MAX_RECEIPT_SIZE,
+    });
+    if (!mediaCheck.ok) {
       return NextResponse.json({ error: 'Upload a supported image or PDF receipt up to 20 MB.' }, { status: 400 });
     }
 
@@ -75,7 +87,11 @@ async function processReplacementReceipt(
       app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', booking.serviceId),
     ]);
 
-    const uploaded = await app.storage.createFile(app.receiptsBucketId, ID.unique(), receipt);
+    const uploaded = await app.storage.createFile(
+      app.receiptsBucketId,
+      ID.unique(),
+      InputFile.fromBuffer(receiptBuffer, `booking-receipt.${mediaCheck.extension}`),
+    );
     uploadedFileId = uploaded.$id;
     const latestBeforeAttach = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
     if (latestBeforeAttach.bookingStatus !== 'pending') {
@@ -96,7 +112,7 @@ async function processReplacementReceipt(
       },
     });
     receiptAttached = true;
-    if (receipt.type.startsWith('image/')) report?.('verifying');
+    if (mediaCheck.mimeType.startsWith('image/')) report?.('verifying');
     else report?.('finalizing');
 
     if (previousReceipt && previousReceipt !== uploadedReceiptUrl) {
@@ -108,11 +124,11 @@ async function processReplacementReceipt(
     }
 
     let aiResult = manualReviewResult();
-    if (receipt.type.startsWith('image/')) {
+    if (mediaCheck.mimeType.startsWith('image/')) {
       try {
         aiResult = await verifyDepositReceiptWithAI({
-          imageBuffer: Buffer.from(await receipt.arrayBuffer()),
-          mimeType: receipt.type,
+          imageBuffer: receiptBuffer,
+          mimeType: mediaCheck.mimeType,
           expectedAmount: booking.depositRequired,
           currency: receiptCurrency(service, provider),
           bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
@@ -132,8 +148,22 @@ async function processReplacementReceipt(
     let latest = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
     let outcome: ReceiptDecision = aiResult.decision;
     if (latest.bookingStatus === 'pending') {
-      const autoApprove = provider.autoApproveDeposits === true && aiResult.decision === 'verified';
+      let duplicateRace = false;
+      if (provider.autoApproveDeposits === true && aiResult.decision === 'verified' && aiResult.transactionRef) {
+        const existingRefs = await listAllRows<Booking & Models.Row>(app.tablesDB, app.databaseId, 'bookings', [
+          Query.equal('depositTransactionRef', aiResult.transactionRef),
+        ]);
+        duplicateRace = existingRefs.some((row) =>
+          row.$id !== bookingId &&
+          (row.bookingStatus === 'confirmed' || row.bookingStatus === 'checked_in'),
+        );
+      }
+      const autoApprove = provider.autoApproveDeposits === true && aiResult.decision === 'verified' && !duplicateRace;
       const qrToken = autoApprove ? latest.qrToken || crypto.randomUUID() : undefined;
+      outcome = duplicateRace ? 'unverified' : aiResult.decision;
+      const effectiveNote = duplicateRace
+        ? 'This transaction reference has already appeared on another confirmed booking.'
+        : aiResult.note;
       latest = await app.tablesDB.updateRow<Booking & Models.Row>({
         databaseId: app.databaseId,
         tableId: 'bookings',
@@ -141,7 +171,7 @@ async function processReplacementReceipt(
         data: {
           bookingStatus: autoApprove ? 'confirmed' : 'pending',
           depositStatus: autoApprove ? 'verified' : 'pending_review',
-          aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
+          aiVerificationNote: formatAiVerificationNote(outcome, effectiveNote),
           ...(autoApprove && qrToken ? { qrToken, qrStatus: 'active' as const } : {}),
           ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
         },

@@ -4,6 +4,7 @@ import {
   getAppwriteServerServices,
   listAllRows,
 } from '@/lib/appwriteServer';
+import { isValidAppwriteId } from '@/lib/providerSlug';
 import type { Provider } from '@/types/booking';
 
 export class AdminAccessError extends Error {
@@ -105,11 +106,22 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
 
 export async function requireOwnedProviderRow<Row extends Models.Row & { providerId: string }>(
   context: AdminContext,
-  tableId: 'services' | 'portfolio_items' | 'bookings',
+  tableId: 'services' | 'portfolio_items' | 'bookings' | 'team_members',
   rowId: string,
 ): Promise<Row> {
+  if (!isValidAppwriteId(rowId)) {
+    throw new AdminAccessError('This record identifier is invalid.', 400);
+  }
   const { tablesDB, databaseId } = getAppwriteServerServices();
-  const row = await tablesDB.getRow<Row>(databaseId, tableId, rowId);
+  let row: Row;
+  try {
+    row = await tablesDB.getRow<Row>(databaseId, tableId, rowId);
+  } catch (error) {
+    if (appwriteStatus(error) === 404) {
+      throw new AdminAccessError('This record was not found.', 404);
+    }
+    throw error;
+  }
   if (row.providerId !== context.provider.$id) {
     throw new AdminAccessError('This record does not belong to your business.', 404);
   }

@@ -4,7 +4,7 @@ import { getAppwriteServerServices, listAllRows, Query } from '@/lib/appwriteSer
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 import { parseStudioCoordinates } from '@/lib/studioLocationLinks';
-import { isReservedProviderSlug, normalizeProviderSlug } from '@/lib/providerSlug';
+import { resolveBaseProviderSlug } from '@/lib/providerSlug';
 import { normalizeInstagramHandle } from '@/lib/socialLinks';
 import { setTelegramWebhook } from '@/lib/telegram';
 
@@ -49,11 +49,7 @@ export async function PATCH(request: Request) {
       const name = body.name.trim();
       data.name = name;
 
-      const fallbackSlug = `studio-${provider.$id.slice(0, 6)}`;
-      const normalizedNameSlug = normalizeProviderSlug(name);
-      const baseSlug = !normalizedNameSlug || isReservedProviderSlug(normalizedNameSlug)
-        ? fallbackSlug
-        : normalizedNameSlug.slice(0, 116).replace(/-+$/g, '') || fallbackSlug;
+      const baseSlug = resolveBaseProviderSlug(name, provider.$id);
 
       const { tablesDB, databaseId } = getAppwriteServerServices();
       let candidate = baseSlug;
@@ -63,7 +59,7 @@ export async function PATCH(request: Request) {
           Query.equal('slug', candidate),
         ]);
         if (!existing.some((row) => row.$id !== provider.$id)) break;
-        candidate = `${baseSlug.slice(0, Math.max(1, 123 - String(suffix).length)).replace(/-+$/g, '')}-${suffix}`;
+        candidate = `${baseSlug.slice(0, Math.max(1, 58 - String(suffix).length)).replace(/-+$/g, '')}-${suffix}`;
         suffix += 1;
       }
       data.slug = candidate;

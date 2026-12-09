@@ -15,33 +15,26 @@ import {
   type Service,
 } from '@/types/booking';
 import type { Models } from 'node-appwrite';
+import { InputFile } from 'node-appwrite/file';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
 import { getProviderAccessState } from '@/lib/subscription';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { createBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
+import { isValidAppwriteId } from '@/lib/providerSlug';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote, type ReceiptDecision } from '@/lib/receiptDecision';
 import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib/bookingProgress';
 
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
-const RECEIPT_EXTENSIONS = new Set([
-  'jpg',
-  'jpeg',
-  'png',
-  'gif',
-  'webp',
-  'avif',
-  'heic',
-  'bmp',
-  'tif',
-  'tiff',
-  'pdf',
-]);
 
 function isValidText(value: string, maximumLength: number): boolean {
   return value.length > 0 && value.length <= maximumLength;
 }
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, { scope: 'public-booking', limit: 15, windowMs: 5 * 60 * 1000 });
+  if (limited) return limited;
   if (new URL(request.url).searchParams.get('progress') === '1') {
     return createBookingProgressResponse((report) => processBooking(request, report));
   }
@@ -72,8 +65,8 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     const receipt = receiptEntry instanceof File && receiptEntry.size > 0 ? receiptEntry : undefined;
 
     if (
-      !providerId ||
-      !serviceId ||
+      !isValidAppwriteId(providerId) ||
+      !isValidAppwriteId(serviceId) ||
       !/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) ||
       !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)
     ) {
@@ -89,17 +82,21 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     ) {
       return NextResponse.json({ error: 'Review the booking details and try again.' }, { status: 400 });
     }
+    let receiptBuffer: Buffer | undefined;
+    let verifiedReceipt: { mimeType: string; extension: string } | undefined;
     if (receipt) {
-      const extension = receipt.name.split('.').pop()?.toLowerCase();
-      const isImage = receipt.type.startsWith('image/');
-      if (
-        receipt.size > MAX_RECEIPT_SIZE ||
-        !extension ||
-        !RECEIPT_EXTENSIONS.has(extension) ||
-        (!isImage && receipt.type !== 'application/pdf')
-      ) {
+      if (receipt.size > MAX_RECEIPT_SIZE) {
         return NextResponse.json({ error: 'Upload a supported image or PDF receipt up to 20 MB.' }, { status: 400 });
       }
+      receiptBuffer = Buffer.from(await receipt.arrayBuffer());
+      const validation = validateUploadedMedia(receiptBuffer, receipt.type, {
+        allowPdf: true,
+        maxBytes: MAX_RECEIPT_SIZE,
+      });
+      if (!validation.ok) {
+        return NextResponse.json({ error: 'Upload a supported image or PDF receipt up to 20 MB.' }, { status: 400 });
+      }
+      verifiedReceipt = { mimeType: validation.mimeType, extension: validation.extension };
     }
 
     const { tablesDB, storage, databaseId, receiptsBucketId } = getAppwriteServerServices();
@@ -154,8 +151,12 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
         ? service.depositAmount
         : calculateDepositAmount(service.fullPrice, provider.depositPercent),
     );
-    if (receipt) {
-      const uploaded = await storage.createFile(receiptsBucketId, ID.unique(), receipt);
+    if (receipt && receiptBuffer && verifiedReceipt) {
+      const uploaded = await storage.createFile(
+        receiptsBucketId,
+        ID.unique(),
+        InputFile.fromBuffer(receiptBuffer, `booking-receipt.${verifiedReceipt.extension}`),
+      );
       uploadedFileId = uploaded.$id;
     }
 
@@ -190,7 +191,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       data: bookingData,
     });
     bookingCreated = true;
-    if (receipt && receipt.type.startsWith('image/')) report?.('verifying');
+    if (verifiedReceipt?.mimeType.startsWith('image/')) report?.('verifying');
     else report?.('finalizing');
 
     let bookingStatus: Booking['bookingStatus'] = 'pending';
@@ -198,7 +199,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     let verificationMessage: string | undefined;
     let receiptOutcome: ReceiptDecision | 'none' = 'none';
     let qrPassUrl: string | undefined;
-    if (receipt && uploadedFileId) {
+    if (receipt && receiptBuffer && verifiedReceipt && uploadedFileId) {
       const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
       const currency = currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
       let aiResult = {
@@ -208,11 +209,11 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
         userMessage: 'We could not verify this image automatically. Please upload a clearer payment receipt or contact the studio for help.',
       };
 
-      if (receipt.type.startsWith('image/')) {
+      if (verifiedReceipt.mimeType.startsWith('image/')) {
         try {
           aiResult = await verifyDepositReceiptWithAI({
-            imageBuffer: Buffer.from(await receipt.arrayBuffer()),
-            mimeType: receipt.type,
+            imageBuffer: receiptBuffer,
+            mimeType: verifiedReceipt.mimeType,
             expectedAmount: depositRequired,
             currency,
             bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
@@ -241,9 +242,23 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       try {
         const latest = await tablesDB.getRow<Booking & Models.Row>(databaseId, 'bookings', booking.$id);
         if (latest.bookingStatus === 'pending') {
-          const autoApproved = provider.autoApproveDeposits === true && aiResult.decision === 'verified';
+          let duplicateRace = false;
+          if (provider.autoApproveDeposits === true && aiResult.decision === 'verified' && aiResult.transactionRef) {
+            const existingRefs = await listAllRows<Booking & Models.Row>(tablesDB, databaseId, 'bookings', [
+              Query.equal('depositTransactionRef', aiResult.transactionRef),
+            ]);
+            duplicateRace = existingRefs.some((row) =>
+              row.$id !== booking.$id &&
+              (row.bookingStatus === 'confirmed' || row.bookingStatus === 'checked_in'),
+            );
+          }
+          const autoApproved = provider.autoApproveDeposits === true && aiResult.decision === 'verified' && !duplicateRace;
           bookingStatus = autoApproved ? 'confirmed' : 'pending';
           depositStatus = autoApproved ? 'verified' : 'pending_review';
+          const effectiveDecision: ReceiptDecision = duplicateRace ? 'unverified' : aiResult.decision;
+          const effectiveNote = duplicateRace
+            ? 'This transaction reference has already appeared on another confirmed booking.'
+            : aiResult.note;
           const updated = await tablesDB.updateRow<Booking & Models.Row>({
             databaseId,
             tableId: 'bookings',
@@ -252,7 +267,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
               bookingStatus,
               depositStatus,
               ...(autoApproved ? { qrStatus: 'active' as const } : {}),
-              aiVerificationNote: formatAiVerificationNote(aiResult.decision, aiResult.note),
+              aiVerificationNote: formatAiVerificationNote(effectiveDecision, effectiveNote),
               ...(aiResult.transactionRef ? { depositTransactionRef: aiResult.transactionRef } : {}),
             },
           });
@@ -261,7 +276,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
           if (bookingStatus === 'confirmed' && updated.qrToken) {
             qrPassUrl = new URL(`/check-in/${encodeURIComponent(updated.qrToken)}`, request.url).toString();
           }
-          receiptOutcome = aiResult.decision;
+          receiptOutcome = effectiveDecision;
         } else {
           bookingStatus = latest.bookingStatus;
           depositStatus = latest.depositStatus;
@@ -284,7 +299,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
         verificationMessage = `${aiResult.userMessage} You can upload a replacement receipt here, or message ${provider.name} on WhatsApp.`;
       } else if (receiptOutcome === 'verified') {
         verificationMessage = 'Your transfer details were verified. The studio owner will confirm your booking shortly.';
-      } else if (receipt.type === 'application/pdf') {
+      } else if (verifiedReceipt.mimeType === 'application/pdf') {
         verificationMessage = `Your receipt is queued for ${provider.name} to review. Please wait for the studio team to update you.`;
       } else {
         verificationMessage = aiResult.userMessage;

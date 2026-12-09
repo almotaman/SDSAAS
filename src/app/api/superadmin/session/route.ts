@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import {
   clearSuperadminCookies,
   requireSuperadmin,
@@ -8,6 +9,8 @@ import {
 import { errorStatusOf, extractBearerToken } from '@/lib/superadminSession';
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, { scope: 'superadmin-session', limit: 20, windowMs: 5 * 60 * 1000 });
+  if (limited) return limited;
   try {
     const jwt = extractBearerToken(request.headers.get('authorization'));
     if (!jwt) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });

@@ -3,6 +3,7 @@ import { Query, type Models } from 'node-appwrite';
 import { getAppwriteServerServices, getProviderAvailability, listAllRows } from '@/lib/appwriteServer';
 import { cleanupExpiredBookings } from '@/lib/cleanupExpiredBookings';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import { isValidAppwriteId } from '@/lib/providerSlug';
 import { generateTimeSlotOptions, type Provider, type Service } from '@/types/booking';
 
 export const dynamic = 'force-dynamic';
@@ -15,12 +16,20 @@ export async function GET(request: Request) {
     const providerId = params.get('providerId') ?? '';
     const serviceId = params.get('serviceId') ?? '';
     const date = params.get('date') ?? '';
-    if (!providerId || !serviceId || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!isValidAppwriteId(providerId) || !isValidAppwriteId(serviceId) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       return NextResponse.json({ error: 'Provide a provider, service, and valid booking date.' }, { status: 400, headers: { 'Cache-Control': 'no-store, max-age=0' } });
     }
     const { tablesDB, databaseId } = getAppwriteServerServices();
-    const provider = await tablesDB.getRow<Provider & Models.Row>(databaseId, 'providers', providerId);
-    const service = await tablesDB.getRow<Service & Models.Row>(databaseId, 'services', serviceId);
+    let provider: Provider & Models.Row;
+    let service: Service & Models.Row;
+    try {
+      [provider, service] = await Promise.all([
+        tablesDB.getRow<Provider & Models.Row>(databaseId, 'providers', providerId),
+        tablesDB.getRow<Service & Models.Row>(databaseId, 'services', serviceId),
+      ]);
+    } catch {
+      return NextResponse.json({ error: 'This provider or service is unavailable.' }, { status: 404, headers: { 'Cache-Control': 'no-store, max-age=0' } });
+    }
     if (!provider.isActive || !service.isActive || service.providerId !== provider.$id) {
       return NextResponse.json({ error: 'This provider or service is unavailable.' }, { status: 404, headers: { 'Cache-Control': 'no-store, max-age=0' } });
     }

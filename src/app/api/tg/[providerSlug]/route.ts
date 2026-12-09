@@ -6,6 +6,8 @@ import { notifyTelegramBookingStatusChange, sendTelegramBookingConfirmation } fr
 import { calculateDepositAmount, generateAvailableTimeSlots, type Booking, type Provider, type Service } from '@/types/booking';
 import { servicePriceLines } from '@/lib/currencyPricing';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
+import { isValidAppwriteId, isValidProviderSlug } from '@/lib/providerSlug';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { getProviderAccessState } from '@/lib/subscription';
 
 function cairoToday() {
@@ -13,8 +15,13 @@ function cairoToday() {
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ providerSlug: string }> }) {
+  const limited = enforceRateLimit(request, { scope: 'telegram-mini-app', limit: 30, windowMs: 60 * 1000 });
+  if (limited) return limited;
   try {
     const { providerSlug } = await params;
+    if (!isValidProviderSlug(providerSlug)) {
+      return NextResponse.json({ error: 'This Telegram mini app is unavailable.' }, { status: 404 });
+    }
     const body = await request.json() as Record<string, unknown>;
     const initData = typeof body.initData === 'string' ? body.initData : '';
     const action = String(body.action ?? '');
@@ -36,6 +43,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     if (action === 'cancel') {
       const bookingId = String(body.bookingId ?? '');
+      if (!isValidAppwriteId(bookingId)) {
+        return NextResponse.json({ error: 'Invalid booking identifier.' }, { status: 400 });
+      }
       const booking = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', bookingId);
       if (booking.providerId !== provider.$id || booking.telegramUserId !== telegramUserId || !['pending', 'confirmed'].includes(booking.bookingStatus) || booking.bookingDate < cairoToday()) {
         return NextResponse.json({ error: 'This booking can no longer be cancelled here.' }, { status: 403 });
@@ -67,6 +77,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const bookingDate = String(body.bookingDate ?? '');
     const startTime = String(body.startTime ?? '');
     const currency = String(body.currency ?? 'SDG');
+    if (!isValidAppwriteId(serviceId)) {
+      return NextResponse.json({ error: 'This service is unavailable.' }, { status: 404 });
+    }
     const service = await app.tablesDB.getRow<Service & Models.Row>(app.databaseId, 'services', serviceId);
     if (!service.isActive || service.providerId !== provider.$id) return NextResponse.json({ error: 'This service is unavailable.' }, { status: 404 });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || bookingDate < cairoToday() || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
@@ -77,7 +90,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
 
     let rescheduleBooking: (Booking & Models.Row) | undefined;
     if (action === 'edit') {
-      rescheduleBooking = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', String(body.bookingId ?? ''));
+      const editBookingId = String(body.bookingId ?? '');
+      if (!isValidAppwriteId(editBookingId)) {
+        return NextResponse.json({ error: 'Invalid booking identifier.' }, { status: 400 });
+      }
+      rescheduleBooking = await app.tablesDB.getRow<Booking & Models.Row>(app.databaseId, 'bookings', editBookingId);
       if (rescheduleBooking.providerId !== provider.$id || rescheduleBooking.telegramUserId !== telegramUserId || !['pending', 'confirmed'].includes(rescheduleBooking.bookingStatus) || rescheduleBooking.bookingDate < cairoToday()) {
         return NextResponse.json({ error: 'Only upcoming pending bookings can be rescheduled here.' }, { status: 403 });
       }

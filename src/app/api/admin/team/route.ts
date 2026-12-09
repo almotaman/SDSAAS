@@ -1,4 +1,73 @@
-import {NextResponse} from 'next/server';import {ID,Query,type Models} from 'node-appwrite';import {requireAdminProvider,adminErrorResponse} from '@/lib/adminAuth';import {getAppwriteServerServices,listAllRows} from '@/lib/appwriteServer';
-type Member=Models.Row & {providerId:string;email:string;name:string;role:string;status:string;inviteToken:string;invitedAt:string;acceptedAt?:string};
-export async function GET(request:Request){try{const {provider}=await requireAdminProvider(request);const app=getAppwriteServerServices();const members=await listAllRows<Member>(app.tablesDB,app.databaseId,'team_members',[Query.equal('providerId',provider.$id)]);return NextResponse.json({members})}catch(e){return adminErrorResponse(e)}}
-export async function POST(request:Request){try{const {provider}=await requireAdminProvider(request);const {name,email}=await request.json();if(typeof name!=='string'||!name.trim()||typeof email!=='string'||!email.includes('@'))return NextResponse.json({error:'Enter the team member name and email.'},{status:400});const app=getAppwriteServerServices();const normalized=email.trim().toLowerCase();const inviteToken=crypto.randomUUID();const member=await app.tablesDB.createRow<Member>({databaseId:app.databaseId,tableId:'team_members',rowId:ID.unique(),data:{providerId:provider.$id,email:normalized,name:name.trim().slice(0,128),role:'staff',status:'invited',inviteToken,invitedAt:new Date().toISOString()}});return NextResponse.json({member,inviteUrl:`${new URL(request.url).origin}/team/login?invite=${inviteToken}`}, {status:201})}catch(e){return adminErrorResponse(e)}}
+import { NextResponse } from 'next/server';
+import { ID, Query, type Models } from 'node-appwrite';
+import { requireAdminProvider, adminErrorResponse } from '@/lib/adminAuth';
+import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+
+type Member = Models.Row & {
+  providerId: string;
+  email: string;
+  name: string;
+  role: string;
+  status: string;
+  inviteToken: string;
+  invitedAt: string;
+  acceptedAt?: string;
+};
+
+export async function GET(request: Request) {
+  try {
+    const { provider } = await requireAdminProvider(request);
+    const app = getAppwriteServerServices();
+    const members = await listAllRows<Member>(app.tablesDB, app.databaseId, 'team_members', [
+      Query.equal('providerId', provider.$id),
+    ]);
+    return NextResponse.json({ members });
+  } catch (e) {
+    return adminErrorResponse(e);
+  }
+}
+
+export async function POST(request: Request) {
+  try {
+    const { provider } = await requireAdminProvider(request);
+    const { name, email } = await request.json() as { name?: unknown; email?: unknown };
+    const normalizedName = typeof name === 'string' ? name.trim() : '';
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+    if (
+      !normalizedName ||
+      normalizedName.length > 128 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail) ||
+      normalizedEmail.length > 254
+    ) {
+      return NextResponse.json({ error: 'Enter a valid team member name and email.' }, { status: 400 });
+    }
+    const app = getAppwriteServerServices();
+    const existing = await listAllRows<Member>(app.tablesDB, app.databaseId, 'team_members', [
+      Query.equal('providerId', provider.$id),
+    ]);
+    if (existing.some((member) => member.email.toLowerCase() === normalizedEmail && member.status !== 'revoked')) {
+      return NextResponse.json({ error: 'This team member already has an active or pending invite.' }, { status: 409 });
+    }
+    const inviteToken = crypto.randomUUID();
+    const member = await app.tablesDB.createRow<Member>({
+      databaseId: app.databaseId,
+      tableId: 'team_members',
+      rowId: ID.unique(),
+      data: {
+        providerId: provider.$id,
+        email: normalizedEmail,
+        name: normalizedName.slice(0, 128),
+        role: 'staff',
+        status: 'invited',
+        inviteToken,
+        invitedAt: new Date().toISOString(),
+      },
+    });
+    return NextResponse.json({
+      member,
+      inviteUrl: `${new URL(request.url).origin}/team/login?invite=${encodeURIComponent(inviteToken)}`,
+    }, { status: 201 });
+  } catch (e) {
+    return adminErrorResponse(e);
+  }
+}

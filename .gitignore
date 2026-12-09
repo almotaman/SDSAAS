@@ -6,3 +6,5 @@ out/
 # local env files
 .env.local
 .env*.local
+# local audit reports
+reports/

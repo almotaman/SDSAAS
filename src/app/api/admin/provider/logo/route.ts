@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
+import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
 import type { Provider } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_FILE_SIZE = 4 * 1024 * 1024;
 const MANAGED_LOGO_PATH = /^\/api\/portfolio-images\/([^/]+)\/?$/;
 
@@ -19,15 +20,24 @@ export async function POST(request: Request) {
     const { provider } = await requireAdminProvider(request);
     const formData = await request.formData();
     const file = formData.get('logo');
-    if (!(file instanceof File) || file.size === 0) {
-      return NextResponse.json({ error: 'Choose a photo for your shop logo.' }, { status: 400 });
+    if (!(file instanceof File) || file.size === 0 || file.size > MAX_FILE_SIZE) {
+      return NextResponse.json({ error: 'Choose a photo under 4 MB for your shop logo.' }, { status: 400 });
     }
-    if (!IMAGE_TYPES.has(file.type) || file.size > MAX_FILE_SIZE) {
-      return NextResponse.json({ error: 'Use an image under 4 MB.' }, { status: 400 });
+    const imageBuffer = Buffer.from(await file.arrayBuffer());
+    const mediaCheck = validateUploadedMedia(imageBuffer, file.type, {
+      allowPdf: false,
+      maxBytes: MAX_FILE_SIZE,
+    });
+    if (!mediaCheck.ok) {
+      return NextResponse.json({ error: 'Use a valid image under 4 MB.' }, { status: 400 });
     }
 
     const { storage, tablesDB, databaseId, portfolioBucketId } = getAppwriteServerServices();
-    const uploaded = await storage.createFile(portfolioBucketId, ID.unique(), file);
+    const uploaded = await storage.createFile(
+      portfolioBucketId,
+      ID.unique(),
+      InputFile.fromBuffer(imageBuffer, `logo.${mediaCheck.extension}`),
+    );
     uploadedFileId = uploaded.$id;
     const previousFileId = getManagedFileId(provider.logoUrl);
 

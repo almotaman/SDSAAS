@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
+import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
 
-const IMAGE_TYPES = new Set(['image/jpeg', 'image/webp', 'image/png', 'image/avif', 'image/gif']);
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
 
 export async function POST(request: Request) {
@@ -10,15 +11,24 @@ export async function POST(request: Request) {
     await requireAdminProvider(request);
     const formData = await request.formData();
     const image = formData.get('image');
-    if (!(image instanceof File) || image.size === 0) {
-      return NextResponse.json({ error: 'Choose a photo to upload.' }, { status: 400 });
-    }
-    if (image.size > MAX_IMAGE_SIZE || !IMAGE_TYPES.has(image.type)) {
+    if (!(image instanceof File) || image.size === 0 || image.size > MAX_IMAGE_SIZE) {
       return NextResponse.json({ error: 'Choose an image under 4 MB.' }, { status: 400 });
+    }
+    const imageBuffer = Buffer.from(await image.arrayBuffer());
+    const mediaCheck = validateUploadedMedia(imageBuffer, image.type, {
+      allowPdf: false,
+      maxBytes: MAX_IMAGE_SIZE,
+    });
+    if (!mediaCheck.ok) {
+      return NextResponse.json({ error: 'Choose a valid image under 4 MB.' }, { status: 400 });
     }
 
     const { storage, portfolioBucketId } = getAppwriteServerServices();
-    const file = await storage.createFile(portfolioBucketId, ID.unique(), image);
+    const file = await storage.createFile(
+      portfolioBucketId,
+      ID.unique(),
+      InputFile.fromBuffer(imageBuffer, `portfolio.${mediaCheck.extension}`),
+    );
     return NextResponse.json({
       imageUrl: `/api/portfolio-images/${encodeURIComponent(file.$id)}/`,
     });

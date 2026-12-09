@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
+import { InputFile } from 'node-appwrite/file';
 import { requireAdminProvider } from '@/lib/adminAuth';
 import { createBookingProgressResponse, type ReportBookingProgress } from '@/lib/bookingProgress';
 import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
 import { verifyDepositReceiptWithAI, type VerifiedDepositReceipt } from '@/lib/aiReceiptVerifier';
+import { validateUploadedMedia } from '@/lib/fileSecurity';
 import { getPlatformSettings } from '@/lib/platformSettings';
+import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote } from '@/lib/receiptDecision';
 import {
   extendSubscriptionPeriod,
@@ -66,6 +69,8 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, { scope: 'billing-renewal', limit: 10, windowMs: 10 * 60 * 1000 });
+  if (limited) return limited;
   if (new URL(request.url).searchParams.get('progress') === '1') {
     return createBookingProgressResponse(
       (report) => processRenewalReceipt(request, report),
@@ -92,7 +97,15 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     const form = await request.formData();
     const file = form.get('receipt');
     const planValue = String(form.get('plan') || '');
-    if (!(file instanceof File) || !file.size || file.size > MAX_RECEIPT_SIZE || !file.type.startsWith('image/')) {
+    if (!(file instanceof File) || !file.size || file.size > MAX_RECEIPT_SIZE) {
+      return NextResponse.json({ error: 'Upload an image receipt up to 8 MB.' }, { status: 400 });
+    }
+    const imageBuffer = Buffer.from(await file.arrayBuffer());
+    const mediaCheck = validateUploadedMedia(imageBuffer, file.type, {
+      allowPdf: false,
+      maxBytes: MAX_RECEIPT_SIZE,
+    });
+    if (!mediaCheck.ok) {
       return NextResponse.json({ error: 'Upload an image receipt up to 8 MB.' }, { status: 400 });
     }
     if (planValue !== 'monthly' && planValue !== 'yearly') {
@@ -101,7 +114,11 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     const plan = planValue as SubscriptionPlan;
     const submittedAt = new Date().toISOString();
     const app = getAppwriteServerServices();
-    const upload = await app.storage.createFile(app.receiptsBucketId, ID.unique(), file);
+    const upload = await app.storage.createFile(
+      app.receiptsBucketId,
+      ID.unique(),
+      InputFile.fromBuffer(imageBuffer, `subscription-receipt.${mediaCheck.extension}`),
+    );
     receiptFileId = upload.$id;
 
     report?.('verifying');
@@ -116,8 +133,8 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     const analysisCurrency = price?.currency ?? (process.env.PLATFORM_CURRENCY === 'SDG' ? 'SDG' : 'EGP');
     phase = 'verification';
     const result = await verifyDepositReceiptWithAI({
-      imageBuffer: Buffer.from(await file.arrayBuffer()),
-      mimeType: file.type,
+      imageBuffer,
+      mimeType: mediaCheck.mimeType,
       expectedAmount: price?.amount ?? null,
       currency: analysisCurrency,
       bookingCreatedAt: submittedAt,

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } from '@/lib/adminAuth';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { SAFE_IMAGE_MIME_SET, normalizeClaimedMime } from '@/lib/fileSecurity';
 import type { Booking } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -43,8 +44,8 @@ export async function GET(
       return NextResponse.json({ error: 'The saved receipt reference is invalid or does not belong to this project and bucket.' }, { status: 400 });
     }
     const file = await storage.getFile(receiptsBucketId, fileId);
-    const mimeType = file.mimeType.toLowerCase();
-    if (!(mimeType.startsWith('image/') || mimeType === 'application/pdf')) {
+    const mimeType = normalizeClaimedMime(file.mimeType);
+    if (!(SAFE_IMAGE_MIME_SET.has(mimeType) || mimeType === 'application/pdf')) {
       return NextResponse.json({ error: 'The attached file is not a supported image or PDF receipt.' }, { status: 415 });
     }
     const contents = mimeType === 'application/pdf'
@@ -56,6 +57,7 @@ export async function GET(
         'Content-Disposition': 'inline',
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
+        'Content-Security-Policy': "default-src 'none'; sandbox",
       },
     });
   } catch (error) {
