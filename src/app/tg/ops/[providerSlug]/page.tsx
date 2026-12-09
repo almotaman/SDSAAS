@@ -40,7 +40,7 @@ export default async function TelegramOpsMiniAppPage({
     );
   }
 
-  const initialTab = query.tab === 'qr' ? 'qr' : 'schedule';
+  const initialTab = query.tab === 'qr' ? 'qr' : query.tab === 'team' ? 'team' : 'schedule';
 
   return (
     <>

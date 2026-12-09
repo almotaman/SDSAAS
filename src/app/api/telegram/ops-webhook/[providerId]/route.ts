@@ -2,9 +2,10 @@ import { NextResponse } from 'next/server';
 import { Query, type Models } from 'node-appwrite';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
 import { parseBookingNotes } from '@/lib/multiServiceBooking';
-import { resolveOpsActorByTelegramUser, type OpsActor } from '@/lib/opsAuth';
+import { resolveOpsActorByTelegramUser, OpsAccessError, type OpsActor } from '@/lib/opsAuth';
 import {
   OPS_BOT_UNLOCK_WINDOW_MS,
+  assertOpsOwnerCommandAuthorized,
   getActiveLockoutSeconds,
   getActivePasscodeStep,
   hashOpsPasscode,
@@ -16,6 +17,12 @@ import {
   verifyOpsLinkToken,
   verifyOpsPasscode,
 } from '@/lib/opsPasscode';
+import {
+  createOpsStaffWithInvite,
+  listProviderOpsStaff,
+  reinviteOpsStaffMember,
+  revokeOpsStaffMember,
+} from '@/lib/opsStaffOnboarding';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import type { TeamMember } from '@/lib/teamAuth';
@@ -41,7 +48,7 @@ interface TelegramOpsCallbackQuery {
   id: string;
   from: { id: number | string; first_name?: string };
   data?: string;
-  message?: { chat: { id: number | string }; message_id: number; text?: string };
+  message?: { chat: { id: number | string; type?: string }; message_id: number; text?: string };
 }
 
 interface TelegramOpsUpdate {
@@ -68,6 +75,16 @@ function opsKeyboard(slug: string) {
       [
         { text: '📷 مسح كود QR · Scan QR', web_app: { url: `${baseUrl}?tab=qr` } },
       ],
+    ],
+  };
+}
+
+function staffInviteKeyboard(slug: string, shareUrl: string) {
+  const teamUrl = `https://www.zahya.tech/tg/ops/${encodeURIComponent(slug)}?tab=team`;
+  return {
+    inline_keyboard: [
+      [{ text: '📤 مشاركة الدعوة · Share Invite', url: shareUrl }],
+      [{ text: '👥 إدارة الفريق · Manage Team', web_app: { url: teamUrl } }],
     ],
   };
 }
@@ -169,6 +186,57 @@ export async function POST(
     }
 
     const data = cq.data ?? '';
+    const staffReinviteMatch = /^staff_reinvite:([A-Za-z0-9._-]{1,36})$/.exec(data);
+    const staffRemoveMatch = /^staff_remove:([A-Za-z0-9._-]{1,36})$/.exec(data);
+
+    if (staffReinviteMatch || staffRemoveMatch) {
+      const cqPrivate = !cq.message?.chat?.type || cq.message.chat.type === 'private';
+      if (!cqPrivate || !cq.message) {
+        await answerTelegramCallbackQuery(
+          botToken,
+          cq.id,
+          'إدارة الفريق متاحة في المحادثة الخاصة فقط. / Private DM only.',
+          true,
+        ).catch(() => {});
+        return NextResponse.json({ ok: true });
+      }
+
+      const targetMemberId = staffReinviteMatch?.[1] ?? staffRemoveMatch?.[1] ?? '';
+      try {
+        if (staffReinviteMatch) {
+          const invite = await reinviteOpsStaffMember(provider, targetMemberId);
+          await answerTelegramCallbackQuery(
+            botToken,
+            cq.id,
+            'تم تجهيز رابط ورمز جديد ✅ / New invite ready',
+          ).catch(() => {});
+          await sendTelegramMessage(
+            botToken,
+            cq.message.chat.id,
+            invite.messageText,
+            staffInviteKeyboard(provider.slug, invite.shareUrl),
+          );
+        } else if (staffRemoveMatch) {
+          const removed = await revokeOpsStaffMember(provider, targetMemberId);
+          await answerTelegramCallbackQuery(
+            botToken,
+            cq.id,
+            `تمت إزالة ${removed.name} / Removed`,
+          ).catch(() => {});
+          await sendTelegramMessage(
+            botToken,
+            cq.message.chat.id,
+            `🗑️ تم إزالة ${removed.name} وسحب صلاحيتها من البوت والتطبيق فوراً.\nRemoved ${removed.name} and revoked Ops access immediately.`,
+            opsKeyboard(provider.slug),
+          );
+        }
+      } catch (err) {
+        const msg = err instanceof OpsAccessError ? err.message : 'Action failed.';
+        await answerTelegramCallbackQuery(botToken, cq.id, msg.slice(0, 180), true).catch(() => {});
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     const approveMatch = /^approve_booking:([A-Za-z0-9._-]{1,36})$/.exec(data);
     const rejectMatch = /^reject_booking:([A-Za-z0-9._-]{1,36})$/.exec(data);
     const bookingId = approveMatch?.[1] ?? rejectMatch?.[1];
@@ -415,11 +483,11 @@ export async function POST(
 
     const roleHintAr =
       actor.role === 'owner'
-        ? 'الأوامر المتاحة: /today /pending /revenue /search /scan /app /setpasscode /lock'
+        ? 'الأوامر المتاحة: /today /pending /revenue /search /addstaff /team /scan /app /setpasscode /lock'
         : 'الأوامر المتاحة: /today /search /scan /app /setpasscode /lock';
     const roleHintEn =
       actor.role === 'owner'
-        ? 'Commands: /today /pending /revenue /search /scan /app /setpasscode /lock'
+        ? 'Commands: /today /pending /revenue /search /addstaff /team /scan /app /setpasscode /lock'
         : 'Commands: /today /search /scan /app /setpasscode /lock';
 
     await sendTelegramMessage(
@@ -562,13 +630,47 @@ export async function POST(
       await sendTelegramMessage(
         botToken,
         chatId,
-        'تم إلغاء تغيير رمز المرور.\nPasscode change cancelled.',
+        'تم إلغاء الخطوة الحالية.\nAction cancelled.',
         opsKeyboard(provider.slug),
       );
       return NextResponse.json({ ok: true });
     }
 
     if (!text.startsWith('/')) {
+      if (activePasscodeStep === 'await_staff_name') {
+        const auth = assertOpsOwnerCommandAuthorized({
+          actorRole: actor.role,
+          unlocked: isAlreadyUnlocked,
+          isPrivateChat,
+        });
+        if (!auth.ok) {
+          await updateActorAuthFields(actor, {
+            lockState: serializePasscodeStepState(lockState, null),
+          });
+          await sendTelegramMessage(botToken, chatId, auth.error);
+          return NextResponse.json({ ok: true });
+        }
+
+        try {
+          const invite = await createOpsStaffWithInvite(provider, text);
+          await updateActorAuthFields(actor, {
+            lockState: serializePasscodeStepState(lockState, null),
+          });
+          await sendTelegramMessage(
+            botToken,
+            chatId,
+            invite.messageText,
+            staffInviteKeyboard(provider.slug, invite.shareUrl),
+          );
+        } catch (err) {
+          const msg = err instanceof OpsAccessError
+            ? err.message
+            : 'تعذر إضافة الموظفة الآن، حاولي تاني أو /cancel.';
+          await sendTelegramMessage(botToken, chatId, `${msg}\n(أو /cancel للإلغاء)`);
+        }
+        return NextResponse.json({ ok: true });
+      }
+
       await deleteTelegramMessage(botToken, chatId, message.message_id).catch(() => {});
 
       if (!isPrivateChat) {
@@ -663,6 +765,95 @@ export async function POST(
   }
 
   // Unlocked Commands
+  const addStaffMatch = /^\/addstaff(?:@\w+)?(?:\s+([\s\S]+))?$/i.exec(text);
+  if (addStaffMatch) {
+    const auth = assertOpsOwnerCommandAuthorized({
+      actorRole: actor.role,
+      unlocked: isAlreadyUnlocked,
+      isPrivateChat,
+    });
+    if (!auth.ok) {
+      await sendTelegramMessage(botToken, chatId, auth.error);
+      return NextResponse.json({ ok: true });
+    }
+
+    const inlineName = (addStaffMatch[1] ?? '').trim();
+    if (inlineName) {
+      try {
+        const invite = await createOpsStaffWithInvite(provider, inlineName);
+        await sendTelegramMessage(
+          botToken,
+          chatId,
+          invite.messageText,
+          staffInviteKeyboard(provider.slug, invite.shareUrl),
+        );
+      } catch (err) {
+        const msg = err instanceof OpsAccessError ? err.message : 'تعذر إضافة الموظفة حالياً.';
+        await sendTelegramMessage(botToken, chatId, msg);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
+    await updateActorAuthFields(actor, {
+      lockState: serializePasscodeStepState(lockState, 'await_staff_name'),
+    });
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      '👩‍🎨 إضافة موظفة جديدة:\nاكتبي اسم الموظفة دلوقتي (مثال: سارة أحمد) أو /cancel للإلغاء.\n\nAdd New Staff:\nSend the staff member name now (or /cancel).',
+    );
+    return NextResponse.json({ ok: true });
+  }
+
+  if (/^\/team(?:@\w+)?(?:\s|$)/i.test(text)) {
+    const auth = assertOpsOwnerCommandAuthorized({
+      actorRole: actor.role,
+      unlocked: isAlreadyUnlocked,
+      isPrivateChat,
+    });
+    if (!auth.ok) {
+      await sendTelegramMessage(botToken, chatId, auth.error);
+      return NextResponse.json({ ok: true });
+    }
+
+    const staff = await listProviderOpsStaff(provider.$id);
+    const teamAppUrl = `https://www.zahya.tech/tg/ops/${encodeURIComponent(provider.slug)}?tab=team`;
+    if (staff.length === 0) {
+      await sendTelegramMessage(
+        botToken,
+        chatId,
+        `👥 مفيش موظفات مضافات دلوقتي في ${provider.name}.\nابعتي /addstaff لإضافة موظفة في ثواني!\n\nNo active staff yet. Send /addstaff to invite a staff member.`,
+        {
+          inline_keyboard: [
+            [{ text: '👥 فتح تبويب الفريق · Open Team Tab', web_app: { url: teamAppUrl } }],
+          ],
+        },
+      );
+      return NextResponse.json({ ok: true });
+    }
+
+    const shown = staff.slice(0, 15);
+    const summaryLines = shown.map((member, index) => {
+      const badge = member.hasOpsTelegramLinked ? 'مربوطة ✅' : 'في انتظار الربط ⏳';
+      return `${index + 1}. ${member.name} — ${badge}`;
+    });
+    const rows: Array<Array<{ text: string; callback_data?: string; web_app?: { url: string } }>> = shown.map(
+      (member) => [
+        { text: `🔄 رابط ورمز · ${member.name.slice(0, 18)}`, callback_data: `staff_reinvite:${member.$id}` },
+        { text: '🗑️ حذف · Remove', callback_data: `staff_remove:${member.$id}` },
+      ],
+    );
+    rows.push([{ text: '👥 إدارة الفريق بالتطبيق · Open Team Tab', web_app: { url: teamAppUrl } }]);
+
+    await sendTelegramMessage(
+      botToken,
+      chatId,
+      `👥 فريق ${provider.name} (${staff.length}):\n\n${summaryLines.join('\n')}\n\nلإضافة موظفة جديدة ابعتي /addstaff`,
+      { inline_keyboard: rows },
+    );
+    return NextResponse.json({ ok: true });
+  }
+
   if (/^\/(start|menu|app|scan)(?:@\w+)?(?:\s|$)/i.test(text)) {
     await sendTelegramMessage(
       botToken,
@@ -817,8 +1008,8 @@ export async function POST(
     botToken,
     chatId,
     actor.role === 'owner'
-      ? 'الأوامر: /today · /pending · /revenue · /search <اسم> · /scan · /app · /lock'
-      : 'الأوامر: /today · /search <اسم> · /scan · /app · /lock',
+      ? 'الأوامر: /today · /pending · /revenue · /search <اسم> · /addstaff · /team · /scan · /app · /setpasscode · /lock'
+      : 'الأوامر: /today · /search <اسم> · /scan · /app · /setpasscode · /lock',
     opsKeyboard(provider.slug),
   );
   return NextResponse.json({ ok: true });

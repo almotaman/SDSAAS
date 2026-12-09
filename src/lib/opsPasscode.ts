@@ -1,4 +1,4 @@
-import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, randomInt, scryptSync, timingSafeEqual } from 'node:crypto';
 
 export const OPS_SESSION_COOKIE = 'zahya_ops_session';
 export const OPS_BOT_UNLOCK_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -7,7 +7,7 @@ export const OPS_MAX_FAILED_ATTEMPTS = 5;
 export const OPS_LOCKOUT_MS = 15 * 60 * 1000;
 export const OPS_PASSCODE_STEP_TTL_MS = 5 * 60 * 1000;
 
-export type OpsPasscodeFlowStep = 'await_current' | 'await_new';
+export type OpsPasscodeFlowStep = 'await_current' | 'await_new' | 'await_staff_name';
 
 export interface OpsLockState {
   attempts: number;
@@ -71,6 +71,148 @@ export function generateHighEntropyToken(byteLength = 24): string {
   return randomBytes(byteLength).toString('hex');
 }
 
+export function generateSixDigitPasscode(): string {
+  return String(randomInt(100000, 1000000));
+}
+
+export function validateStaffDisplayName(
+  raw: unknown,
+): { ok: true; name: string } | { ok: false; error: string } {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'اكتبي اسم الموظفة (حرفين على الأقل). / Enter a staff name (at least 2 characters).' };
+  }
+  const cleaned = raw.replace(/[\r\n\t\u0000-\u001F\u007F]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (cleaned.length < 2 || cleaned.length > 80 || cleaned.startsWith('/')) {
+    return {
+      ok: false,
+      error: 'الاسم لازم يكون من 2 إلى 80 حرف بدون رموز أوامر. / Name must be 2–80 characters.',
+    };
+  }
+  return { ok: true, name: cleaned };
+}
+
+export function buildOpsStaffInvitePayload(input: {
+  providerName: string;
+  staffName: string;
+  opsBotUsername: string;
+  rawLinkToken: string;
+  passcode: string;
+}): {
+  linkUrl: string;
+  messageText: string;
+  shareUrl: string;
+} {
+  const cleanBot = input.opsBotUsername.replace(/^@/, '').trim();
+  const linkUrl = `https://t.me/${encodeURIComponent(cleanBot)}?start=${encodeURIComponent(`link_${input.rawLinkToken}`)}`;
+  const messageText = [
+    `👋 أهلاً يا ${input.staffName}! تم إضافتك في فريق ${input.providerName}.`,
+    `1️⃣ افتحي البوت من الرابط: ${linkUrl}`,
+    `2️⃣ اضغطي Start وبعدين اكتبي الرمز (PIN): ${input.passcode}`,
+    `🔒 لتغيير الرمز لاحقاً اكتبي /setpasscode في البوت.`,
+    '',
+    `Hi ${input.staffName}! Welcome to ${input.providerName}.`,
+    `1) Open: ${linkUrl}`,
+    `2) Tap Start and enter Passcode: ${input.passcode}`,
+  ].join('\n');
+
+  const shareText = [
+    `👋 أهلاً يا ${input.staffName}! تم إضافتك في فريق ${input.providerName}.`,
+    `اضغطي الرابط واضغطي Start وبعدين اكتبي رمز الدخول (PIN): ${input.passcode}`,
+    `Hi ${input.staffName}, open this link and enter Passcode: ${input.passcode}`,
+  ].join('\n');
+
+  const shareUrl = `https://t.me/share/url?url=${encodeURIComponent(linkUrl)}&text=${encodeURIComponent(shareText)}`;
+  return { linkUrl, messageText, shareUrl };
+}
+
+export function assertOpsOwnerCommandAuthorized(input: {
+  actorRole: 'owner' | 'staff' | null | undefined;
+  unlocked: boolean;
+  isPrivateChat: boolean;
+}): { ok: true } | { ok: false; status: 400 | 401 | 403; error: string } {
+  if (!input.actorRole || input.actorRole !== 'owner') {
+    return {
+      ok: false,
+      status: 403,
+      error: 'الأمر ده للمالك فقط. / Owner access only.',
+    };
+  }
+  if (!input.unlocked) {
+    return {
+      ok: false,
+      status: 401,
+      error: 'الجلسة مقفولة! ابعت رمز المرور في الشات أولاً. / Locked! Send your passcode first.',
+    };
+  }
+  if (!input.isPrivateChat) {
+    return {
+      ok: false,
+      status: 400,
+      error: '⚠️ إدارة الفريق متاحة في المحادثة الخاصة (DM) مع البوت فقط.\nStaff management is only allowed in a private DM chat.',
+    };
+  }
+  return { ok: true };
+}
+
+export function assertStaffTenantBelongsToProvider(
+  memberProviderId: string | undefined | null,
+  expectedProviderId: string,
+): { ok: true } | { ok: false; status: 403; error: string } {
+  if (!memberProviderId || !expectedProviderId || memberProviderId !== expectedProviderId) {
+    return {
+      ok: false,
+      status: 403,
+      error: 'Unauthorized.',
+    };
+  }
+  return { ok: true };
+}
+
+export function buildStaffOnboardingRecord(input: {
+  providerId: string;
+  name: string;
+  nowIso?: string;
+}) {
+  const passcode = generateSixDigitPasscode();
+  const rawLinkToken = generateHighEntropyToken(20);
+  const nowIso = input.nowIso ?? new Date().toISOString();
+  // team_members.email is required; use a non-routable .invalid address so email login cannot hijack Telegram staff.
+  const internalEmail = `staff.${generateHighEntropyToken(6)}@ops.zahya.invalid`;
+
+  return {
+    passcode,
+    rawLinkToken,
+    data: {
+      providerId: input.providerId,
+      email: internalEmail,
+      name: input.name,
+      role: 'staff',
+      status: 'active' as const,
+      invitedAt: nowIso,
+      acceptedAt: nowIso,
+      opsTelegramUserId: '',
+      opsTelegramChatId: '',
+      opsPasscodeHash: hashOpsPasscode(passcode),
+      opsLinkToken: hashOpsLinkToken(rawLinkToken),
+      opsUnlockedUntil: '',
+      opsLockState: '',
+    },
+  };
+}
+
+export function buildRevokedStaffRecord() {
+  return {
+    status: 'revoked' as const,
+    inviteToken: '',
+    opsTelegramUserId: '',
+    opsTelegramChatId: '',
+    opsLinkToken: '',
+    opsPasscodeHash: '',
+    opsUnlockedUntil: '',
+    opsLockState: '',
+  };
+}
+
 export function hashOpsLinkToken(rawToken: string): string {
   return createHash('sha256').update(rawToken.trim()).digest('hex');
 }
@@ -97,9 +239,12 @@ export function parseOpsLockState(raw: string | undefined | null): OpsLockState 
   if (!raw) return { attempts: 0 };
   try {
     const parsed = JSON.parse(raw) as Partial<OpsLockState>;
-    const validStep = parsed.passcodeStep === 'await_current' || parsed.passcodeStep === 'await_new'
-      ? parsed.passcodeStep
-      : undefined;
+    const validStep =
+      parsed.passcodeStep === 'await_current' ||
+      parsed.passcodeStep === 'await_new' ||
+      parsed.passcodeStep === 'await_staff_name'
+        ? parsed.passcodeStep
+        : undefined;
     return {
       attempts: typeof parsed.attempts === 'number' && Number.isFinite(parsed.attempts) && parsed.attempts >= 0
         ? Math.floor(parsed.attempts)

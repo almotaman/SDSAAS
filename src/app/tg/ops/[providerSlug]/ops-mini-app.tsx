@@ -16,7 +16,10 @@ import {
   Share2,
   ShieldCheck,
   Sparkles,
+  Trash2,
   UserCheck,
+  UserPlus,
+  Users,
   X,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -110,7 +113,24 @@ interface OpsDashboardPayload {
   };
 }
 
-type OpsTab = 'schedule' | 'pending' | 'services' | 'links' | 'qr';
+interface OpsStaffMemberItem {
+  $id: string;
+  name: string;
+  role: string;
+  status: string;
+  hasOpsPasscode: boolean;
+  hasOpsTelegramLinked: boolean;
+}
+
+interface OpsStaffInvitePayload {
+  member: OpsStaffMemberItem;
+  passcode: string;
+  linkUrl: string;
+  messageText: string;
+  shareUrl: string;
+}
+
+type OpsTab = 'schedule' | 'pending' | 'services' | 'team' | 'links' | 'qr';
 
 function haptic(type: 'light' | 'medium' | 'success' | 'error' | 'select') {
   const h = typeof window !== 'undefined' ? window.Telegram?.WebApp?.HapticFeedback : undefined;
@@ -129,7 +149,7 @@ export default function OpsMiniApp({
   initialTab,
 }: {
   provider: { name: string; slug: string; accentColor: string; logoUrl?: string };
-  initialTab: 'schedule' | 'qr';
+  initialTab: 'schedule' | 'team' | 'qr';
 }) {
   const [lang, setLang] = useState<UiLang>('ar');
   const [initData, setInitData] = useState('');
@@ -163,6 +183,14 @@ export default function OpsMiniApp({
   const controlsRef = useRef<{ stop: () => void } | null>(null);
 
   const [copiedKey, setCopiedKey] = useState('');
+
+  // Owner Team onboarding & management state
+  const [staffList, setStaffList] = useState<OpsStaffMemberItem[]>([]);
+  const [staffLoading, setStaffLoading] = useState(false);
+  const [staffNameInput, setStaffNameInput] = useState('');
+  const [staffBusy, setStaffBusy] = useState(false);
+  const [staffError, setStaffError] = useState('');
+  const [staffInvite, setStaffInvite] = useState<OpsStaffInvitePayload | null>(null);
 
   const isAr = lang === 'ar';
 
@@ -459,6 +487,108 @@ export default function OpsMiniApp({
     saveUiLang(next);
   }
 
+  const loadTeamStaff = useCallback(async () => {
+    setStaffLoading(true);
+    setStaffError('');
+    try {
+      const res = await opsFetch<{ staff: OpsStaffMemberItem[] }>('/team');
+      setStaffList(res.staff);
+    } catch (err) {
+      setStaffError(err instanceof Error ? err.message : 'Could not load team.');
+    } finally {
+      setStaffLoading(false);
+    }
+  }, [opsFetch]);
+
+  useEffect(() => {
+    if (dashboard?.role === 'owner' && tab === 'team') {
+      void loadTeamStaff();
+    }
+  }, [dashboard?.role, tab, loadTeamStaff]);
+
+  useEffect(() => {
+    if (dashboard && dashboard.role !== 'owner' && (tab === 'team' || tab === 'pending' || tab === 'services' || tab === 'links')) {
+      setTab('schedule');
+    }
+  }, [dashboard, tab]);
+
+  async function addStaffMember(e: FormEvent) {
+    e.preventDefault();
+    if (!staffNameInput.trim() || staffBusy) return;
+    setStaffBusy(true);
+    setStaffError('');
+    try {
+      const res = await opsFetch<{ ok: boolean } & OpsStaffInvitePayload>('/team', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'add', name: staffNameInput.trim() }),
+      });
+      haptic('success');
+      setStaffNameInput('');
+      setStaffInvite({
+        member: res.member,
+        passcode: res.passcode,
+        linkUrl: res.linkUrl,
+        messageText: res.messageText,
+        shareUrl: res.shareUrl,
+      });
+      setStaffList((prev) => [...prev, res.member].sort((a, b) => a.name.localeCompare(b.name)));
+      setNotice(isAr ? `تمت إضافة ${res.member.name}! شاركي الدعوة معاها تحت.` : `${res.member.name} added! Share the invite below.`);
+    } catch (err) {
+      haptic('error');
+      setStaffError(err instanceof Error ? err.message : 'Could not add staff.');
+    } finally {
+      setStaffBusy(false);
+    }
+  }
+
+  async function reinviteStaff(member: OpsStaffMemberItem) {
+    if (staffBusy) return;
+    setStaffBusy(true);
+    setStaffError('');
+    try {
+      const res = await opsFetch<{ ok: boolean } & OpsStaffInvitePayload>('/team', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'reinvite', memberId: member.$id }),
+      });
+      haptic('success');
+      setStaffInvite({
+        member: res.member,
+        passcode: res.passcode,
+        linkUrl: res.linkUrl,
+        messageText: res.messageText,
+        shareUrl: res.shareUrl,
+      });
+      setStaffList((prev) => prev.map((x) => (x.$id === res.member.$id ? res.member : x)));
+      setNotice(isAr ? `تم تجهيز رابط ورمز جديد لـ ${member.name}` : `New link & PIN generated for ${member.name}`);
+    } catch (err) {
+      haptic('error');
+      setStaffError(err instanceof Error ? err.message : 'Could not refresh invite.');
+    } finally {
+      setStaffBusy(false);
+    }
+  }
+
+  async function removeStaff(member: OpsStaffMemberItem) {
+    if (staffBusy) return;
+    setStaffBusy(true);
+    setStaffError('');
+    try {
+      await opsFetch('/team', {
+        method: 'POST',
+        body: JSON.stringify({ action: 'remove', memberId: member.$id }),
+      });
+      haptic('light');
+      setStaffList((prev) => prev.filter((x) => x.$id !== member.$id));
+      setStaffInvite((cur) => (cur?.member.$id === member.$id ? null : cur));
+      setNotice(isAr ? `تمت إزالة ${member.name} وسحب صلاحيتها فوراً.` : `${member.name} removed and revoked.`);
+    } catch (err) {
+      haptic('error');
+      setStaffError(err instanceof Error ? err.message : 'Could not remove staff.');
+    } finally {
+      setStaffBusy(false);
+    }
+  }
+
   function copyLink(key: string, value: string) {
     void navigator.clipboard?.writeText(value).then(() => {
       haptic('select');
@@ -599,11 +729,11 @@ export default function OpsMiniApp({
               <input
                 type="password"
                 inputMode="text"
-                maxLength={12}
+                maxLength={16}
                 required
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
-                placeholder={isAr ? 'رمز المرور (4-12)' : 'Passcode (4-12)'}
+                placeholder={isAr ? 'رمز المرور (4-16)' : 'Passcode (4-16)'}
                 className="w-full rounded-2xl border border-stone-300 bg-stone-50 p-3.5 text-center text-lg font-bold tracking-widest"
               />
               {unlockError && (
@@ -682,6 +812,13 @@ export default function OpsMiniApp({
                   className={`shrink-0 rounded-full px-3.5 py-2 ${tab === 'services' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
                 >
                   {isAr ? 'الخدمات' : 'Services'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTab('team')}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 ${tab === 'team' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
+                >
+                  <Users size={13} /> {isAr ? 'الفريق' : 'Team'}
                 </button>
                 <button
                   type="button"
@@ -956,6 +1093,133 @@ export default function OpsMiniApp({
                   </button>
                 </div>
               ))}
+            </section>
+          )}
+
+          {/* Owner Team Onboarding & Management */}
+          {tab === 'team' && dashboard.role === 'owner' && (
+            <section className="mx-4 mt-3 space-y-3">
+              <form onSubmit={addStaffMember} className="rounded-3xl bg-white p-5 shadow-sm">
+                <h2 className="flex items-center gap-2 font-display text-xl">
+                  <UserPlus size={18} /> {isAr ? 'إضافة موظفة جديدة' : 'Add Staff Member'}
+                </h2>
+                <p className="mt-1 text-xs text-stone-600">
+                  {isAr
+                    ? 'اكتبي اسم الموظفة بس، وهنجهز لها رابط دخول ورمز PIN من 6 أرقام فوراً.'
+                    : 'Enter her display name only — we auto-create a 6-digit PIN & one-time invite link.'}
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <input
+                    value={staffNameInput}
+                    maxLength={80}
+                    required
+                    onChange={(e) => setStaffNameInput(e.target.value)}
+                    placeholder={isAr ? 'مثال: سارة أحمد' : 'e.g. Sara Ahmed'}
+                    className="min-w-0 flex-1 rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={staffBusy || staffNameInput.trim().length < 2}
+                    className="shrink-0 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+                  >
+                    {staffBusy ? (isAr ? 'جاري الإضافة…' : 'Adding…') : (isAr ? 'إضافة وإنشاء دعوة' : 'Add & Invite')}
+                  </button>
+                </div>
+                {staffError && (
+                  <p role="alert" className="mt-2 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-800">
+                    {staffError}
+                  </p>
+                )}
+              </form>
+
+              {staffInvite && (
+                <div className="rounded-3xl border border-emerald-300 bg-emerald-50 p-4 text-xs shadow-sm">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="font-bold text-emerald-950">
+                      ✅ {isAr ? `دعوة جاهزة لـ ${staffInvite.member.name}` : `Invite ready for ${staffInvite.member.name}`}
+                    </p>
+                    <span dir="ltr" className="rounded-full bg-white px-2.5 py-1 font-mono font-bold text-emerald-900">
+                      PIN: {staffInvite.passcode}
+                    </span>
+                  </div>
+                  <p dir="ltr" className="mt-2 break-all rounded-xl bg-white/80 p-2 font-mono text-[11px] text-stone-700">
+                    {staffInvite.linkUrl}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => copyLink('staffMsg', staffInvite.messageText)}
+                      className="inline-flex items-center gap-1 rounded-full bg-[#271d1a] px-3.5 py-2 font-bold text-white"
+                    >
+                      {copiedKey === 'staffMsg' ? <Check size={13} /> : <Copy size={13} />}
+                      {copiedKey === 'staffMsg' ? (isAr ? 'اتنسخت الرسالة!' : 'Copied!') : (isAr ? 'نسخ رسالة الدعوة' : 'Copy Invite')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => copyLink('staffUrl', staffInvite.linkUrl)}
+                      className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 font-semibold text-stone-800 shadow-sm"
+                    >
+                      <Copy size={13} /> {copiedKey === 'staffUrl' ? (isAr ? 'اتنسخ الرابط!' : 'Copied Link!') : (isAr ? 'نسخ الرابط' : 'Copy Link')}
+                    </button>
+                    <a
+                      href={staffInvite.shareUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3.5 py-2 font-bold text-white"
+                    >
+                      <Share2 size={13} /> {isAr ? 'إرسال على تيليجرام' : 'Share on Telegram'}
+                    </a>
+                  </div>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                {staffLoading ? (
+                  <p className="rounded-2xl bg-white p-5 text-center text-xs text-stone-500">
+                    {isAr ? 'جاري تحميل الفريق…' : 'Loading team…'}
+                  </p>
+                ) : staffList.length === 0 ? (
+                  <p className="rounded-2xl bg-white p-5 text-center text-xs text-stone-500">
+                    {isAr ? 'مفيش موظفات حالياً. ابدأي بإضافة أول موظفة فوق.' : 'No active staff yet. Add your first member above.'}
+                  </p>
+                ) : (
+                  staffList.map((member) => (
+                    <div key={member.$id} className="flex items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-sm">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-bold">{member.name}</p>
+                        <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                          member.hasOpsTelegramLinked
+                            ? 'bg-emerald-100 text-emerald-900'
+                            : 'bg-amber-100 text-amber-900'
+                        }`}>
+                          {member.hasOpsTelegramLinked
+                            ? (isAr ? 'مربوطة ✅' : 'Linked ✅')
+                            : (isAr ? 'في انتظار الربط ⏳' : 'Pending link ⏳')}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          disabled={staffBusy}
+                          onClick={() => void reinviteStaff(member)}
+                          className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-bold text-stone-800 disabled:opacity-50"
+                        >
+                          <RefreshCw size={11} /> {isAr ? 'دعوة جديدة' : 'New PIN'}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={staffBusy}
+                          onClick={() => void removeStaff(member)}
+                          aria-label={isAr ? `إزالة ${member.name}` : `Remove ${member.name}`}
+                          className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-1.5 text-[11px] font-bold text-rose-700 disabled:opacity-50"
+                        >
+                          <Trash2 size={11} /> {isAr ? 'إزالة' : 'Remove'}
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </section>
           )}
 

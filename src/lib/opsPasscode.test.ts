@@ -7,8 +7,14 @@ import {
   OPS_LOCKOUT_MS,
   OPS_MAX_FAILED_ATTEMPTS,
   OPS_PASSCODE_STEP_TTL_MS,
+  assertOpsOwnerCommandAuthorized,
+  assertStaffTenantBelongsToProvider,
+  buildOpsStaffInvitePayload,
+  buildRevokedStaffRecord,
+  buildStaffOnboardingRecord,
   createOpsSessionToken,
   generateHighEntropyToken,
+  generateSixDigitPasscode,
   getActiveLockoutSeconds,
   getActivePasscodeStep,
   hashOpsLinkToken,
@@ -17,6 +23,7 @@ import {
   recordOpsFailedAttempt,
   serializePasscodeStepState,
   validateOpsPasscodeFormat,
+  validateStaffDisplayName,
   verifyConstantTimeSecret,
   verifyOpsLinkToken,
   verifyOpsPasscode,
@@ -226,4 +233,86 @@ test('sanitizeSuperadminProvider strips all bot tokens, secrets, hashes, and exp
   ]) {
     assert.equal(forbidden in adminProj, false, `Admin payload leaked ${forbidden}`);
   }
+});
+
+test('enforces owner-only private-DM /addstaff and /team authorization and rejects staff or cross-tenant actors', () => {
+  // Staff, locked, unlinked, and non-DM callers must all be rejected
+  assert.equal(
+    assertOpsOwnerCommandAuthorized({ actorRole: 'staff', unlocked: true, isPrivateChat: true }).ok,
+    false,
+  );
+  assert.equal(
+    assertOpsOwnerCommandAuthorized({ actorRole: null, unlocked: true, isPrivateChat: true }).ok,
+    false,
+  );
+  assert.equal(
+    assertOpsOwnerCommandAuthorized({ actorRole: 'owner', unlocked: false, isPrivateChat: true }).ok,
+    false,
+  );
+  assert.equal(
+    assertOpsOwnerCommandAuthorized({ actorRole: 'owner', unlocked: true, isPrivateChat: false }).ok,
+    false,
+  );
+  assert.equal(
+    assertOpsOwnerCommandAuthorized({ actorRole: 'owner', unlocked: true, isPrivateChat: true }).ok,
+    true,
+  );
+
+  // Strict tenant isolation between salons
+  assert.equal(assertStaffTenantBelongsToProvider('prov_A', 'prov_A').ok, true);
+  assert.equal(assertStaffTenantBelongsToProvider('prov_B', 'prov_A').ok, false);
+  assert.equal(assertStaffTenantBelongsToProvider('', 'prov_A').ok, false);
+
+  // Interactive /addstaff step TTL & cleanup
+  const now = Date.UTC(2026, 11, 10, 15, 0, 0);
+  const nameStep = serializePasscodeStepState(undefined, 'await_staff_name', now);
+  assert.equal(getActivePasscodeStep(nameStep, now + 1000), 'await_staff_name');
+  assert.equal(getActivePasscodeStep(nameStep, now + OPS_PASSCODE_STEP_TTL_MS + 1), null);
+});
+
+test('auto-generates 6-digit passcode + single-use invite link for display-name staff and clears credentials on revoke', () => {
+  assert.equal(validateStaffDisplayName('سارة أحمد').ok, true);
+  assert.equal(validateStaffDisplayName('  /today ').ok, false);
+  assert.equal(validateStaffDisplayName('A').ok, false);
+
+  const pin = generateSixDigitPasscode();
+  assert.match(pin, /^\d{6}$/);
+
+  const onboarding = buildStaffOnboardingRecord({
+    providerId: 'prov_A',
+    name: 'سارة أحمد',
+    nowIso: '2026-12-10T12:00:00.000Z',
+  });
+  assert.match(onboarding.passcode, /^\d{6}$/);
+  assert.equal(onboarding.data.providerId, 'prov_A');
+  assert.equal(onboarding.data.status, 'active');
+  assert.equal(onboarding.data.email.endsWith('@ops.zahya.invalid'), true);
+  assert.equal(verifyOpsPasscode(onboarding.passcode, onboarding.data.opsPasscodeHash), true);
+  assert.equal(verifyOpsLinkToken(onboarding.rawLinkToken, onboarding.data.opsLinkToken), true);
+  assert.equal(verifyOpsLinkToken('wrong-token', onboarding.data.opsLinkToken), false);
+
+  const invite = buildOpsStaffInvitePayload({
+    providerName: 'Zahya Studio',
+    staffName: onboarding.data.name,
+    opsBotUsername: '@ZahyaOpsBot',
+    rawLinkToken: onboarding.rawLinkToken,
+    passcode: onboarding.passcode,
+  });
+  assert.equal(
+    invite.linkUrl,
+    `https://t.me/ZahyaOpsBot?start=${encodeURIComponent(`link_${onboarding.rawLinkToken}`)}`,
+  );
+  assert.equal(invite.messageText.includes(onboarding.passcode), true);
+  assert.equal(invite.shareUrl.startsWith('https://t.me/share/url?'), true);
+
+  // Immediate credential revocation clears all Ops credentials and revokes status
+  const revoked = buildRevokedStaffRecord();
+  assert.equal(revoked.status, 'revoked');
+  assert.equal(revoked.inviteToken, '');
+  assert.equal(revoked.opsTelegramUserId, '');
+  assert.equal(revoked.opsTelegramChatId, '');
+  assert.equal(revoked.opsLinkToken, '');
+  assert.equal(revoked.opsPasscodeHash, '');
+  assert.equal(revoked.opsUnlockedUntil, '');
+  assert.equal(revoked.opsLockState, '');
 });
