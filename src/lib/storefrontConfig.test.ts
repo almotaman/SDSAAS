@@ -5,10 +5,13 @@ import type { Provider, Service } from '../types/booking.ts';
 import { formatBookingNotes, parseBookingNotes, sanitizeClientNote } from './multiServiceBooking.ts';
 import {
   computeConfiguredBookingQuote,
+  extractServiceCheckboxes,
+  extractServiceNotices,
   parseServiceConfig,
   parseStoreConfig,
   serializeServiceConfig,
   serializeStoreConfig,
+  splitPrepChecklistLines,
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
 } from './storefrontConfig.ts';
 
@@ -197,4 +200,58 @@ test('deduplicates colliding addon and variant IDs and clears price when deselec
   });
   assert.equal(deselected.totalPrice, 1000);
   assert.equal(deselected.depositRequired, 300);
+});
+
+test('splits prep checklists into individual checkbox items and extracts service notices', () => {
+  assert.deepEqual(
+    splitPrepChecklistLines('• Clean hair only\n- No oils\n⚠️ Inform of any treatment\n'),
+    ['Clean hair only', 'No oils', 'Inform of any treatment'],
+  );
+
+  const svcA = sampleService({
+    $id: 'svc_a',
+    title: 'Styling',
+    description: 'Includes blow-dry and styling',
+    serviceConfig: serializeServiceConfig({
+      prepChecklist: '• Arrive 10 mins early\n- No oils',
+      rentalReturnNote: 'Return before 1 PM next day',
+      collateralRequired: true,
+    }),
+  });
+  const svcB = sampleService({
+    $id: 'svc_b',
+    title: 'Prep Add-on',
+    description: '',
+    serviceConfig: serializeServiceConfig({
+      prepChecklist: 'Arrive 10 mins early\nBring towel',
+      collateralRequired: false,
+    }),
+  });
+
+  const checkboxes = extractServiceCheckboxes([svcA, svcB], {
+    returnPrefix: 'Return deadline:',
+    collateralLabel: 'ID / Passport collateral required',
+  });
+  assert.deepEqual(
+    checkboxes.map((item) => item.text),
+    [
+      'Arrive 10 mins early',
+      'No oils',
+      'Bring towel',
+      'Return deadline: Return before 1 PM next day',
+      'ID / Passport collateral required',
+    ],
+  );
+
+  const storeCfg = serializeStoreConfig({
+    businessType: 'beauty',
+    onSiteFeeMode: 'distance_tbd',
+    paymentNote: 'Transfer reference not for inquiries',
+  });
+  const notices = extractServiceNotices([svcA, svcB], storeCfg);
+  assert.equal(notices.descriptions.length, 1);
+  assert.equal(notices.rentalNotices[0]?.note, 'Return before 1 PM next day');
+  assert.equal(notices.collateralServices.length, 1);
+  assert.equal(notices.onSiteFeeMode, 'distance_tbd');
+  assert.equal(notices.paymentNote, 'Transfer reference not for inquiries');
 });

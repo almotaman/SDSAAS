@@ -198,6 +198,12 @@ export interface StorefrontCopy {
   rentalReturnLabel: string;
   collateralRequiredLabel: string;
   estimatedPriceNote: string;
+  infoAndNoticesTitle: string;
+  includedAddonsInfoTitle: string;
+  requiredCheckboxesHint: string;
+  hasNoticesBadge: string;
+  optionsAvailableBadge: string;
+  checkAllLabel: string;
 }
 
 const AR_COPY: StorefrontCopy = {
@@ -355,6 +361,12 @@ const AR_COPY: StorefrontCopy = {
   rentalReturnLabel: 'موعد الإرجاع:',
   collateralRequiredLabel: 'يتطلب ضمان (بطاقة أو جواز)',
   estimatedPriceNote: 'السعر النهائي يتحدد حسب التفاصيل والاختيار',
+  infoAndNoticesTitle: 'معلومات وتنبيهات مهمة',
+  includedAddonsInfoTitle: 'الخيارات والإضافات المتاحة',
+  requiredCheckboxesHint: 'علّم على كل نقطة تحت للتأكيد والمواصلة',
+  hasNoticesBadge: 'معلومات وتنبيهات',
+  optionsAvailableBadge: 'خيارات وإضافات',
+  checkAllLabel: 'تحديد الكل',
 };
 
 const EN_COPY: StorefrontCopy = {
@@ -512,6 +524,12 @@ const EN_COPY: StorefrontCopy = {
   rentalReturnLabel: 'Return deadline:',
   collateralRequiredLabel: 'ID / Passport collateral required',
   estimatedPriceNote: 'Final price depends on selected options/details',
+  infoAndNoticesTitle: 'Important Info & Notices',
+  includedAddonsInfoTitle: 'Available Options & Add-ons',
+  requiredCheckboxesHint: 'Check each box below to confirm and continue',
+  hasNoticesBadge: 'Info & Notices',
+  optionsAvailableBadge: 'Options & Add-ons',
+  checkAllLabel: 'Check all',
 };
 
 export function getStorefrontCopy(lang: UiLang, storeConfigRaw?: string): StorefrontCopy {

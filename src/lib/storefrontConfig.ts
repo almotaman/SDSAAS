@@ -542,3 +542,124 @@ export function computeConfiguredBookingQuote(input: {
     combinedBufferMinutes,
   };
 }
+
+export interface ServiceCheckboxItem {
+  id: string;
+  serviceId: string;
+  serviceTitle: string;
+  text: string;
+  kind: 'prep' | 'rental_return' | 'collateral';
+}
+
+export function splitPrepChecklistLines(raw: string | undefined | null): string[] {
+  if (!raw || typeof raw !== 'string') return [];
+  return raw
+    .split(/\r?\n/)
+    .map((line) => line.replace(/^[\s•\-*✓✔⚠️▪︎●]+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 12);
+}
+
+export function extractServiceCheckboxes(
+  services: Service[],
+  options?: { returnPrefix?: string; collateralLabel?: string },
+): ServiceCheckboxItem[] {
+  const items: ServiceCheckboxItem[] = [];
+  const seenPrep = new Set<string>();
+  let hasReturn = false;
+  let hasCollateral = false;
+  const returnNotes: string[] = [];
+  const rentalTitles: string[] = [];
+
+  for (const service of services) {
+    const cfg = parseServiceConfig(service.serviceConfig);
+    const prepLines = splitPrepChecklistLines(cfg.prepChecklist);
+    prepLines.forEach((line, idx) => {
+      const key = line.toLowerCase();
+      if (seenPrep.has(key)) return;
+      seenPrep.add(key);
+      items.push({
+        id: `prep:${service.$id}:${idx}`,
+        serviceId: service.$id,
+        serviceTitle: service.title,
+        text: line,
+        kind: 'prep',
+      });
+    });
+
+    if (cfg.rentalReturnNote) {
+      hasReturn = true;
+      if (!returnNotes.includes(cfg.rentalReturnNote)) {
+        returnNotes.push(cfg.rentalReturnNote);
+      }
+      rentalTitles.push(service.title);
+    }
+    if (cfg.collateralRequired) {
+      hasCollateral = true;
+    }
+  }
+
+  if (hasReturn && returnNotes.length > 0) {
+    items.push({
+      id: 'rental_return_confirm',
+      serviceId: services[0]?.$id ?? 'rental',
+      serviceTitle: rentalTitles.join(', '),
+      text: `${options?.returnPrefix ? `${options.returnPrefix} ` : ''}${returnNotes.join(' · ')}`,
+      kind: 'rental_return',
+    });
+  }
+
+  if (hasCollateral) {
+    items.push({
+      id: 'rental_collateral_confirm',
+      serviceId: services[0]?.$id ?? 'collateral',
+      serviceTitle: '',
+      text: options?.collateralLabel || 'ID / Passport collateral required on pickup',
+      kind: 'collateral',
+    });
+  }
+
+  return items;
+}
+
+export interface ExtractedServiceNotices {
+  descriptions: Array<{ serviceId: string; serviceTitle: string; description: string }>;
+  rentalNotices: Array<{ serviceId: string; serviceTitle: string; note: string }>;
+  collateralServices: Array<{ serviceId: string; serviceTitle: string }>;
+  paymentNote: string;
+  onSiteFeeMode: OnSiteFeeMode;
+  onSiteFeeAmount: number;
+}
+
+export function extractServiceNotices(
+  services: Service[],
+  storeConfigRaw?: string | null,
+): ExtractedServiceNotices {
+  const storeCfg = parseStoreConfig(storeConfigRaw);
+  const descriptions: ExtractedServiceNotices['descriptions'] = [];
+  const rentalNotices: ExtractedServiceNotices['rentalNotices'] = [];
+  const collateralServices: ExtractedServiceNotices['collateralServices'] = [];
+
+  for (const service of services) {
+    const cleanDesc = (service.description ?? '').trim();
+    if (cleanDesc) {
+      descriptions.push({ serviceId: service.$id, serviceTitle: service.title, description: cleanDesc });
+    }
+    const cfg = parseServiceConfig(service.serviceConfig);
+    if (cfg.rentalReturnNote) {
+      rentalNotices.push({ serviceId: service.$id, serviceTitle: service.title, note: cfg.rentalReturnNote });
+    }
+    if (cfg.collateralRequired) {
+      collateralServices.push({ serviceId: service.$id, serviceTitle: service.title });
+    }
+  }
+
+  return {
+    descriptions,
+    rentalNotices,
+    collateralServices,
+    paymentNote: storeCfg.paymentNote,
+    onSiteFeeMode: storeCfg.onSiteFeeMode,
+    onSiteFeeAmount: storeCfg.onSiteFeeAmount,
+  };
+}

@@ -14,7 +14,11 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
-import { ServiceCustomizers, ServiceRequirementsPanel } from '@/components/ServiceOptionsPanel';
+import {
+  ServiceCustomizers,
+  ServiceNoticesPanel,
+  ServiceRequirementsPanel,
+} from '@/components/ServiceOptionsPanel';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import type { BookingProgressStep } from '@/lib/bookingProgress';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
@@ -34,6 +38,7 @@ import {
 } from '@/lib/multiServiceBooking';
 import {
   computeConfiguredBookingQuote,
+  extractServiceCheckboxes,
   parseServiceConfig,
   parseStoreConfig,
   type ServiceItemSelectionInput,
@@ -230,10 +235,8 @@ export default function BookingDrawer({
       return;
     }
 
-    const requiredChecklists = selectedServices
-      .map((svc) => parseServiceConfig(svc.serviceConfig).prepChecklist)
-      .filter(Boolean);
-    if (requiredChecklists.length > 0 && !policyAccepted) {
+    const requiredCheckboxes = extractServiceCheckboxes(selectedServices);
+    if (requiredCheckboxes.length > 0 && !policyAccepted) {
       setError(t.errMissingChecklist);
       return;
     }
@@ -662,6 +665,11 @@ export default function BookingDrawer({
                       {formatDurationLabel(quote.totalDurationMinutes)}
                       {quote.combinedBufferMinutes > 0 ? ` · +${quote.combinedBufferMinutes}m ${t.prepWord}` : ''}
                     </p>
+                    {selectedServices.length === 1 && selectedServices[0].description && (
+                      <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-stone-600">
+                        {selectedServices[0].description}
+                      </p>
+                    )}
                   </div>
                   <p className="shrink-0 text-end text-sm font-semibold">
                     {formatCurrency(quote.totalPrice, activeCurrency)}
@@ -729,6 +737,17 @@ export default function BookingDrawer({
                         return { ...prev, [svcId]: next };
                       })
                     }
+                  />
+                </div>
+
+                <div className="mt-3">
+                  <ServiceNoticesPanel
+                    services={selectedServices}
+                    storeConfigRaw={provider.storeConfig}
+                    currency={activeCurrency}
+                    t={t}
+                    showDescriptions={false}
+                    includePaymentNote={false}
                   />
                 </div>
 

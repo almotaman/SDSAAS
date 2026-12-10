@@ -14,6 +14,15 @@ import {
   serviceDepositLines,
   servicePriceLines,
 } from '@/lib/currencyPricing';
+import {
+  extractServiceCheckboxes,
+  parseServiceConfig,
+} from '@/lib/storefrontConfig';
+import { getStorefrontCopy } from '@/lib/storefrontI18n';
+import {
+  ServiceAddonsOverview,
+  ServiceNoticesPanel,
+} from '@/components/ServiceOptionsPanel';
 
 function slugify(value: string): string {
   return value
@@ -71,6 +80,13 @@ export default async function ServiceDetailPage({
   const workingDays = workingDaysLabel(provider.workingDays ?? []);
   const expired = getProviderAccessState(provider).isExpired;
   const prices = servicePriceLines(provider, service);
+  const serviceCfg = parseServiceConfig(service.serviceConfig);
+  const tAr = getStorefrontCopy('ar', provider.storeConfig);
+  const detailCurrency = prices[0]?.currency ?? 'SDG';
+  const detailCheckboxes = extractServiceCheckboxes([service], {
+    returnPrefix: tAr.rentalReturnLabel,
+    collateralLabel: tAr.collateralRequiredLabel,
+  });
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor || '#8b5e68' } as React.CSSProperties}>
@@ -153,6 +169,33 @@ export default async function ServiceDetailPage({
               />
             </div>
           </section>
+
+          <div className="mt-6 space-y-4">
+            <ServiceAddonsOverview
+              service={service}
+              currency={detailCurrency}
+              t={tAr}
+            />
+            <ServiceNoticesPanel
+              services={[service]}
+              storeConfigRaw={provider.storeConfig}
+              currency={detailCurrency}
+              t={tAr}
+              showDescriptions={false}
+              includePaymentNote
+            />
+            {(detailCheckboxes.length > 0 || serviceCfg.intakeQuestions.length > 0) && (
+              <section className="space-y-2 rounded-2xl border border-stone-200 bg-stone-50 p-4 text-xs">
+                <p className="font-bold text-stone-900">✅ {tAr.requiredChecklistTitle}</p>
+                {detailCheckboxes.map((chk) => (
+                  <p key={chk.id} className="text-stone-700">☑️ {chk.text}</p>
+                ))}
+                {serviceCfg.intakeQuestions.map((q) => (
+                  <p key={q} className="text-stone-600">❓ {q}</p>
+                ))}
+              </section>
+            )}
+          </div>
 
           <div className="mt-7">
             <ServiceDetailBooking provider={provider} service={service} specialists={catalog.specialists} />

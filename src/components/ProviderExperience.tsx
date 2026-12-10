@@ -394,21 +394,21 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                   <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{localizedCategory(service.category, lang)}</p>
                   <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
                   <p className="mt-2 min-h-10 whitespace-pre-line text-sm leading-5 text-stone-600">{service.description}</p>
-                  {(svcCfg.rentalReturnNote || svcCfg.collateralRequired || svcCfg.variants.length > 0) && (
+                  {(svcCfg.variants.length > 0 || svcCfg.addons.length > 0 || svcCfg.rentalReturnNote || svcCfg.collateralRequired || svcCfg.prepChecklist || svcCfg.intakeQuestions.length > 0) && (
                     <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
-                      {svcCfg.variants.length > 0 && (
+                      {(svcCfg.variants.length + svcCfg.addons.length) > 0 && (
                         <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
-                          {svcCfg.variants.length} {t.chooseOptionLabel}
+                          🎛️ {svcCfg.variants.length + svcCfg.addons.length} {t.optionsAvailableBadge}
                         </span>
                       )}
-                      {svcCfg.rentalReturnNote && (
+                      {svcCfg.unitLabel && (
+                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                          / {svcCfg.unitLabel}
+                        </span>
+                      )}
+                      {(svcCfg.prepChecklist || svcCfg.rentalReturnNote || svcCfg.collateralRequired || svcCfg.intakeQuestions.length > 0) && (
                         <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
-                          ⏱️ {svcCfg.rentalReturnNote}
-                        </span>
-                      )}
-                      {svcCfg.collateralRequired && (
-                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-900">
-                          🪪 {t.collateralRequiredLabel}
+                          🔔 {t.hasNoticesBadge}
                         </span>
                       )}
                     </div>

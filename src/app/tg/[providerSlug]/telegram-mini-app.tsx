@@ -20,7 +20,12 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
-import { ServiceCustomizers, ServiceRequirementsPanel } from '@/components/ServiceOptionsPanel';
+import {
+  ServiceAddonsOverview,
+  ServiceCustomizers,
+  ServiceNoticesPanel,
+  ServiceRequirementsPanel,
+} from '@/components/ServiceOptionsPanel';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import type { BookingProgressStep } from '@/lib/bookingProgress';
 import {
@@ -31,7 +36,12 @@ import {
   type BookingApiResponse,
 } from '@/lib/bookingStreamClient';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
-import { formatConfiguredServicePrice, formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
+import {
+  formatConfiguredServicePrice,
+  formatCurrency,
+  serviceDepositLines,
+  servicePriceLines,
+} from '@/lib/currencyPricing';
 import {
   computeMultiServiceQuote,
   formatDurationLabel,
@@ -40,6 +50,7 @@ import {
 } from '@/lib/multiServiceBooking';
 import {
   computeConfiguredBookingQuote,
+  extractServiceCheckboxes,
   parseServiceConfig,
   parseStoreConfig,
   type ServiceItemSelectionInput,
@@ -54,11 +65,10 @@ import {
 } from '@/lib/storefrontI18n';
 import { getProviderAccessState } from '@/lib/subscription';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
-import {
-  calculateDepositAmount,
-  type Provider,
-  type Service,
-  type TimeSlotOption,
+import type {
+  Provider,
+  Service,
+  TimeSlotOption,
 } from '@/types/booking';
 
 interface TelegramWebAppApi {
@@ -451,10 +461,8 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
       setError(t.errMissingAddress);
       return;
     }
-    const requiredChecklists = selectedServices
-      .map((svc) => parseServiceConfig(svc.serviceConfig).prepChecklist)
-      .filter(Boolean);
-    if (requiredChecklists.length > 0 && !policyAccepted) {
+    const requiredCheckboxes = extractServiceCheckboxes(selectedServices);
+    if (requiredCheckboxes.length > 0 && !policyAccepted) {
       setError(t.errMissingChecklist);
       return;
     }
@@ -970,16 +978,20 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 {filteredServices.map((entry) => {
                   const isSelected = selectedIds.includes(entry.$id);
                   const isCompared = compareIds.includes(entry.$id);
+                  const svcCfg = parseServiceConfig(entry.serviceConfig);
+                  const optionsCount = svcCfg.variants.length + svcCfg.addons.length;
+                  const hasNotices = Boolean(
+                    svcCfg.prepChecklist ||
+                      svcCfg.rentalReturnNote ||
+                      svcCfg.collateralRequired ||
+                      svcCfg.intakeQuestions.length > 0,
+                  );
                   const prices = servicePriceLines(provider, entry);
                   const preferredLine = prices.find((line) => line.currency === currency) ?? prices[0];
-                  const deposit = preferredLine
-                    ? Math.min(
-                        preferredLine.amount,
-                        entry.depositAmount > 0
-                          ? entry.depositAmount
-                          : calculateDepositAmount(preferredLine.amount, provider.depositPercent),
-                      )
-                    : 0;
+                  const depositLines = serviceDepositLines(provider, entry);
+                  const preferredDeposit =
+                    depositLines.find((line) => line.currency === preferredLine?.currency) ?? depositLines[0];
+                  const deposit = preferredDeposit?.amount ?? 0;
 
                   return (
                     <article
@@ -1029,6 +1041,32 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                               <Check size={13} />
                             </span>
                           </div>
+
+                          {entry.description && (
+                            <p className="mt-1 line-clamp-2 text-xs leading-5 text-stone-600">
+                              {entry.description}
+                            </p>
+                          )}
+
+                          {(optionsCount > 0 || hasNotices || svcCfg.unitLabel) && (
+                            <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                              {optionsCount > 0 && (
+                                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                  🎛️ {optionsCount} {t.optionsAvailableBadge}
+                                </span>
+                              )}
+                              {svcCfg.unitLabel && (
+                                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                  / {svcCfg.unitLabel}
+                                </span>
+                              )}
+                              {hasNotices && (
+                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
+                                  🔔 {t.hasNoticesBadge}
+                                </span>
+                              )}
+                            </div>
+                          )}
 
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -1109,13 +1147,18 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     const line = servicePriceLines(provider, entry).find((item) => item.currency === activeCurrency)
                       ?? servicePriceLines(provider, entry)[0];
                     return (
-                      <li key={entry.$id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                      <li key={entry.$id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-stone-900">{entry.title}</p>
                           <p className="text-xs text-stone-500">
                             {formatDurationLabel(entry.durationMinutes)}
                             {line ? ` · ${formatCurrency(line.amount, line.currency)}` : ''}
                           </p>
+                          {entry.description && (
+                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-4 text-stone-500">
+                              {entry.description}
+                            </p>
+                          )}
                         </div>
                         <button
                           type="button"
@@ -1171,6 +1214,15 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   />
                 </div>
               </div>
+
+              <ServiceNoticesPanel
+                services={selectedServices}
+                storeConfigRaw={provider.storeConfig}
+                currency={activeCurrency}
+                t={t}
+                showDescriptions={false}
+                includePaymentNote
+              />
 
               {/* Specialist Preference */}
               <div className="rounded-2xl bg-white p-4 shadow-sm">
@@ -1853,7 +1905,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             role="dialog"
             aria-modal="true"
             aria-label={detailService.title}
-            className="relative z-10 w-full max-w-lg rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
+            className="relative z-10 max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -1880,7 +1932,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 className="mt-3 max-h-48 w-full rounded-2xl object-cover"
               />
             )}
-            <p className="mt-3 text-sm leading-6 text-stone-600">
+            <p className="mt-3 whitespace-pre-line text-sm leading-6 text-stone-600">
               {detailService.description || t.personalizedFallback}
             </p>
             <div className="mt-4 space-y-1.5 rounded-2xl bg-stone-50 p-3.5 text-xs">
@@ -1891,22 +1943,55 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   {detailService.bufferMinutes > 0 ? ` (+${detailService.bufferMinutes}m ${t.prepWord})` : ''}
                 </b>
               </p>
-              {servicePriceLines(provider, detailService).map((line) => {
-                const dep = Math.min(
-                  line.amount,
-                  detailService.depositAmount > 0
-                    ? detailService.depositAmount
-                    : calculateDepositAmount(line.amount, provider.depositPercent),
-                );
+              {(() => {
+                const depositLines = serviceDepositLines(provider, detailService);
+                return servicePriceLines(provider, detailService).map((line, idx) => {
+                  const dep = depositLines[idx]?.amount ?? depositLines[0]?.amount ?? 0;
+                  return (
+                    <p key={line.currency} className="flex justify-between">
+                      <span className="text-stone-500">{line.currency}</span>
+                      <b>
+                        {formatCurrency(line.amount, line.currency)} ({t.depositLabel} {formatCurrency(dep, line.currency)})
+                      </b>
+                    </p>
+                  );
+                });
+              })()}
+            </div>
+
+            <div className="mt-3 space-y-3">
+              <ServiceAddonsOverview
+                service={detailService}
+                currency={currency}
+                t={t}
+              />
+              <ServiceNoticesPanel
+                services={[detailService]}
+                storeConfigRaw={provider.storeConfig}
+                currency={currency}
+                t={t}
+                showDescriptions={false}
+                includePaymentNote
+              />
+              {(() => {
+                const previewChecks = extractServiceCheckboxes([detailService], {
+                  returnPrefix: t.rentalReturnLabel,
+                  collateralLabel: t.collateralRequiredLabel,
+                });
+                const previewQuestions = parseServiceConfig(detailService.serviceConfig).intakeQuestions;
+                if (previewChecks.length === 0 && previewQuestions.length === 0) return null;
                 return (
-                  <p key={line.currency} className="flex justify-between">
-                    <span className="text-stone-500">{line.currency}</span>
-                    <b>
-                      {formatCurrency(line.amount, line.currency)} ({t.depositLabel} {formatCurrency(dep, line.currency)})
-                    </b>
-                  </p>
+                  <div className="space-y-1.5 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs">
+                    <p className="font-bold text-stone-900">✅ {t.requiredChecklistTitle}</p>
+                    {previewChecks.map((chk) => (
+                      <p key={chk.id} className="text-stone-700">☑️ {chk.text}</p>
+                    ))}
+                    {previewQuestions.map((q) => (
+                      <p key={q} className="text-stone-600">❓ {q}</p>
+                    ))}
+                  </div>
                 );
-              })}
+              })()}
             </div>
             <button
               type="button"
@@ -1986,17 +2071,9 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       <th className="p-2.5 font-medium text-stone-500">{t.compareDeposit}</th>
                       {comparedServices.map((entry) => (
                         <td key={entry.$id} className="p-2.5">
-                          {servicePriceLines(provider, entry).map((line) => (
+                          {serviceDepositLines(provider, entry).map((line) => (
                             <span key={line.currency} className="block">
-                              {formatCurrency(
-                                Math.min(
-                                  line.amount,
-                                  entry.depositAmount > 0
-                                    ? entry.depositAmount
-                                    : calculateDepositAmount(line.amount, provider.depositPercent),
-                                ),
-                                line.currency,
-                              )}
+                              {formatCurrency(line.amount, line.currency)}
                             </span>
                           ))}
                         </td>
