@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } from '@/lib/adminAuth';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { buildReceiptDownloadFilename } from '@/lib/adminReceipts';
 import { SAFE_IMAGE_MIME_SET, normalizeClaimedMime } from '@/lib/fileSecurity';
 import type { Booking } from '@/types/booking';
 import type { Models } from 'node-appwrite';
@@ -48,13 +49,15 @@ export async function GET(
     if (!(SAFE_IMAGE_MIME_SET.has(mimeType) || mimeType === 'application/pdf')) {
       return NextResponse.json({ error: 'The attached file is not a supported image or PDF receipt.' }, { status: 415 });
     }
-    const contents = mimeType === 'application/pdf'
+    const downloadMode = new URL(request.url).searchParams.get('download') === '1';
+    const contents = downloadMode || mimeType === 'application/pdf'
       ? await storage.getFileDownload(receiptsBucketId, fileId)
       : await storage.getFileView(receiptsBucketId, fileId);
+    const filename = buildReceiptDownloadFilename(booking, mimeType);
     return new Response(contents, {
       headers: {
         'Content-Type': mimeType,
-        'Content-Disposition': 'inline',
+        'Content-Disposition': downloadMode ? `attachment; filename="${filename}"` : `inline; filename="${filename}"`,
         'Cache-Control': 'private, no-store',
         'X-Content-Type-Options': 'nosniff',
         'Content-Security-Policy': "default-src 'none'; sandbox",

@@ -5,9 +5,10 @@ import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
-import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, QrCode, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, QrCode, ReceiptText, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
+import { classifyReceiptOutcome } from '@/lib/adminReceipts';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { formatConfiguredDepositPrice, formatConfiguredServiceAllPrices, formatCurrency } from '@/lib/currencyPricing';
@@ -29,9 +30,10 @@ const AdminBilling = dynamic(() => import('@/components/AdminBillingV2'), { ssr:
 const AdminServiceEditor = dynamic(() => import('@/components/AdminServiceEditor'), { ssr: false });
 const BookingQrScanner = dynamic(() => import('@/components/BookingQrScanner'), { ssr: false });
 const AdminTeam = dynamic(() => import('@/components/AdminTeam'), { ssr: false });
+const AdminReceipts = dynamic(() => import('@/components/AdminReceipts'), { ssr: false });
 const AdminTelegramBotSettings = dynamic(() => import('@/components/AdminTelegramBotSettings'), { ssr: false });
 
-type AdminTab = 'bookings' | 'services' | 'portfolio' | 'settings' | 'billing' | 'team';
+type AdminTab = 'bookings' | 'receipts' | 'services' | 'portfolio' | 'settings' | 'billing' | 'team';
 interface AdminUser { $id: string; email: string; name: string }
 interface DashboardState {
   user: AdminUser;
@@ -756,6 +758,7 @@ export default function AdminDashboardPage() {
   const isAr = lang === 'ar';
   const tabs: { value: AdminTab; label: string; icon: typeof CalendarDays }[] = [
     { value: 'bookings', label: isAr ? 'المواعيد والحجوزات' : 'Schedule', icon: CalendarDays },
+    { value: 'receipts', label: isAr ? 'الإيصالات' : 'Receipts', icon: ReceiptText },
     { value: 'services', label: isAr ? 'الخدمات والأسعار' : 'Services & Pricing', icon: Scissors },
     { value: 'portfolio', label: isAr ? 'صور الأعمال' : 'Photos', icon: Images },
     { value: 'settings', label: isAr ? 'المتجر والدفع' : 'Shop & Pay', icon: Store },
@@ -827,7 +830,7 @@ export default function AdminDashboardPage() {
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8">
-        <nav className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-6" aria-label="Business dashboard sections">
+        <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Business dashboard sections">
           {tabs.map((entry) => (
             <button key={entry.value} type="button" onClick={() => { setTab(entry.value); setError(''); setNotice(''); }}
               className={`flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center text-xs font-bold sm:min-h-20 sm:text-sm ${tab === entry.value ? 'border-ink bg-ink text-white shadow-md' : 'border-stone-200 bg-white text-stone-700'}`}>
@@ -945,6 +948,7 @@ export default function AdminDashboardPage() {
         )}
         {tab === 'billing' && <AdminBilling provider={data.provider} onUpdated={provider=>setData(current=>current?{...current,provider}:current)} />}
         {tab === 'team' && <AdminTeam />}
+        {tab === 'receipts' && <AdminReceipts lang={lang} onBookingMutated={refreshScheduleSilently} />}
         {(error || notice) && (
           <div className="fixed bottom-6 right-6 z-50 flex w-[min(28rem,calc(100vw-3rem))] flex-col gap-2">
             {error && (
@@ -1987,14 +1991,25 @@ function BookingDetails({
           </div>
           {(booking.aiVerificationNote || booking.depositStatus === 'verified') && (() => {
             const rawNote = booking.aiVerificationNote?.trim() ?? '';
-            const isRejected = rawNote.startsWith('AI_REJECTED:');
-            const isUnverified = rawNote.startsWith('AI_UNVERIFIED:');
-            const isReview = rawNote.startsWith('AI_REVIEW:') || (booking.bookingStatus === 'pending' && !rawNote.startsWith('AI_APPROVED:') && !isRejected && !isUnverified && booking.depositStatus !== 'verified');
-            const note = rawNote.replace(/^AI_(?:APPROVED|REJECTED|REVIEW|UNVERIFIED):\s*/i, '');
+            const outcome = classifyReceiptOutcome(booking);
+            const note = rawNote.replace(/^(?:AI|MANUAL)_(?:APPROVED|REJECTED|REVIEW|UNVERIFIED):\s*/i, '');
+            const badgeLabel =
+              outcome === 'ai_approved'
+                ? 'AI Approved'
+                : outcome === 'manual_approved'
+                  ? 'Manually Approved'
+                  : outcome === 'rejected'
+                    ? rawNote.startsWith('MANUAL_REJECTED:')
+                      ? 'Rejected by Owner'
+                      : 'AI Rejected — Receipt Not Accepted'
+                    : rawNote.startsWith('AI_UNVERIFIED:')
+                      ? 'Not Verified — Clearer Receipt Needed'
+                      : 'Manual Review';
+            const isWarning = outcome === 'rejected' || outcome === 'pending_review';
             return (
-              <div className={`mt-3 rounded-xl border p-3 ${isRejected || isReview || isUnverified ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
-                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${isRejected || isReview || isUnverified ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
-                  {isRejected ? 'AI Rejected — Receipt Not Accepted' : isReview ? 'Manual Review' : isUnverified ? 'Not Verified — Clearer Receipt Needed' : 'AI Approved'}
+              <div className={`mt-3 rounded-xl border p-3 ${isWarning ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
+                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${isWarning ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
+                  {badgeLabel}
                 </span>
                 {note && <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{note}</p>}
               </div>
@@ -2033,14 +2048,23 @@ function BookingDetails({
                 />
               )}
               {receiptPreview && (
-                <a
-                  href={receiptPreview.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-3 inline-flex min-h-10 items-center justify-center rounded-full border border-stone-300 px-4 text-xs font-semibold transition hover:bg-stone-50"
-                >
-                  View Full Size / Open in New Tab
-                </a>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <a
+                    href={receiptPreview.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex min-h-10 items-center justify-center rounded-full border border-stone-300 px-4 text-xs font-semibold transition hover:bg-stone-50"
+                  >
+                    View Full Size
+                  </a>
+                  <a
+                    href={receiptPreview.url}
+                    download={`zahya-receipt-${booking.bookingDate}-${booking.depositTransactionRef || booking.$id}.${receiptPreview.isImage ? 'jpg' : 'pdf'}`}
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold text-white transition hover:bg-stone-800"
+                  >
+                    <Download size={13} /> Download Receipt
+                  </a>
+                </div>
               )}
             </div>
           )}

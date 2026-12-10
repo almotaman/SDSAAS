@@ -25,9 +25,16 @@ export async function PATCH(
         return NextResponse.json({ error: 'Choose a valid deposit status.' }, { status: 400 });
       }
       data.depositStatus = body.depositStatus as DepositStatus;
-      if (data.depositStatus === 'verified' && (!existing.qrToken || existing.qrStatus !== 'active')) {
-        data.qrToken = crypto.randomUUID();
-        data.qrStatus = 'active';
+      if (data.depositStatus === 'verified') {
+        if (!existing.qrToken || existing.qrStatus !== 'active') {
+          data.qrToken = crypto.randomUUID();
+          data.qrStatus = 'active';
+        }
+        if (!(existing.aiVerificationNote ?? '').trim().startsWith('AI_APPROVED:')) {
+          data.aiVerificationNote = 'MANUAL_APPROVED: Approved manually by business owner.';
+        }
+      } else if (data.depositStatus === 'unpaid' && existing.depositReceiptUrl) {
+        data.aiVerificationNote = 'MANUAL_REJECTED: Rejected manually by business owner.';
       }
     }
     if (body.bookingStatus !== undefined) {

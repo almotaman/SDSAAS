@@ -273,6 +273,9 @@ export async function POST(
           depositStatus: 'verified',
           qrToken: booking.qrToken || crypto.randomUUID(),
           qrStatus: 'active',
+          ...(!(booking.aiVerificationNote ?? '').trim().startsWith('AI_APPROVED:')
+            ? { aiVerificationNote: 'MANUAL_APPROVED: Approved manually by owner via Telegram Ops.' }
+            : {}),
         },
       });
       if (booking.telegramChatId && provider.telegramBotToken && service) {

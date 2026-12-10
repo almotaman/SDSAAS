@@ -56,6 +56,9 @@ export async function PATCH(
       patch.depositStatus = 'verified';
       patch.qrToken = existing.qrToken || crypto.randomUUID();
       patch.qrStatus = 'active';
+      if (!(existing.aiVerificationNote ?? '').trim().startsWith('AI_APPROVED:')) {
+        patch.aiVerificationNote = 'MANUAL_APPROVED: Approved manually by owner via Ops Mini App.';
+      }
     } else if (action === 'reject') {
       patch.bookingStatus = 'pending';
       patch.depositStatus = 'unpaid';
