@@ -16,9 +16,11 @@ import { validateUploadedMedia } from '@/lib/fileSecurity';
 import {
   buildInstagramDateQuickReplies,
   buildInstagramServiceCarousel,
+  buildInstagramServiceQuickReplies,
   buildInstagramSlotQuickReplies,
   makeInstagramDedupRowId,
   makeInstagramSessionRowId,
+  matchInstagramServiceSelection,
   parseInstagramWebhookEvents,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
@@ -261,6 +263,7 @@ async function sendServicesCarouselOrMenu(
   provider: Provider & Models.Row,
   senderId: string,
   services: Service[],
+  publicOrigin?: string,
 ): Promise<void> {
   const target = buildInstagramSendTarget(provider);
   const activeServices = services.filter((s) => s.isActive);
@@ -279,16 +282,24 @@ async function sendServicesCarouselOrMenu(
     `أهلاً بك في ${provider.name}! 👋\nاختار الخدمة اللي عايز تحجزها 👇\nWelcome to ${provider.name}! Pick a service below:`,
   );
 
-  const carousel = buildInstagramServiceCarousel(provider, activeServices);
+  const carousel = buildInstagramServiceCarousel(provider, activeServices, publicOrigin);
+  const quickReplies = buildInstagramServiceQuickReplies(activeServices);
+  let carouselSent = false;
   try {
     await sendInstagramGenericCarousel(target, senderId, carousel);
+    carouselSent = true;
   } catch {
-    // Text fallback if image URLs or template limits trigger Meta rejection on a specific service card.
-    const quickReplies = activeServices.slice(0, 13).map((svc, idx) => ({
-      content_type: 'text' as const,
-      title: `${idx + 1}. ${svc.title}`.slice(0, 20),
-      payload: `IG_SVC:${svc.$id}`,
-    }));
+    // Fallback below handles sending quick replies without card images.
+  }
+
+  if (carouselSent) {
+    await sendInstagramQuickReplies(
+      target,
+      senderId,
+      '👇 اضغط على اسم الخدمة للحجز السريع:\n👇 Tap the service name below to book:',
+      quickReplies,
+    ).catch(() => {});
+  } else {
     const listText = activeServices
       .slice(0, 10)
       .map((svc, idx) => `${idx + 1}. ${svc.title} (${formatDurationLabel(svc.durationMinutes)})`)
@@ -349,7 +360,7 @@ async function handleReceiptImageMessage(input: {
       return;
     }
 
-    await sendServicesCarouselOrMenu(provider, event.senderId, services);
+    await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
     await saveSession(provider.$id, event.senderId, 'service', {});
     return;
   }
@@ -559,19 +570,21 @@ async function handleInstagramEvent(
     );
 
   if (isGreetingOrReset || (session.step === 'idle' && !payload)) {
-    await sendServicesCarouselOrMenu(provider, event.senderId, services);
+    await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
     await saveSession(provider.$id, event.senderId, 'service', {});
     return;
   }
 
   // Step 1 -> Service selected
-  if (payload.startsWith('IG_SVC:') || (session.step === 'service' && /^\d+$/.test(text))) {
-    const targetService = payload.startsWith('IG_SVC:')
-      ? services.find((s) => s.$id === payload.slice('IG_SVC:'.length))
-      : services[Number(text) - 1];
-
-    if (!targetService || !targetService.isActive) {
-      await sendServicesCarouselOrMenu(provider, event.senderId, services);
+  const matchedService = matchInstagramServiceSelection(
+    services,
+    payload,
+    text,
+    session.step === 'service',
+  );
+  if (payload.startsWith('IG_SVC:') || matchedService) {
+    if (!matchedService || !matchedService.isActive) {
+      await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
       await saveSession(provider.$id, event.senderId, 'service', {});
       return;
     }
@@ -587,12 +600,12 @@ async function handleInstagramEvent(
       return;
     }
 
-    const nextState: InstagramDmSessionState = { selectedServiceId: targetService.$id };
+    const nextState: InstagramDmSessionState = { selectedServiceId: matchedService.$id };
     await saveSession(provider.$id, event.senderId, 'date', nextState);
     await sendInstagramQuickReplies(
       token,
       event.senderId,
-      `ممتاز! اخترت: ${targetService.title} ✅\nاختار اليوم المناسب لك 📅\nPicked: ${targetService.title}. Choose a day:`,
+      `ممتاز! اخترت: ${matchedService.title} ✅\nاختار اليوم المناسب لك 📅\nPicked: ${matchedService.title}. Choose a day:`,
       buildInstagramDateQuickReplies(openDates),
     );
     return;
@@ -603,7 +616,7 @@ async function handleInstagramEvent(
     const pickedDate = payload.startsWith('IG_DATE:') ? payload.slice('IG_DATE:'.length) : text;
     const service = services.find((s) => s.$id === session.state.selectedServiceId);
     if (!service || !/^\d{4}-\d{2}-\d{2}$/.test(pickedDate) || pickedDate < cairoToday()) {
-      await sendServicesCarouselOrMenu(provider, event.senderId, services);
+      await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
       await saveSession(provider.$id, event.senderId, 'service', {});
       return;
     }
@@ -649,7 +662,7 @@ async function handleInstagramEvent(
     const service = services.find((s) => s.$id === session.state.selectedServiceId);
     const bookingDate = session.state.bookingDate;
     if (!service || !bookingDate) {
-      await sendServicesCarouselOrMenu(provider, event.senderId, services);
+      await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
       await saveSession(provider.$id, event.senderId, 'service', {});
       return;
     }
@@ -787,7 +800,7 @@ async function handleInstagramEvent(
     const startTime = session.state.startTime;
     const clientName = session.state.clientName?.trim();
     if (!service || !bookingDate || !startTime || !clientName) {
-      await sendServicesCarouselOrMenu(provider, event.senderId, services);
+      await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
       await saveSession(provider.$id, event.senderId, 'service', {});
       return;
     }
@@ -916,7 +929,7 @@ async function handleInstagramEvent(
     return;
   }
 
-  await sendServicesCarouselOrMenu(provider, event.senderId, services);
+  await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
   await saveSession(provider.$id, event.senderId, 'service', {});
 }
 
@@ -966,6 +979,19 @@ export async function POST(request: Request) {
     process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
     new URL(request.url).origin;
   const events = parseInstagramWebhookEvents(parsedBody);
+  const rootObj = parsedBody && typeof parsedBody === 'object' ? (parsedBody as { object?: unknown; entry?: unknown[] }) : null;
+
+  console.info('[instagram-webhook] received', {
+    object: rootObj?.object ?? null,
+    entryCount: Array.isArray(rootObj?.entry) ? rootObj.entry.length : 0,
+    parsedCount: events.length,
+    kinds: events.map((ev) => ({
+      hasPostback: Boolean(ev.postbackPayload),
+      hasQuickReply: Boolean(ev.quickReplyPayload),
+      hasText: Boolean(ev.text),
+      imageCount: ev.imageUrls.length,
+    })),
+  });
 
   for (const event of events) {
     await handleInstagramEvent(event, publicOrigin).catch((error) => {

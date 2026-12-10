@@ -6,12 +6,14 @@ import {
   buildInstagramAuthorizeUrl,
   buildInstagramDateQuickReplies,
   buildInstagramServiceCarousel,
+  buildInstagramServiceQuickReplies,
   buildInstagramSlotQuickReplies,
   createInstagramOAuthStateToken,
   findProviderByInstagramAccountId,
   isAllowedMetaMediaUrl,
   makeInstagramDedupRowId,
   makeInstagramSessionRowId,
+  matchInstagramServiceSelection,
   parseInstagramWebhookEvents,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
@@ -111,18 +113,34 @@ test('parses DM events, drops echoes, checks CDN URLs, and builds deterministic 
           },
           {
             sender: { id: 'cust_123' },
-            postback: { mid: 'm_post_002', title: 'Select', payload: 'IG_SVC:svc_1' },
+            postback: { mid: 'm_post_002', title: 'Service 1', payload: 'IG_SVC:svc_1' },
+          },
+          {
+            sender: { id: '178414000111222' },
+            message: { mid: 'm_self_003', text: 'ignore self' },
+          },
+        ],
+        changes: [
+          {
+            field: 'messaging_postbacks',
+            value: {
+              sender: { id: 'cust_456' },
+              recipient: { id: '178414000111222' },
+              postback: { mid: 'm_chg_004', title: 'Hair Styling', payload: 'IG_SVC:svc_2' },
+            },
           },
         ],
       },
     ],
   });
 
-  assert.equal(events.length, 2);
+  assert.equal(events.length, 3);
   assert.equal(events[0].accountId, '178414000111222');
   assert.equal(events[0].mid, 'm_real_001');
   assert.deepEqual(events[0].imageUrls, ['https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=123']);
   assert.equal(events[1].postbackPayload, 'IG_SVC:svc_1');
+  assert.equal(events[2].senderId, 'cust_456');
+  assert.equal(events[2].postbackPayload, 'IG_SVC:svc_2');
 
   assert.equal(makeInstagramDedupRowId('m_real_001'), makeInstagramDedupRowId('m_real_001'));
   assert.notEqual(makeInstagramDedupRowId('m_real_001'), makeInstagramDedupRowId('m_post_002'));
@@ -219,24 +237,37 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
   const services: Service[] = Array.from({ length: 12 }, (_, idx) => ({
     $id: `svc_${idx + 1}`,
     providerId: provider.$id,
-    title: `Service Very Long Title Name Option #${idx + 1} `.repeat(3),
+    title: idx === 1 ? 'Short Haircut' : `Service Very Long Title Name Option #${idx + 1} `.repeat(3),
     category: 'cat',
     durationMinutes: 60,
     bufferMinutes: 0,
     fullPrice: 500 + idx * 50,
     depositAmount: 100,
     currencyMode: 'EGP',
-    imageUrl: idx === 0 ? 'https://cdn.example.com/img.jpg' : 'http://localhost/bad.png',
+    imageUrl: idx === 0 ? 'https://cdn.example.com/img.jpg' : idx === 1 ? '/api/portfolio-images/file123/' : 'http://localhost/bad.png',
     description: 'Details',
     isActive: true,
   }));
 
-  const carousel = buildInstagramServiceCarousel(provider, services);
+  const carousel = buildInstagramServiceCarousel(provider, services, 'https://www.zahya.tech');
   assert.equal(carousel.length, 10);
   assert.ok(Array.from(carousel[0].title).length <= 80);
   assert.equal(carousel[0].image_url, 'https://cdn.example.com/img.jpg');
-  assert.equal(carousel[1].image_url, undefined);
+  assert.equal(carousel[1].image_url, 'https://www.zahya.tech/api/portfolio-images/file123/');
+  assert.equal(carousel[2].image_url, undefined);
   assert.equal(carousel[0].buttons[0].payload, 'IG_SVC:svc_1');
+  assert.ok(Array.from(carousel[0].buttons[0].title).length <= 20);
+  assert.equal(carousel[1].buttons[0].title, 'Short Haircut');
+
+  const svcQuickReplies = buildInstagramServiceQuickReplies(services);
+  assert.equal(svcQuickReplies.length, 12);
+  assert.equal(svcQuickReplies[1].title, 'Short Haircut');
+  assert.equal(svcQuickReplies[1].payload, 'IG_SVC:svc_2');
+
+  assert.equal(matchInstagramServiceSelection(services, 'IG_SVC:svc_2', '', false)?.$id, 'svc_2');
+  assert.equal(matchInstagramServiceSelection(services, '', carousel[0].buttons[0].title, true)?.$id, 'svc_1');
+  assert.equal(matchInstagramServiceSelection(services, '', 'Short Haircut', true)?.$id, 'svc_2');
+  assert.equal(matchInstagramServiceSelection(services, '', 'Short Haircut', false), undefined);
 
   const dates = buildInstagramDateQuickReplies(
     Array.from({ length: 15 }, (_, i) => ({ dateStr: `2026-12-${11 + i}`, label: `Long Day Label Number ${i}` })),

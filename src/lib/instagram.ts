@@ -220,6 +220,64 @@ export function isAllowedMetaMediaUrl(rawUrl: string): boolean {
   }
 }
 
+function pushNormalizedMetaEvent(
+  events: InstagramWebhookMessagingEvent[],
+  accountId: string,
+  rawMsg: unknown,
+): void {
+  if (!rawMsg || typeof rawMsg !== 'object') return;
+  const msg = rawMsg as {
+    sender?: { id?: string | number };
+    message?: {
+      mid?: string;
+      is_echo?: boolean;
+      text?: string;
+      quick_reply?: { payload?: string };
+      attachments?: Array<{ type?: string; payload?: { url?: string } }>;
+    };
+    postback?: { mid?: string; title?: string; payload?: string };
+  };
+
+  const senderId = msg.sender?.id ? String(msg.sender.id).trim() : '';
+  if (!senderId || senderId === accountId) return;
+
+  const isEcho = Boolean(msg.message?.is_echo);
+  if (isEcho) return;
+
+  const mid =
+    (typeof msg.message?.mid === 'string' && msg.message.mid.trim()) ||
+    (typeof msg.postback?.mid === 'string' && msg.postback.mid.trim()) ||
+    createHash('sha256')
+      .update(JSON.stringify({ accountId, senderId, postback: msg.postback, text: msg.message?.text }))
+      .digest('hex');
+
+  const imageUrls: string[] = [];
+  if (Array.isArray(msg.message?.attachments)) {
+    for (const att of msg.message.attachments) {
+      if (att?.type === 'image' && typeof att.payload?.url === 'string' && isAllowedMetaMediaUrl(att.payload.url)) {
+        imageUrls.push(att.payload.url);
+      }
+    }
+  }
+
+  events.push({
+    accountId,
+    senderId,
+    mid,
+    isEcho,
+    text: typeof msg.message?.text === 'string' ? msg.message.text.trim() : '',
+    quickReplyPayload:
+      typeof msg.message?.quick_reply?.payload === 'string'
+        ? msg.message.quick_reply.payload.trim()
+        : '',
+    postbackPayload:
+      typeof msg.postback?.payload === 'string' ? msg.postback.payload.trim() : '',
+    postbackTitle:
+      typeof msg.postback?.title === 'string' ? msg.postback.title.trim() : '',
+    imageUrls,
+  });
+}
+
 export function parseInstagramWebhookEvents(body: unknown): InstagramWebhookMessagingEvent[] {
   if (!body || typeof body !== 'object') return [];
   const root = body as { object?: unknown; entry?: unknown };
@@ -229,64 +287,24 @@ export function parseInstagramWebhookEvents(body: unknown): InstagramWebhookMess
 
   for (const rawEntry of root.entry) {
     if (!rawEntry || typeof rawEntry !== 'object') continue;
-    const entry = rawEntry as { id?: unknown; messaging?: unknown };
-    const accountId = typeof entry.id === 'string' || typeof entry.id === 'number'
-      ? String(entry.id).trim()
-      : '';
-    if (!accountId || !Array.isArray(entry.messaging)) continue;
+    const entry = rawEntry as { id?: unknown; messaging?: unknown; changes?: unknown };
+    const accountId =
+      typeof entry.id === 'string' || typeof entry.id === 'number' ? String(entry.id).trim() : '';
+    if (!accountId) continue;
 
-    for (const rawMsg of entry.messaging) {
-      if (!rawMsg || typeof rawMsg !== 'object') continue;
-      const msg = rawMsg as {
-        sender?: { id?: string | number };
-        message?: {
-          mid?: string;
-          is_echo?: boolean;
-          text?: string;
-          quick_reply?: { payload?: string };
-          attachments?: Array<{ type?: string; payload?: { url?: string } }>;
-        };
-        postback?: { mid?: string; title?: string; payload?: string };
-      };
-
-      const senderId = msg.sender?.id ? String(msg.sender.id).trim() : '';
-      if (!senderId) continue;
-
-      const isEcho = Boolean(msg.message?.is_echo);
-      if (isEcho) continue;
-
-      const mid =
-        (typeof msg.message?.mid === 'string' && msg.message.mid.trim()) ||
-        (typeof msg.postback?.mid === 'string' && msg.postback.mid.trim()) ||
-        createHash('sha256')
-          .update(JSON.stringify({ accountId, senderId, postback: msg.postback, text: msg.message?.text }))
-          .digest('hex');
-
-      const imageUrls: string[] = [];
-      if (Array.isArray(msg.message?.attachments)) {
-        for (const att of msg.message.attachments) {
-          if (att?.type === 'image' && typeof att.payload?.url === 'string' && isAllowedMetaMediaUrl(att.payload.url)) {
-            imageUrls.push(att.payload.url);
-          }
-        }
+    if (Array.isArray(entry.messaging)) {
+      for (const rawMsg of entry.messaging) {
+        pushNormalizedMetaEvent(events, accountId, rawMsg);
       }
+    }
 
-      events.push({
-        accountId,
-        senderId,
-        mid,
-        isEcho,
-        text: typeof msg.message?.text === 'string' ? msg.message.text.trim() : '',
-        quickReplyPayload:
-          typeof msg.message?.quick_reply?.payload === 'string'
-            ? msg.message.quick_reply.payload.trim()
-            : '',
-        postbackPayload:
-          typeof msg.postback?.payload === 'string' ? msg.postback.payload.trim() : '',
-        postbackTitle:
-          typeof msg.postback?.title === 'string' ? msg.postback.title.trim() : '',
-        imageUrls,
-      });
+    if (Array.isArray(entry.changes)) {
+      for (const rawChange of entry.changes) {
+        if (!rawChange || typeof rawChange !== 'object') continue;
+        const change = rawChange as { field?: unknown; value?: unknown };
+        if (change.field !== 'messages' && change.field !== 'messaging_postbacks') continue;
+        pushNormalizedMetaEvent(events, accountId, change.value);
+      }
     }
   }
 
@@ -299,12 +317,17 @@ function clampText(value: string, max: number): string {
   return chars.length <= max ? clean : `${chars.slice(0, Math.max(1, max - 1)).join('')}…`;
 }
 
-function isValidHttpsImageUrl(raw: string | undefined): string | undefined {
+function isValidHttpsImageUrl(raw: string | undefined, publicOrigin?: string): string | undefined {
   if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
   try {
-    const parsed = new URL(raw.trim());
-    if (parsed.protocol !== 'https:' || parsed.hostname === 'localhost') return undefined;
-    return parsed.toString();
+    const resolved =
+      trimmed.startsWith('/') && publicOrigin
+        ? new URL(trimmed, publicOrigin)
+        : new URL(trimmed);
+    if (resolved.protocol !== 'https:' || resolved.hostname === 'localhost') return undefined;
+    return resolved.toString();
   } catch {
     return undefined;
   }
@@ -324,6 +347,7 @@ export function formatIgServicePriceSummary(provider: Provider, service: Service
 export function buildInstagramServiceCarousel(
   provider: Provider,
   services: Service[],
+  publicOrigin?: string,
 ): InstagramGenericElement[] {
   return services
     .filter((svc) => svc.isActive)
@@ -332,7 +356,7 @@ export function buildInstagramServiceCarousel(
       const priceStr = formatIgServicePriceSummary(provider, svc);
       const mins = Math.max(1, Math.round(svc.durationMinutes));
       const durStr = mins >= 60 && mins % 60 === 0 ? `${mins / 60}h` : `${mins}m`;
-      const imgUrl = isValidHttpsImageUrl(svc.imageUrl);
+      const imgUrl = isValidHttpsImageUrl(svc.imageUrl, publicOrigin);
 
       return {
         title: clampText(svc.title, 80),
@@ -341,12 +365,52 @@ export function buildInstagramServiceCarousel(
         buttons: [
           {
             type: 'postback' as const,
-            title: 'اختار · Select',
+            title: clampText(svc.title, 20),
             payload: `IG_SVC:${svc.$id}`,
           },
         ],
       };
     });
+}
+
+export function buildInstagramServiceQuickReplies(services: Service[]): InstagramQuickReply[] {
+  return services
+    .filter((svc) => svc.isActive)
+    .slice(0, 13)
+    .map((svc) => ({
+      content_type: 'text' as const,
+      title: clampText(svc.title, 20),
+      payload: `IG_SVC:${svc.$id}`,
+    }));
+}
+
+export function matchInstagramServiceSelection(
+  services: Service[],
+  payload: string,
+  text: string,
+  allowTextMatch: boolean,
+): Service | undefined {
+  const active = services.filter((svc) => svc.isActive);
+  if (payload.startsWith('IG_SVC:')) {
+    const id = payload.slice('IG_SVC:'.length).trim();
+    return active.find((svc) => svc.$id === id);
+  }
+  if (!allowTextMatch) return undefined;
+
+  const trimmed = text.trim();
+  if (!trimmed) return undefined;
+  if (/^\d+$/.test(trimmed)) {
+    return active[Number(trimmed) - 1];
+  }
+
+  const normalized = trimmed.replace(/\s+/g, ' ').replace(/…$/, '').toLowerCase();
+  if (!normalized) return undefined;
+
+  return (
+    active.find((svc) => svc.title.replace(/\s+/g, ' ').trim().toLowerCase() === normalized) ??
+    active.find((svc) => clampText(svc.title, 20).replace(/…$/, '').toLowerCase() === normalized) ??
+    active.find((svc) => svc.title.replace(/\s+/g, ' ').trim().toLowerCase().startsWith(normalized))
+  );
 }
 
 export function buildInstagramDateQuickReplies(dates: Array<{ dateStr: string; label: string }>): InstagramQuickReply[] {
