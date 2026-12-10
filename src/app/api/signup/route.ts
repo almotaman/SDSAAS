@@ -4,6 +4,12 @@ import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
 import { resolveBaseProviderSlug } from '@/lib/providerSlug';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { enforceRateLimit } from '@/lib/rateLimit';
+import {
+  BUSINESS_VERTICALS,
+  isBusinessVertical,
+  serializeStoreConfig,
+  type BusinessVertical,
+} from '@/lib/storefrontConfig';
 import type { Provider, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
@@ -12,7 +18,9 @@ export async function POST(request: Request) {
   if (limited) return limited;
 
   try {
-    const { name, email, password, whatsappNumber } = await request.json();
+    const { name, email, password, whatsappNumber, businessType: rawType } = await request.json();
+    const businessType: BusinessVertical = isBusinessVertical(rawType) ? rawType : 'general';
+    const preset = BUSINESS_VERTICALS[businessType];
     if (
       typeof name !== 'string' ||
       name.trim().length < 2 ||
@@ -55,7 +63,7 @@ export async function POST(request: Request) {
         slug,
         ownerEmail: user.email,
         ownerUserId: user.$id,
-        tagline: 'Beauty, styling & rentals',
+        tagline: `${preset.labelEn}`,
         accentColor: '#8f5d75',
         whatsappNumber: whatsappNumber.trim().slice(0, 32),
         studioAddress: '',
@@ -65,23 +73,30 @@ export async function POST(request: Request) {
         openTime: '09:00',
         closeTime: '21:00',
         slotIntervalMinutes: 60,
-        serviceCategories: JSON.stringify(['Makeup', 'Hair', 'Bridal Package', 'Dress Rental', 'Thobe Rental']),
+        serviceCategories: JSON.stringify(preset.categories),
+        storeConfig: serializeStoreConfig({ businessType, onSiteFeeMode: 'none', onSiteFeeAmount: 0, paymentNote: '' }),
         isActive: true,
         subscriptionStatus: 'trialing',
         trialEndsAt: new Date(Date.now() + 14 * 86400000).toISOString(),
       },
     });
-    await Promise.all([
-      { title: 'Makeup Appointment', category: 'Makeup', durationMinutes: 60, fullPrice: 0, description: 'Customize this starter service with your details.' },
-      { title: 'Occasion Dress Rental', category: 'Dress Rental', durationMinutes: 1440, fullPrice: 0, description: 'Add your rental details, price, and availability.' },
-    ].map((service) =>
-      services.tablesDB.createRow<Service & Models.Row>({
-        databaseId: services.databaseId,
-        tableId: 'services',
-        rowId: ID.unique(),
-        data: { providerId: provider.$id, ...service, bufferMinutes: 0, depositAmount: 0, imageUrl: '', isActive: true },
-      }),
-    ));
+    await services.tablesDB.createRow<Service & Models.Row>({
+      databaseId: services.databaseId,
+      tableId: 'services',
+      rowId: ID.unique(),
+      data: {
+        providerId: provider.$id,
+        title: preset.starterServiceTitle,
+        category: preset.categories[0] || 'Appointments',
+        durationMinutes: 60,
+        fullPrice: 0,
+        description: preset.starterServiceDesc,
+        bufferMinutes: 0,
+        depositAmount: 0,
+        imageUrl: '',
+        isActive: true,
+      },
+    });
     revalidateProviderPublicCache(slug);
     return NextResponse.json({ userId: user.$id, slug });
   } catch (error) {

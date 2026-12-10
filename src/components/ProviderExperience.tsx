@@ -27,7 +27,8 @@ import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialL
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
 import { getProviderAccessState } from '@/lib/subscription';
-import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
+import {servicePriceLines,formatCurrency,formatConfiguredServicePrice} from '@/lib/currencyPricing';
+import { parseServiceConfig } from '@/lib/storefrontConfig';
 import {
   calculateDepositAmount,
   type PortfolioItem,
@@ -77,7 +78,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
 
-  const t = useMemo(() => getStorefrontCopy(lang), [lang]);
+  const t = useMemo(() => getStorefrontCopy(lang, provider?.storeConfig), [lang, provider?.storeConfig]);
   const isRtl = lang === 'ar';
 
   useEffect(() => {
@@ -372,6 +373,9 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibleServices.map((service) => {
               const isSelected = selectedIds.includes(service.$id);
+              const svcCfg = parseServiceConfig(service.serviceConfig);
+              const priceLabel = formatConfiguredServicePrice(provider, service, undefined, t.startingFromWord)
+                || servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ');
               return (
               <article
                 key={service.$id}
@@ -403,7 +407,26 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 <div className="px-5 pt-5">
                   <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{localizedCategory(service.category, lang)}</p>
                   <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
-                  <p className="mt-2 min-h-10 text-sm leading-5 text-stone-600">{service.description}</p>
+                  <p className="mt-2 min-h-10 whitespace-pre-line text-sm leading-5 text-stone-600">{service.description}</p>
+                  {(svcCfg.rentalReturnNote || svcCfg.collateralRequired || svcCfg.variants.length > 0) && (
+                    <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                      {svcCfg.variants.length > 0 && (
+                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                          {svcCfg.variants.length} {t.chooseOptionLabel}
+                        </span>
+                      )}
+                      {svcCfg.rentalReturnNote && (
+                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
+                          ⏱️ {svcCfg.rentalReturnNote}
+                        </span>
+                      )}
+                      {svcCfg.collateralRequired && (
+                        <span className="rounded-full bg-rose-50 px-2 py-0.5 text-rose-900">
+                          🪪 {t.collateralRequiredLabel}
+                        </span>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="px-5 pb-5">
                   <div className="mt-4 space-y-1 text-xs text-stone-600">
@@ -415,7 +438,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                     onClick={(event) => event.stopPropagation()}
                     onKeyDown={(event) => event.stopPropagation()}
                   >
-                    <span className="text-sm font-semibold">{servicePriceLines(provider,service).map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</span>
+                    <span className="text-sm font-semibold">{priceLabel}</span>
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}

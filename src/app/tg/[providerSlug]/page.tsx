@@ -68,6 +68,7 @@ export default async function TelegramMiniAppPage({
         'currencyMode',
         'priceEgp',
         'priceSdg',
+        'serviceConfig',
       ]),
     ]),
     listProviderPublicSpecialists(provider.$id),

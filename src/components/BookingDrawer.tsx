@@ -14,6 +14,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
+import { ServiceCustomizers, ServiceRequirementsPanel } from '@/components/ServiceOptionsPanel';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import type { BookingProgressStep } from '@/lib/bookingProgress';
 import { WORKING_HOURS } from '@/lib/bookingSchedule';
@@ -31,6 +32,12 @@ import {
   resolveAvailableCurrencyLines,
   type PublicSpecialist,
 } from '@/lib/multiServiceBooking';
+import {
+  computeConfiguredBookingQuote,
+  parseServiceConfig,
+  parseStoreConfig,
+  type ServiceItemSelectionInput,
+} from '@/lib/storefrontConfig';
 import { getStorefrontCopy, localizedCategory, type UiLang } from '@/lib/storefrontI18n';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import type { Provider, Service, TimeSlotOption } from '@/types/booking';
@@ -72,7 +79,8 @@ export default function BookingDrawer({
   onClose,
   onRemoveService,
 }: BookingDrawerProps) {
-  const t = getStorefrontCopy(lang);
+  const t = getStorefrontCopy(lang, provider.storeConfig);
+  const storeCfg = useMemo(() => parseStoreConfig(provider.storeConfig), [provider.storeConfig]);
   const isRtl = lang === 'ar';
 
   const initialServices = useMemo(
@@ -83,6 +91,10 @@ export default function BookingDrawer({
   useEffect(() => {
     setSelectedServices(initialServices);
   }, [initialServices]);
+
+  const [itemSelections, setItemSelections] = useState<Record<string, ServiceItemSelectionInput>>({});
+  const [intakeAnswers, setIntakeAnswers] = useState<Record<string, string>>({});
+  const [policyAccepted, setPolicyAccepted] = useState(false);
 
   const [date, setDate] = useState(() => getLocalDateString(new Date()));
   const [slots, setSlots] = useState<TimeSlotOption[]>([]);
@@ -115,7 +127,7 @@ export default function BookingDrawer({
     }
   }, [currencyLines, currency]);
 
-  const quote = useMemo(() => {
+  const baseQuote = useMemo(() => {
     if (selectedServices.length === 0) return null;
     const preferred = currencyLines.some((line) => line.currency === currency) ? currency : undefined;
     try {
@@ -124,6 +136,30 @@ export default function BookingDrawer({
       return computeMultiServiceQuote(provider, selectedServices);
     }
   }, [provider, selectedServices, currencyLines, currency]);
+
+  const configuredQuote = useMemo(() => {
+    if (!baseQuote) return null;
+    return computeConfiguredBookingQuote({
+      provider,
+      services: selectedServices,
+      selections: Object.values(itemSelections),
+      currency: baseQuote.currency,
+      locationMode,
+    });
+  }, [baseQuote, provider, selectedServices, itemSelections, locationMode]);
+
+  const quote = baseQuote && configuredQuote
+    ? {
+        ...baseQuote,
+        totalPrice: configuredQuote.totalPrice,
+        maxTotalPrice: configuredQuote.maxTotalPrice,
+        depositRequired: configuredQuote.depositRequired,
+        balanceDue: configuredQuote.balanceDue,
+        onSiteFee: configuredQuote.onSiteFee,
+        distanceFeeTbd: configuredQuote.distanceFeeTbd,
+        hasEstimatedRange: configuredQuote.hasEstimatedRange,
+      }
+    : null;
 
   const serviceIdsKey = selectedServices.map((item) => item.$id).join(',');
   const availableSlots = slots.filter((slot) => slot.available);
@@ -193,6 +229,25 @@ export default function BookingDrawer({
       setError(t.errMissingAddress);
       return;
     }
+
+    const requiredChecklists = selectedServices
+      .map((svc) => parseServiceConfig(svc.serviceConfig).prepChecklist)
+      .filter(Boolean);
+    if (requiredChecklists.length > 0 && !policyAccepted) {
+      setError(t.errMissingChecklist);
+      return;
+    }
+
+    const requiredQuestions = [
+      ...new Set(selectedServices.flatMap((svc) => parseServiceConfig(svc.serviceConfig).intakeQuestions)),
+    ];
+    for (const question of requiredQuestions) {
+      if (!(intakeAnswers[question] ?? '').trim()) {
+        setError(t.errMissingIntake);
+        return;
+      }
+    }
+
     const fileError = validateClientReceiptFile(receiptFile);
     if (fileError) {
       setError(fileError);
@@ -215,6 +270,9 @@ export default function BookingDrawer({
       requestData.set('clientName', clientName);
       requestData.set('clientWhatsapp', clientWhatsapp);
       requestData.set('locationMode', locationMode);
+      requestData.set('itemConfigs', JSON.stringify(selectedServices.map((svc) => itemSelections[svc.$id] ?? { serviceId: svc.$id })));
+      if (requiredQuestions.length > 0) requestData.set('intakeAnswers', JSON.stringify(intakeAnswers));
+      if (policyAccepted) requestData.set('policyAccepted', 'true');
       if (specialistId !== 'any') requestData.set('specialistId', specialistId);
       if (quote.currency) requestData.set('currency', quote.currency);
       if (locationMode === 'home') requestData.set('clientAddress', clientAddress);
@@ -658,11 +716,41 @@ export default function BookingDrawer({
                   </div>
                 )}
 
+                <div className="mt-3">
+                  <ServiceCustomizers
+                    services={selectedServices}
+                    selections={itemSelections}
+                    currency={activeCurrency}
+                    t={t}
+                    onChangeSelection={(svcId, next) =>
+                      setItemSelections((prev) => ({ ...prev, [svcId]: next }))
+                    }
+                  />
+                </div>
+
                 <div className="mt-4 space-y-2 border-t border-stone-100 pt-3 text-xs">
+                  {quote.onSiteFee > 0 && (
+                    <p className="flex justify-between gap-2 text-stone-600">
+                      <span>{t.onSiteFeeLabel}</span>
+                      <span className="text-end font-medium">{formatCurrency(quote.onSiteFee, activeCurrency)}</span>
+                    </p>
+                  )}
+                  {quote.distanceFeeTbd && (
+                    <p className="rounded-xl bg-amber-50 p-2 text-[11px] font-medium text-amber-900">
+                      📌 {t.onSiteFeeTbdNote}
+                    </p>
+                  )}
                   <p className="flex justify-between gap-2">
                     <span className="text-stone-500">{t.subtotal}</span>
-                    <span className="text-end font-medium">{formatCurrency(quote.totalPrice, activeCurrency)}</span>
+                    <span className="text-end font-medium">
+                      {quote.hasEstimatedRange && quote.maxTotalPrice > quote.totalPrice
+                        ? `${formatCurrency(quote.totalPrice, activeCurrency)} – ${formatCurrency(quote.maxTotalPrice, activeCurrency)}`
+                        : `${quote.hasEstimatedRange ? `${t.startingFromWord} ` : ''}${formatCurrency(quote.totalPrice, activeCurrency)}`}
+                    </span>
                   </p>
+                  {quote.hasEstimatedRange && (
+                    <p className="text-[11px] text-stone-500">* {t.estimatedPriceNote}</p>
+                  )}
                   <p className="flex justify-between gap-2">
                     <span className="text-stone-500">{t.depositDueNow}</span>
                     <span className="text-end font-semibold">{formatCurrency(quote.depositRequired, activeCurrency)}</span>
@@ -679,6 +767,11 @@ export default function BookingDrawer({
                     {provider.instapayHandle && <p className="mt-1">InstaPay: <b dir="ltr">{provider.instapayHandle}</b></p>}
                     {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: <b dir="ltr">{provider.vodafoneCashNumber}</b></p>}
                     {provider.bankakAccount && <p className="mt-1">Bankak: <b dir="ltr">{provider.bankakAccount}</b></p>}
+                    {storeCfg.paymentNote && (
+                      <p className="mt-2 whitespace-pre-line rounded-lg bg-white/80 p-2 text-[11px] font-semibold text-amber-900">
+                        ⚠️ {storeCfg.paymentNote}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -846,6 +939,15 @@ export default function BookingDrawer({
                   <p className="mt-1.5 text-[10px] text-stone-500">{t.receiptHelpText}</p>
                 </div>
               )}
+
+              <ServiceRequirementsPanel
+                services={selectedServices}
+                intakeAnswers={intakeAnswers}
+                policyAccepted={policyAccepted}
+                t={t}
+                onChangeIntake={(q, a) => setIntakeAnswers((prev) => ({ ...prev, [q]: a }))}
+                onTogglePolicy={setPolicyAccepted}
+              />
 
               <div>
                 <label htmlFor="booking-notes" className="field-label">{t.prepNotesOptional}</label>

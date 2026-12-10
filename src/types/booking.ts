@@ -56,6 +56,7 @@ export interface Provider extends AppwriteRecord {
   opsOwnerPasscodeHash?: string;
   opsOwnerUnlockedUntil?: string;
   opsOwnerLockState?: string;
+  storeConfig?: string;
 }
 
 export interface Service extends AppwriteRecord {
@@ -72,6 +73,7 @@ export interface Service extends AppwriteRecord {
   imageUrl: string;
   description: string;
   isActive: boolean;
+  serviceConfig?: string;
 }
 
 export interface PortfolioItem extends AppwriteRecord {

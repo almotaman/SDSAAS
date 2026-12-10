@@ -151,6 +151,7 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
         'currencyMode',
         'priceEgp',
         'priceSdg',
+        'serviceConfig',
       ]),
     ]),
     listAllRows<PortfolioItem & Models.Row>(tablesDB, databaseId, 'portfolio_items', [
@@ -202,6 +203,7 @@ export async function listActiveProviders(): Promise<Provider[]> {
         'accentColor',
         'offersHomeService',
         'isActive',
+        'storeConfig',
       ]),
     ],
   );

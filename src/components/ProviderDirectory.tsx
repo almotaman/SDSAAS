@@ -2,6 +2,7 @@
 
 import { ArrowUpRight, LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { BUSINESS_VERTICALS, parseStoreConfig } from '@/lib/storefrontConfig';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import type { Provider } from '@/types/booking';
 
@@ -42,9 +43,9 @@ export default function ProviderDirectory({
     <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
       <div className="mb-6">
         <p className="eyebrow">Find your next appointment</p>
-        <h2 className="section-title">Local beauty, styling &amp; rental providers.</h2>
+        <h2 className="section-title">Local businesses, clinics, studios &amp; rentals.</h2>
         <p className="mt-3 max-w-2xl text-sm leading-6 text-stone-600">
-          Explore each provider’s portfolio and services, then choose an available date and appointment or pickup slot.
+          Explore services, prices, and work examples, then pick an open date and time slot.
         </p>
       </div>
       {loading ? (
@@ -55,7 +56,9 @@ export default function ProviderDirectory({
         <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">No providers are available right now. Please check back soon.</p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {providers.map((provider) => (
+          {providers.map((provider) => {
+            const vertical = BUSINESS_VERTICALS[parseStoreConfig(provider.storeConfig).businessType];
+            return (
             <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
               <div className="flex items-center gap-4">
                 <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
@@ -74,7 +77,9 @@ export default function ProviderDirectory({
                   )}
                 </span>
                 <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{provider.offersHomeService ? 'Studio + home appointments' : 'Studio appointments'}</p>
+                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">
+                    {vertical.emoji} {vertical.labelEn} · {provider.offersHomeService ? 'Location + On-site' : vertical.placeAtEn}
+                  </p>
                   <h3 className="mt-1 truncate font-display text-2xl">{provider.name}</h3>
                   <p className="mt-1 line-clamp-2 text-sm leading-6 text-stone-600">{provider.tagline}</p>
                 </div>
@@ -83,7 +88,7 @@ export default function ProviderDirectory({
                 View services &amp; available slots <ArrowUpRight size={14} />
               </span>
             </a>
-          ))}
+          );})}
         </div>
       )}
     </section>

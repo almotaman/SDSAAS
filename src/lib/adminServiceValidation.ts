@@ -1,3 +1,4 @@
+import { parseServiceConfig, serializeServiceConfig } from '@/lib/storefrontConfig';
 import type { Service } from '@/types/booking';
 type ServiceFields = Pick<
   Service,
@@ -13,6 +14,7 @@ type ServiceFields = Pick<
   | 'currencyMode'
   | 'priceEgp'
   | 'priceSdg'
+  | 'serviceConfig'
 >;
 
 function isText(value: unknown, maximum: number): value is string {
@@ -34,6 +36,16 @@ export function serviceData(body: Record<string, unknown>, creating: boolean): S
     (data as Partial<Service> & {currencyMode?:'EGP'|'SDG'|'BOTH'}).currencyMode = serviceCurrency as 'EGP'|'SDG'|'BOTH';
   }
   for (const key of ['priceEgp','priceSdg'] as const) { const value=body[key]; if(value!==undefined){if(typeof value!=='number'||!Number.isFinite(value)||value<0)return null;(data as Partial<Service>)[key]=value;} }
+  if (body.serviceConfig !== undefined) {
+    try {
+      const rawJson = typeof body.serviceConfig === 'string'
+        ? body.serviceConfig
+        : JSON.stringify(body.serviceConfig);
+      data.serviceConfig = serializeServiceConfig(parseServiceConfig(rawJson));
+    } catch {
+      return null;
+    }
+  }
   const setText = (key: 'title' | 'imageUrl' | 'description', max: number) => {
     const value = body[key];
     if (value === undefined && !creating) return true;
@@ -89,6 +101,7 @@ export function serviceData(body: Record<string, unknown>, creating: boolean): S
       ...(data.currencyMode?{currencyMode:data.currencyMode}:{}),
       ...(data.priceEgp!==undefined?{priceEgp:data.priceEgp}:{}),
       ...(data.priceSdg!==undefined?{priceSdg:data.priceSdg}:{}),
+      ...(data.serviceConfig!==undefined?{serviceConfig:data.serviceConfig}:{}),
     };
   }
   return data;

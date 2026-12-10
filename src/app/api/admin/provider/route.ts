@@ -8,6 +8,7 @@ import { resolveBaseProviderSlug } from '@/lib/providerSlug';
 import { sanitizeAdminProvider } from '@/lib/providerPublic';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { normalizeInstagramHandle } from '@/lib/socialLinks';
+import { parseStoreConfig, serializeStoreConfig } from '@/lib/storefrontConfig';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -32,6 +33,16 @@ export async function PATCH(request: Request) {
     if (body.currencyMode !== undefined) {
       if (!['EGP','SDG','BOTH'].includes(String(body.currencyMode))) return NextResponse.json({error:'Choose EGP, SDG, or BOTH.'},{status:400});
       data.currencyMode = body.currencyMode as Provider['currencyMode'];
+    }
+    if (body.storeConfig !== undefined) {
+      try {
+        const rawJson = typeof body.storeConfig === 'string'
+          ? body.storeConfig
+          : JSON.stringify(body.storeConfig);
+        data.storeConfig = serializeStoreConfig(parseStoreConfig(rawJson));
+      } catch {
+        return NextResponse.json({ error: 'Invalid store settings format.' }, { status: 400 });
+      }
     }
     if (body.autoApproveDeposits !== undefined) {
       if (typeof body.autoApproveDeposits !== 'boolean') return NextResponse.json({ error: 'Choose whether valid receipts may be auto-approved.' }, { status: 400 });

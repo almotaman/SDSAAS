@@ -105,10 +105,10 @@ export function buildOpsStaffInvitePayload(input: {
   const cleanBot = input.opsBotUsername.replace(/^@/, '').trim();
   const linkUrl = `https://t.me/${encodeURIComponent(cleanBot)}?start=${encodeURIComponent(`link_${input.rawLinkToken}`)}`;
   const messageText = [
-    `👋 أهلاً يا ${input.staffName}! تم إضافتك في فريق ${input.providerName}.`,
-    `1️⃣ افتحي البوت من الرابط: ${linkUrl}`,
-    `2️⃣ اضغطي Start وبعدين اكتبي الرمز (PIN): ${input.passcode}`,
-    `🔒 لتغيير الرمز لاحقاً اكتبي /setpasscode في البوت.`,
+    `👋 أهلاً ${input.staffName}! تم إضافتك في فريق ${input.providerName}.`,
+    `1️⃣ افتح البوت من الرابط: ${linkUrl}`,
+    `2️⃣ اضغط Start وبعدين اكتب رمز الدخول (PIN): ${input.passcode}`,
+    `🔒 لتغيير الرمز لاحقاً اكتب /setpasscode في البوت.`,
     '',
     `Hi ${input.staffName}! Welcome to ${input.providerName}.`,
     `1) Open: ${linkUrl}`,
@@ -116,8 +116,8 @@ export function buildOpsStaffInvitePayload(input: {
   ].join('\n');
 
   const shareText = [
-    `👋 أهلاً يا ${input.staffName}! تم إضافتك في فريق ${input.providerName}.`,
-    `اضغطي الرابط واضغطي Start وبعدين اكتبي رمز الدخول (PIN): ${input.passcode}`,
+    `👋 أهلاً ${input.staffName}! تم إضافتك في فريق ${input.providerName}.`,
+    `اضغط الرابط واضغط Start وبعدين اكتب رمز الدخول (PIN): ${input.passcode}`,
     `Hi ${input.staffName}, open this link and enter Passcode: ${input.passcode}`,
   ].join('\n');
 

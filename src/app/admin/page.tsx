@@ -5,17 +5,28 @@ import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
-import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
+import { formatConfiguredServicePrice } from '@/lib/currencyPricing';
 import { formatDurationLabel, parseBookingNotes } from '@/lib/multiServiceBooking';
+import {
+  BUSINESS_VERTICALS,
+  parseServiceConfig,
+  parseStoreConfig,
+  serializeStoreConfig,
+  type BusinessVertical,
+  type OnSiteFeeMode,
+} from '@/lib/storefrontConfig';
+import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import { calculateDepositAmount, type Booking, type BookingStatus, type PortfolioItem, type Provider, type Service } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
 
 const AdminBilling = dynamic(() => import('@/components/AdminBillingV2'), { ssr: false });
+const AdminServiceEditor = dynamic(() => import('@/components/AdminServiceEditor'), { ssr: false });
 const BookingQrScanner = dynamic(() => import('@/components/BookingQrScanner'), { ssr: false });
 const AdminTeam = dynamic(() => import('@/components/AdminTeam'), { ssr: false });
 const AdminTelegramBotSettings = dynamic(() => import('@/components/AdminTelegramBotSettings'), { ssr: false });
@@ -157,12 +168,19 @@ async function loadAdminData(): Promise<DashboardState> {
 
 export default function AdminDashboardPage() {
   const router = useRouter();
+  const [lang, setLang] = useState<UiLang>('ar');
   const [data, setData] = useState<DashboardState | null>(null);
   const [tab, setTab] = useState<AdminTab>('bookings');
   const [serviceEditorOpen, setServiceEditorOpen] = useState(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
   const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState('');
+  const [storeType, setStoreType] = useState<BusinessVertical>('general');
+  const [offersHome, setOffersHome] = useState(false);
+  const [onSiteFeeMode, setOnSiteFeeMode] = useState<OnSiteFeeMode>('none');
+  const [onSiteFeeAmount, setOnSiteFeeAmount] = useState<number>(0);
+  const [paymentNote, setPaymentNote] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
   const [workingDays, setWorkingDays] = useState<string[] | null>(null);
   const [openTime, setOpenTime] = useState('09:00');
   const [closeTime, setCloseTime] = useState('21:00');
@@ -189,8 +207,15 @@ export default function AdminDashboardPage() {
   const subscriptionRefreshRunning = useRef(false);
 
   useEffect(() => {
+    setLang(readSavedUiLang());
     setSetupDismissed(localStorage.getItem('zahya-setup-dismissed') === '1');
   }, []);
+
+  function toggleLang() {
+    const next: UiLang = lang === 'ar' ? 'en' : 'ar';
+    setLang(next);
+    saveUiLang(next);
+  }
 
   useEffect(() => {
     if (!notice && (!error || !data)) return;
@@ -334,12 +359,20 @@ export default function AdminDashboardPage() {
     setOpenTime(data.provider.openTime ?? '09:00');
     setCloseTime(data.provider.closeTime ?? '21:00');
     setIs24Hours(data.provider.is24Hours ?? false);
+    setOffersHome(Boolean(data.provider.offersHomeService));
+    const parsedStore = parseStoreConfig(data.provider.storeConfig);
+    setStoreType(parsedStore.businessType);
+    setOnSiteFeeMode(parsedStore.onSiteFeeMode);
+    setOnSiteFeeAmount(parsedStore.onSiteFeeAmount);
+    setPaymentNote(parsedStore.paymentNote);
   }, [
     data?.provider.name,
     data?.provider.workingDays,
     data?.provider.openTime,
     data?.provider.closeTime,
     data?.provider.is24Hours,
+    data?.provider.offersHomeService,
+    data?.provider.storeConfig,
   ]);
 
   useEffect(() => {
@@ -515,6 +548,7 @@ export default function AdminDashboardPage() {
   }
 
   async function saveService(serviceId: string | undefined, formData: FormData) {
+    const serviceConfigRaw = String(formData.get('serviceConfig') ?? '').trim();
     const body = {
       title: String(formData.get('title') ?? '').trim(),
       category: String(formData.get('category') ?? ''),
@@ -527,6 +561,7 @@ export default function AdminDashboardPage() {
       depositAmount: Number(formData.get('depositAmount')),
       imageUrl: String(formData.get('imageUrl') ?? '').trim(),
       description: String(formData.get('description') ?? '').trim(),
+      ...(serviceConfigRaw ? { serviceConfig: serviceConfigRaw } : {}),
     };
     try {
       const result = await adminFetch<{ warning?: string }>(
@@ -633,7 +668,7 @@ export default function AdminDashboardPage() {
       instagramHandle: String(formData.get('instagramHandle') ?? '').trim(),
       studioAddress: String(formData.get('studioAddress') ?? '').trim(),
       studioMapsUrl: String(formData.get('studioMapsUrl') ?? '').trim(),
-      offersHomeService: formData.get('offersHomeService') === 'on',
+      offersHomeService: offersHome,
       workingDays: daysToSave,
       slotIntervalMinutes: Number(formData.get('slotIntervalMinutes')),
       depositPercent: Number(formData.get('depositPercent')),
@@ -644,6 +679,12 @@ export default function AdminDashboardPage() {
       vodafoneCashNumber: String(formData.get('vodafoneCashNumber') ?? '').trim(),
       bankakAccount: String(formData.get('bankakAccount') ?? '').trim(),
       currencyMode: String(formData.get('currencyMode') ?? 'SDG'),
+      storeConfig: serializeStoreConfig({
+        businessType: storeType,
+        onSiteFeeMode: offersHome ? onSiteFeeMode : 'none',
+        onSiteFeeAmount: offersHome && onSiteFeeMode === 'flat' ? onSiteFeeAmount : 0,
+        paymentNote,
+      }),
     };
     if (settingsSavedTimeout.current) window.clearTimeout(settingsSavedTimeout.current);
     setSettingsSaveState('saving');
@@ -715,15 +756,19 @@ export default function AdminDashboardPage() {
     );
   }
 
+  const isAr = lang === 'ar';
   const tabs: { value: AdminTab; label: string; icon: typeof CalendarDays }[] = [
-    { value: 'bookings', label: 'Schedule', icon: CalendarDays },
-    { value: 'services', label: 'Services & Rentals', icon: Scissors },
-    { value: 'portfolio', label: 'Photos / Lookbook', icon: Images },
-    { value: 'settings', label: 'Shop & Payments', icon: Store },
-    { value: 'billing', label: 'Billing & Plan', icon: Banknote },
-    { value: 'team', label: 'Team', icon: Store },
+    { value: 'bookings', label: isAr ? 'المواعيد والحجوزات' : 'Schedule', icon: CalendarDays },
+    { value: 'services', label: isAr ? 'الخدمات والأسعار' : 'Services & Pricing', icon: Scissors },
+    { value: 'portfolio', label: isAr ? 'صور الأعمال' : 'Photos', icon: Images },
+    { value: 'settings', label: isAr ? 'المتجر والدفع' : 'Shop & Pay', icon: Store },
+    { value: 'team', label: isAr ? 'الفريق' : 'Team', icon: Store },
+    { value: 'billing', label: isAr ? 'الباقة' : 'Plan', icon: Banknote },
   ];
   const activeBookings = data.bookings.filter((booking) => !isTerminalBooking(booking));
+  const pendingBookings = activeBookings.filter((booking) => booking.bookingStatus === 'pending');
+  const todayStr = cairoTodayString();
+  const todayBookings = activeBookings.filter((booking) => booking.bookingDate === todayStr);
   const serviceCategories = resolveProviderCategories(data.provider, data.services, data.portfolio);
   const visibleRangeEnd = calendarView === 'day' ? calendarDate : shiftDate(weekStart(calendarDate), 6);
   const nextBooking = activeBookings
@@ -732,28 +777,60 @@ export default function AdminDashboardPage() {
   const selectedService = selectedBooking
     ? data.services.find((service) => service.$id === selectedBooking.serviceId)
     : undefined;
+  const hasPaymentAccount = Boolean(
+    data.provider.instapayHandle || data.provider.vodafoneCashNumber || data.provider.bankakAccount,
+  );
+  const publicShopUrl = `https://www.zahya.tech/${data.provider.slug}`;
+
+  function copyPublicShopLink() {
+    void navigator.clipboard?.writeText(publicShopUrl).then(() => {
+      setCopiedLink(true);
+      window.setTimeout(() => setCopiedLink(false), 1800);
+    });
+  }
 
   return (
-    <main className="min-h-screen bg-paper text-ink" style={{ '--accent': data.provider.accentColor } as React.CSSProperties}>
+    <main dir={isAr ? 'rtl' : 'ltr'} className="min-h-screen bg-paper text-ink" style={{ '--accent': data.provider.accentColor } as React.CSSProperties}>
       <header className="border-b border-stone-200 bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-5 py-5 sm:px-8">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-5 py-5 sm:px-8">
           <div className="min-w-0">
-            <p className="eyebrow">Your business</p>
+            <p className="eyebrow">{isAr ? 'لوحة تحكم متجرك' : 'Your business'}</p>
             <div className="flex items-center gap-3">
               <ProviderAvatar provider={data.provider} className="h-12 w-12 text-lg" />
               <h1 className="truncate font-display text-2xl sm:text-3xl">{data.provider.name}</h1>
             </div>
-            <p className="mt-1 truncate text-xs text-stone-500">A lovely space to manage your appointments</p>
+            <p className="mt-1 truncate text-xs text-stone-500">
+              {isAr ? 'كل مواعيدك، خدماتك، ومدفوعاتك في مكان واحد بسيط' : 'Manage appointments, services, pricing & receipts in one easy place'}
+            </p>
           </div>
-          <div className="flex items-center gap-2">
-            <a href={`/${data.provider.slug}/`} target="_blank" rel="noreferrer" className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">View My Public Page</a>
-            <button type="button" onClick={logout} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">Sign Out</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
+            >
+              <Globe size={14} /> {isAr ? 'English' : 'عربي'}
+            </button>
+            <button
+              type="button"
+              onClick={copyPublicShopLink}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 text-xs font-bold text-stone-800 hover:bg-stone-50"
+            >
+              {copiedLink ? <Check size={14} className="text-emerald-700" /> : <Copy size={14} />}
+              {copiedLink ? (isAr ? 'اتنسخ الرابط!' : 'Link Copied!') : (isAr ? 'نسخ رابط الحجز' : 'Copy Link')}
+            </button>
+            <a href={`/${data.provider.slug}/`} target="_blank" rel="noreferrer" className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">
+              {isAr ? 'شوف صفحتي' : 'View Public Page'}
+            </a>
+            <button type="button" onClick={logout} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">
+              {isAr ? 'خروج' : 'Sign Out'}
+            </button>
           </div>
         </div>
       </header>
 
       <div className="mx-auto max-w-7xl px-5 py-7 sm:px-8">
-        <nav className="mb-6 grid grid-cols-2 gap-2 md:grid-cols-5" aria-label="Business dashboard sections">
+        <nav className="mb-5 grid grid-cols-2 gap-2 md:grid-cols-6" aria-label="Business dashboard sections">
           {tabs.map((entry) => (
             <button key={entry.value} type="button" onClick={() => { setTab(entry.value); setError(''); setNotice(''); }}
               className={`flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center text-xs font-bold sm:min-h-20 sm:text-sm ${tab === entry.value ? 'border-ink bg-ink text-white shadow-md' : 'border-stone-200 bg-white text-stone-700'}`}>
@@ -763,8 +840,112 @@ export default function AdminDashboardPage() {
             </button>
           ))}
         </nav>
-        {(() => { const access=getProviderAccessState(data.provider); return <div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${access.isPendingReview?'bg-amber-100 text-amber-950':access.isExpired?'bg-rose-100 text-rose-950':access.isExpiringSoon?'bg-amber-100 text-amber-950':'bg-emerald-50 text-emerald-950'}`}><p className="text-sm font-semibold">{access.isPendingReview?'Subscription Payment Pending Review. The Superadmin team will update your plan after checking the receipt.':access.isExpired?'Your subscription has expired. Public bookings are paused until you renew.':access.isExpiringSoon?`Your plan expires soon (${access.daysRemaining} days). Public bookings pause when expired.`:data.provider.subscriptionStatus==='active'?'Subscription active':`Free Trial — ${access.daysRemaining} days left`}</p><button onClick={()=>setTab('billing')} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">{access.isPendingReview?'View Payment':access.isExpired||access.isExpiringSoon?'Renew Now':'Renew / Upgrade'}</button></div> })()}
-        {tab !== 'billing' && !loading && !setupDismissed && <aside className="mb-5 rounded-2xl border border-stone-200 bg-white p-4"><div className="flex justify-between"><strong>Quick start your shop</strong><button onClick={()=>{localStorage.setItem('zahya-setup-dismissed','1');setSetupDismissed(true)}} className="text-xs underline">Dismiss</button></div><p className="mt-2 text-sm text-stone-600">{data.provider.logoUrl?'✓':'○'} Upload Shop Logo · {data.provider.instapayHandle||data.provider.vodafoneCashNumber||data.provider.bankakAccount?'✓':'○'} Add InstaPay / Vodafone Cash / Bankak details · {data.services.length>0?'✓':'○'} Customize or add a Service</p></aside>}
+
+        {/* Simple Action Strip for Any Owner */}
+        {tab === 'bookings' && (
+          <div className="mb-5 grid gap-3 sm:grid-cols-3">
+            <button
+              type="button"
+              onClick={() => {
+                if (pendingBookings[0]) setSelectedBooking(pendingBookings[0]);
+              }}
+              className={`flex items-center justify-between rounded-2xl border p-4 text-start transition ${
+                pendingBookings.length > 0
+                  ? 'border-amber-300 bg-amber-50 text-amber-950 shadow-sm hover:bg-amber-100'
+                  : 'border-stone-200 bg-white text-stone-700'
+              }`}
+            >
+              <div>
+                <p className="text-xs font-bold opacity-75">{isAr ? 'حجوزات محتاجة موافقة' : 'Needs Your Review'}</p>
+                <p className="mt-1 font-display text-2xl">{pendingBookings.length}</p>
+              </div>
+              <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-sm">
+                {pendingBookings.length > 0 ? (isAr ? 'راجع الآن ←' : 'Review →') : (isAr ? 'كله تمام ✅' : 'All clear ✅')}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setCalendarDate(todayStr);
+                setCalendarView('day');
+              }}
+              className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-4 text-start transition hover:bg-stone-50"
+            >
+              <div>
+                <p className="text-xs font-bold text-stone-500">{isAr ? 'مواعيد اليوم' : "Today's Visits"}</p>
+                <p className="mt-1 font-display text-2xl">{todayBookings.length}</p>
+              </div>
+              <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-800">
+                {isAr ? 'عرض اليوم' : 'Show Today'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingService(null);
+                setServiceEditorOpen(true);
+              }}
+              className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-4 text-start transition hover:bg-stone-50"
+            >
+              <div>
+                <p className="text-xs font-bold text-stone-500">{isAr ? 'الخدمات المتاحة' : 'Active Services'}</p>
+                <p className="mt-1 font-display text-2xl">{data.services.filter((s) => s.isActive).length}</p>
+              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white">
+                <Plus size={13} /> {isAr ? 'ضيف خدمة' : 'Add Service'}
+              </span>
+            </button>
+          </div>
+        )}
+
+        {(() => { const access=getProviderAccessState(data.provider); return <div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${access.isPendingReview?'bg-amber-100 text-amber-950':access.isExpired?'bg-rose-100 text-rose-950':access.isExpiringSoon?'bg-amber-100 text-amber-950':'bg-emerald-50 text-emerald-950'}`}><p className="text-sm font-semibold">{access.isPendingReview?'Subscription Payment Pending Review. The Superadmin team will update your plan after checking the receipt.':access.isExpired?'Your subscription has expired. Public bookings are paused until you renew.':access.isExpiringSoon?`Your plan expires soon (${access.daysRemaining} days). Public bookings pause when expired.`:data.provider.subscriptionStatus==='active'?(isAr?'اشتراكك نشط وشغال ✅':'Subscription active'):`${isAr?'فترة تجريبية مجانية':'Free Trial'} — ${access.daysRemaining} ${isAr?'يوم متبقي':'days left'}`}</p><button onClick={()=>setTab('billing')} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">{access.isPendingReview?(isAr?'عرض الدفع':'View Payment'):access.isExpired||access.isExpiringSoon?(isAr?'جدد الآن':'Renew Now'):(isAr?'الباقة والاشتراك':'Renew / Upgrade')}</button></div> })()}
+
+        {tab !== 'billing' && !loading && (!setupDismissed || !hasPaymentAccount || data.services.length === 0) && (
+          <aside className="mb-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong className="text-sm">
+                🚀 {isAr ? '3 خطوات سهلة لتجهيز متجرك في دقيقتين:' : '3 easy steps to launch your booking page:'}
+              </strong>
+              {hasPaymentAccount && data.services.length > 0 && (
+                <button onClick={() => { localStorage.setItem('zahya-setup-dismissed', '1'); setSetupDismissed(true); }} className="text-xs underline">
+                  {isAr ? 'إخفاء' : 'Dismiss'}
+                </button>
+              )}
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-3">
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className={`flex items-center justify-between rounded-2xl border p-3 text-start text-xs font-bold ${
+                  data.provider.logoUrl ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-stone-200 bg-stone-50 text-stone-800'
+                }`}
+              >
+                <span>{data.provider.logoUrl ? '✅' : '1️⃣'} {isAr ? 'لوجو ونوع النشاط' : 'Logo & Business Type'}</span>
+                <span className="underline">{isAr ? 'تعديل' : 'Set'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className={`flex items-center justify-between rounded-2xl border p-3 text-start text-xs font-bold ${
+                  hasPaymentAccount ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'
+                }`}
+              >
+                <span>{hasPaymentAccount ? '✅' : '2️⃣'} {isAr ? 'حساب استلام العربون' : 'Add Payment Account'}</span>
+                <span className="underline">{hasPaymentAccount ? (isAr ? 'مضاف' : 'Ready') : (isAr ? 'أضف الآن' : 'Add')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { setEditingService(null); setServiceEditorOpen(true); }}
+                className={`flex items-center justify-between rounded-2xl border p-3 text-start text-xs font-bold ${
+                  data.services.length > 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'
+                }`}
+              >
+                <span>{data.services.length > 0 ? '✅' : '3️⃣'} {isAr ? 'إضافة خدماتك وأسعارك' : 'Add Your Services'}</span>
+                <span className="underline">{isAr ? '+ أضف' : '+ Add'}</span>
+              </button>
+            </div>
+          </aside>
+        )}
         {tab === 'billing' && <AdminBilling provider={data.provider} onUpdated={provider=>setData(current=>current?{...current,provider}:current)} />}
         {tab === 'team' && <AdminTeam />}
         {(error || notice) && (
@@ -867,9 +1048,22 @@ export default function AdminDashboardPage() {
                       {!service.isActive && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-600">Paused</span>}
                     </div>
                     <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-stone-50 p-4">
-                      <p><span className="block text-xs text-stone-500">Full price</span><strong className="mt-1 block">{formatPrice(service.fullPrice)}</strong></p>
-                      <p><span className="block text-xs text-stone-500">Deposit</span><strong className="mt-1 block">{formatPrice(service.depositAmount || calculateDepositAmount(service.fullPrice, data.provider.depositPercent))}</strong></p>
+                      <p><span className="block text-xs text-stone-500">{isAr ? 'السعر' : 'Price'}</span><strong className="mt-1 block">{formatConfiguredServicePrice(data.provider, service, undefined, isAr ? 'يبدأ من' : 'From') || formatPrice(service.fullPrice)}</strong></p>
+                      <p><span className="block text-xs text-stone-500">{isAr ? 'العربون' : 'Deposit'}</span><strong className="mt-1 block">{formatPrice(service.depositAmount || calculateDepositAmount(service.fullPrice, data.provider.depositPercent))}</strong></p>
                     </div>
+                    {(() => {
+                      const cfg = parseServiceConfig(service.serviceConfig);
+                      if (!cfg.unitLabel && cfg.variants.length === 0 && cfg.addons.length === 0 && !cfg.prepChecklist && cfg.intakeQuestions.length === 0 && !cfg.rentalReturnNote) return null;
+                      return (
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                          {cfg.variants.length > 0 && <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-stone-700">{cfg.variants.length} {isAr ? 'خيارات' : 'options'}</span>}
+                          {cfg.addons.length > 0 && <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-stone-700">+{cfg.addons.length} {isAr ? 'إضافات' : 'add-ons'}</span>}
+                          {cfg.prepChecklist && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-900">⚠️ {isAr ? 'شرط تجهيز' : 'Checklist'}</span>}
+                          {cfg.intakeQuestions.length > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-900">❓ {cfg.intakeQuestions.length} {isAr ? 'أسئلة' : 'questions'}</span>}
+                          {cfg.rentalReturnNote && <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-rose-900">⏱️ {cfg.rentalReturnNote}</span>}
+                        </div>
+                      );
+                    })()}
                     <div className="mt-4 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-sm font-bold"><Pencil size={15} /> Edit</button>
                       <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-bold">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? 'Pause' : 'Show'}</button>
@@ -950,30 +1144,105 @@ export default function AdminDashboardPage() {
                     <p className="mt-2 text-xs text-stone-500">Photos are resized and compressed before upload.</p>
                   </div>
                 </div>
+                <div className="mb-5">
+                  <p className="text-sm font-bold text-stone-800">{isAr ? 'نوع نشاطك التجاري (يظبط لغة الموقع تلقائياً)' : 'Business Type (tailors your page wording)'}</p>
+                  <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {Object.values(BUSINESS_VERTICALS).map((preset) => (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => setStoreType(preset.id)}
+                        className={`rounded-2xl border p-3 text-start text-xs font-bold transition ${
+                          storeType === preset.id
+                            ? 'border-ink bg-ink text-white shadow-sm'
+                            : 'border-stone-200 bg-stone-50 text-stone-800 hover:bg-stone-100'
+                        }`}
+                      >
+                        <span className="block text-base">{preset.emoji}</span>
+                        <span className="mt-1 block">{isAr ? preset.labelAr : preset.labelEn}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void saveCategorySequence(BUSINESS_VERTICALS[storeType].categories)}
+                    className="mt-2.5 text-xs font-bold text-[var(--accent)] underline underline-offset-2"
+                  >
+                    {isAr
+                      ? `تطبيق الأقسام المقترحة لـ "${BUSINESS_VERTICALS[storeType].labelAr}"`
+                      : `Apply starter categories for "${BUSINESS_VERTICALS[storeType].labelEn}"`}
+                  </button>
+                </div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-bold text-stone-700">Shop currency<select name="currencyMode" defaultValue={data.provider.currencyMode ?? 'BOTH'} className="field-input mt-2"><option value="SDG">SDG</option><option value="EGP">EGP</option><option value="BOTH">Both EGP and SDG</option></select></label>
                   <label className="text-sm font-bold text-stone-700">Business name<input name="name" required maxLength={128} value={businessName} onChange={(event) => setBusinessName(event.target.value)} className="field-input mt-2" /></label>
-                  <p className="text-xs text-stone-500 sm:col-span-2">Your shop link updates automatically when you save a new business name.</p>
+                  <p className="text-xs text-stone-500 sm:col-span-2">Your booking link updates automatically when you save a new business name.</p>
                   <label className="text-sm font-bold text-stone-700">Short tagline<input name="tagline" maxLength={256} placeholder="A little line about your business" defaultValue={data.provider.tagline} className="field-input mt-2" /></label>
                   <label className="text-sm font-bold text-stone-700">WhatsApp number<input name="whatsappNumber" required defaultValue={data.provider.whatsappNumber} placeholder="+249…" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Clients use this to message you.</span></label>
-                  <label className="text-sm font-bold text-stone-700">Instagram Handle<input name="instagramHandle" defaultValue={data.provider.instagramHandle ?? ''} placeholder="@yourstudio" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: @yourstudio or yourstudio</span></label>
-                  <label className="text-sm font-bold text-stone-700">Studio address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} placeholder="Where clients visit you" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Shown when a client books at your studio.</span></label>
-                  <label className="text-sm font-bold text-stone-700 sm:col-span-2">Google Maps Link<input name="studioMapsUrl" type="text" inputMode="url" maxLength={2048} defaultValue={data.provider.studioMapsUrl ?? ''} placeholder="Paste your Google Maps link or coordinates (lat,lng)" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">This powers the Google Maps, Uber, and DiDi buttons on your shop page and at checkout.</span></label>
+                  <label className="text-sm font-bold text-stone-700">Instagram Handle<input name="instagramHandle" defaultValue={data.provider.instagramHandle ?? ''} placeholder="@yourbusiness" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: @yourbusiness or yourbusiness</span></label>
+                  <label className="text-sm font-bold text-stone-700">Location address<textarea name="studioAddress" defaultValue={data.provider.studioAddress} rows={2} placeholder="Where customers visit you" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Shown when a customer books at your branch/location.</span></label>
+                  <label className="text-sm font-bold text-stone-700 sm:col-span-2">Google Maps Link<input name="studioMapsUrl" type="text" inputMode="url" maxLength={2048} defaultValue={data.provider.studioMapsUrl ?? ''} placeholder="Paste your Google Maps link or coordinates (lat,lng)" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Powers the Google Maps, Uber, and DiDi buttons at checkout.</span></label>
                 </div>
                 <label className="mt-5 flex min-h-16 cursor-pointer items-center justify-between gap-4 rounded-2xl bg-rose-50 p-4 text-sm font-bold">
-                  <span className="flex items-center gap-3"><Home size={21} /> I also travel to clients’ homes (Home Service)</span>
-                  <input name="offersHomeService" type="checkbox" defaultChecked={data.provider.offersHomeService} className="h-6 w-6 accent-emerald-600" />
+                  <span className="flex items-center gap-3"><Home size={21} /> {isAr ? 'نروح لموقع العميل أو البيت (زيارات خارجية / دليفري)' : 'Also travel to customer location (On-site / Home Visit)'}</span>
+                  <input type="checkbox" checked={offersHome} onChange={(e) => setOffersHome(e.target.checked)} className="h-6 w-6 accent-emerald-600" />
                 </label>
+                {offersHome && (
+                  <div className="mt-3 space-y-3 rounded-2xl border border-stone-200 bg-stone-50 p-4">
+                    <p className="text-xs font-bold text-stone-700">{isAr ? 'رسوم التوصيل / الانتقال للزيارات الخارجية:' : 'On-site / travel fee policy:'}</p>
+                    <div className="grid gap-2 sm:grid-cols-3 text-xs font-bold">
+                      {(
+                        [
+                          ['none', isAr ? 'مجاناً / مشمول' : 'Free / Included'],
+                          ['flat', isAr ? 'رسوم ثابتة' : 'Flat travel fee'],
+                          ['distance_tbd', isAr ? 'حسب المسافة والعنوان' : 'By distance (note)'],
+                        ] as const
+                      ).map(([mode, label]) => (
+                        <button
+                          key={mode}
+                          type="button"
+                          onClick={() => setOnSiteFeeMode(mode)}
+                          className={`rounded-xl border py-2.5 ${onSiteFeeMode === mode ? 'border-ink bg-ink text-white' : 'border-stone-200 bg-white text-stone-700'}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    {onSiteFeeMode === 'flat' && (
+                      <label className="block text-xs font-bold text-stone-700">
+                        {isAr ? 'مبلغ التوصيل / الانتقال الثابت' : 'Flat on-site fee amount'}
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={onSiteFeeAmount}
+                          onChange={(e) => setOnSiteFeeAmount(Number(e.target.value) || 0)}
+                          className="field-input mt-1 bg-white"
+                        />
+                      </label>
+                    )}
+                  </div>
+                )}
               </section>
 
               <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
-                <h3 className="flex items-center gap-2 font-display text-2xl"><Banknote size={22} /> Where Clients Send Deposits</h3>
+                <h3 className="flex items-center gap-2 font-display text-2xl"><Banknote size={22} /> {isAr ? 'حسابات استلام العربون' : 'Where Clients Send Deposits'}</h3>
                 <p className="mt-1 text-sm text-stone-500">Leave blank if you don’t use this method.</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
                   <label className="text-sm font-bold text-stone-700">InstaPay<input name="instapayHandle" maxLength={128} defaultValue={data.provider.instapayHandle ?? ''} placeholder="Your InstaPay name" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: name@instapay</span></label>
                   <label className="text-sm font-bold text-stone-700">Vodafone Cash<input name="vodafoneCashNumber" maxLength={32} defaultValue={data.provider.vodafoneCashNumber ?? ''} placeholder="Your wallet number" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The number clients send to.</span></label>
                   <label className="text-sm font-bold text-stone-700">Bankak<input name="bankakAccount" maxLength={128} defaultValue={data.provider.bankakAccount ?? ''} placeholder="Your account details" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Your account name or number.</span></label>
                 </div>
+                <label className="mt-4 block text-sm font-bold text-stone-700">
+                  {isAr ? 'ملاحظة تحت أرقام التحويل (اختياري)' : 'Note / warning shown under payment details (optional)'}
+                  <input
+                    maxLength={400}
+                    value={paymentNote}
+                    onChange={(e) => setPaymentNote(e.target.value)}
+                    placeholder={isAr ? 'مثال: ⚠️ رقم التحويل للدفع فقط — للاستفسارات راسلنا على واتساب' : 'e.g. ⚠️ Transfer number is for payments only — message us on WhatsApp for inquiries.'}
+                    className="field-input mt-2"
+                  />
+                </label>
               </section>
 
               <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
@@ -1076,9 +1345,12 @@ export default function AdminDashboardPage() {
               <div><p className="eyebrow">A few simple details</p><h2 id="service-editor-title" className="font-display text-3xl">{editingService ? 'Edit service' : 'Add something new'}</h2></div>
               <button type="button" aria-label="Close" onClick={() => { setServiceEditorOpen(false); setEditingService(null); }} className="icon-button"><X size={18} /></button>
             </header>
-            <ServiceForm
+            <AdminServiceEditor
+              key={editingService?.$id ?? 'new'}
               service={editingService ?? undefined}
+              defaultCurrencyMode={data.provider.currencyMode ?? 'SDG'}
               categories={serviceCategories}
+              lang={lang}
               onAddCategory={addServiceCategory}
               onUpload={(file, serviceId) => uploadServiceImage(file, serviceId)}
               onSave={(form) => saveService(editingService?.$id, form)}
@@ -1354,132 +1626,6 @@ function CategorySequenceManager({
       </form>
       {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
     </section>
-  );
-}
-
-function ServiceForm({
-  service,
-  categories,
-  onAddCategory,
-  onUpload,
-  onSave,
-}: {
-  service?: Service;
-  categories: string[];
-  onAddCategory: (name: string) => Promise<string>;
-  onUpload: (file: File, serviceId?: string) => Promise<string>;
-  onSave: (formData: FormData) => void;
-}) {
-  const [imageUrl, setImageUrl] = useState(service?.imageUrl ?? '');
-  const [serviceCategory, setServiceCategory] = useState(service?.category ?? categories[0] ?? '');
-  const [newCategory, setNewCategory] = useState('');
-  const [addingCategory, setAddingCategory] = useState(false);
-  const [categoryError, setCategoryError] = useState('');
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
-  const [photoError, setPhotoError] = useState('');
-  const photoInput = useRef<HTMLInputElement | null>(null);
-  async function createCategory() {
-    try {
-      const category = await onAddCategory(newCategory);
-      setServiceCategory(category);
-      setNewCategory('');
-      setAddingCategory(false);
-      setCategoryError('');
-    } catch (error) {
-      setCategoryError(error instanceof Error ? error.message : 'The category could not be added.');
-    }
-  }
-  const durations = [
-    [30, '30 mins'],
-    [45, '45 mins'],
-    [60, '1 hour'],
-    [90, '1.5 hours'],
-    [120, '2 hours'],
-    [180, '3 hours'],
-    [240, '4 hours'],
-    [480, 'Full Day (8 hours)'],
-  ] as const;
-  const breaks = [
-    [0, 'No break (0 mins)'],
-    [15, '15 mins'],
-    [30, '30 mins'],
-    [45, '45 mins'],
-    [60, '1 hour'],
-  ] as const;
-  return (
-    <form action={(form) => onSave(form)} className="grid gap-4 sm:grid-cols-2">
-      <label className="text-sm font-bold text-stone-700 sm:col-span-2">What is it called?<input name="title" required maxLength={128} defaultValue={service?.title ?? ''} placeholder="For example, Soft glam makeup" className="field-input mt-2" /></label>
-      <label className="text-sm font-bold text-stone-700">Type<select name="category" required value={serviceCategory} onChange={(event) => {
-        if (event.target.value === '__add_category__') {
-          setAddingCategory(true);
-          return;
-        }
-        setServiceCategory(event.target.value);
-      }} className="field-input mt-2">
-        {categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}
-        <option value="__add_category__">+ Add new category…</option>
-      </select>
-      {addingCategory && <span className="mt-2 flex gap-2">
-        <input aria-label="New service category" value={newCategory} maxLength={64} onChange={(event) => setNewCategory(event.target.value)} placeholder="Category name" className="field-input min-w-0 flex-1" />
-        <button type="button" onClick={() => void createCategory()} className="min-h-11 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white">Add</button>
-      </span>}
-      {categoryError && <span role="alert" className="mt-2 block text-xs font-semibold text-rose-700">{categoryError}</span>}</label>
-      <label className="text-sm font-bold text-stone-700">How long does it take?<select name="durationMinutes" defaultValue={durations.some(([value]) => value === service?.durationMinutes) ? service?.durationMinutes : 60} className="field-input mt-2">{service && !durations.some(([value]) => value === service.durationMinutes) && <option value={service.durationMinutes}>{durationLabel(service.durationMinutes)}</option>}{durations.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-      <label className="text-sm font-bold text-stone-700 sm:col-span-2">Cleanup / prep break after<select name="bufferMinutes" defaultValue={breaks.some(([value]) => value === service?.bufferMinutes) ? service?.bufferMinutes : 0} className="field-input mt-2">{service && !breaks.some(([value]) => value === service.bufferMinutes) && <option value={service.bufferMinutes}>{durationLabel(service.bufferMinutes)}</option>}{breaks.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><span className="mt-1 block text-xs font-normal text-stone-500">Time to tidy up before the next client.</span></label>
-      <label className="text-sm font-bold text-stone-700">Full Price<input name="fullPrice" type="number" min="0" step="0.01" required defaultValue={service?.fullPrice ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The full amount for this service or rental.</span></label>
-      <label className="text-sm font-bold text-stone-700">Price currency<select name="currencyMode" defaultValue={service?.currencyMode ?? 'SDG'} className="field-input mt-2"><option value="SDG">SDG</option><option value="EGP">EGP</option><option value="BOTH">Both</option></select></label>
-      <label className="text-sm font-bold text-stone-700">Price in EGP<input name="priceEgp" type="number" min="0" step="0.01" defaultValue={service?.priceEgp ?? 0} className="field-input mt-2" /></label>
-      <label className="text-sm font-bold text-stone-700">Price in SDG<input name="priceSdg" type="number" min="0" step="0.01" defaultValue={service?.priceSdg ?? 0} className="field-input mt-2" /></label>
-      <label className="text-sm font-bold text-stone-700">Deposit Required<input name="depositAmount" type="number" min="0" step="0.01" required defaultValue={service?.depositAmount ?? 0} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Enter 0 to use your usual deposit percent.</span></label>
-      <div className="sm:col-span-2">
-        <p className="text-sm font-bold text-stone-700">Service / Rental Photo</p>
-        <input type="hidden" name="imageUrl" value={imageUrl} />
-        {imageUrl && (
-          <div className="mt-2 flex flex-wrap items-center gap-4 rounded-2xl bg-stone-50 p-3">
-            <img src={imageUrl} alt="Service or rental preview" className="h-28 w-28 rounded-xl object-cover" />
-            <button type="button" onClick={() => { setImageUrl(''); setPhotoError(''); }} className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm font-bold text-rose-800">
-              Remove Photo
-            </button>
-          </div>
-        )}
-        <div className="mt-3 flex flex-wrap gap-3">
-          <button type="button" onClick={() => photoInput.current?.click()} disabled={uploadingPhoto} className="primary-button flex items-center justify-center gap-2 bg-ink disabled:opacity-60">
-            <Upload size={17} />{uploadingPhoto ? 'Uploading…' : 'Upload Photo'}
-          </button>
-          <input
-            ref={photoInput}
-            type="file"
-            accept="image/*"
-            className="sr-only"
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0];
-              event.currentTarget.value = '';
-              if (!file) return;
-              setUploadingPhoto(true);
-              setPhotoError('');
-              void onUpload(file, service?.$id)
-                .then(setImageUrl)
-                .catch((uploadError: unknown) => setPhotoError(messageOf(uploadError)))
-                .finally(() => setUploadingPhoto(false));
-            }}
-          />
-        </div>
-        <label className="mt-3 block text-xs font-semibold text-stone-600">Or paste a photo link
-          <input
-            type="text"
-            inputMode="url"
-            maxLength={2048}
-            value={imageUrl}
-            onChange={(event) => setImageUrl(event.target.value)}
-            placeholder="https://…"
-            className="field-input mt-2"
-          />
-        </label>
-        {photoError && <p role="alert" className="mt-2 text-sm font-semibold text-rose-700">{photoError}</p>}
-      </div>
-      <label className="text-sm font-bold text-stone-700 sm:col-span-2">A few words about it (optional)<textarea name="description" rows={3} maxLength={4096} defaultValue={service?.description ?? ''} placeholder="What should clients know?" className="field-input mt-2" /></label>
-      <button type="submit" disabled={uploadingPhoto} className="primary-button bg-ink sm:col-span-2 disabled:opacity-60">{service ? 'Save Changes' : 'Add Service'}</button>
-    </form>
   );
 }
 
@@ -1779,10 +1925,27 @@ function BookingDetails({
             <p className="mt-2 flex justify-between gap-3 text-sm"><span className="text-stone-500">Deposit</span><strong>{formatPrice(booking.depositRequired)}</strong></p>
             <p className="mt-2 flex justify-between gap-3 text-base font-bold"><span>Left to pay</span><span>{formatPrice(remainingBalance)}</span></p>
           </div>
-          {parsedDetails.clientNotes && (
-            <div className="rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-600">
-              <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Client prep notes</p>
-              <p className="mt-1 whitespace-pre-wrap">{parsedDetails.clientNotes}</p>
+          {(parsedDetails.extraDetails?.length || parsedDetails.onSiteFeeNote || parsedDetails.clientNotes) && (
+            <div className="space-y-2 rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-700">
+              {parsedDetails.extraDetails && parsedDetails.extraDetails.length > 0 && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Selected Options & Answers</p>
+                  <ul className="mt-1 space-y-1 text-xs">
+                    {parsedDetails.extraDetails.map((line, i) => (
+                      <li key={i}>• {line}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {parsedDetails.onSiteFeeNote && (
+                <p className="text-xs font-semibold text-amber-900">📌 {parsedDetails.onSiteFeeNote}</p>
+              )}
+              {parsedDetails.clientNotes && (
+                <div>
+                  <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Client notes</p>
+                  <p className="mt-1 whitespace-pre-wrap">{parsedDetails.clientNotes}</p>
+                </div>
+              )}
             </div>
           )}
         </div>

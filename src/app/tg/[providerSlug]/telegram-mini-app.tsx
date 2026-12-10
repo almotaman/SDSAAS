@@ -20,6 +20,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
+import { ServiceCustomizers, ServiceRequirementsPanel } from '@/components/ServiceOptionsPanel';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import type { BookingProgressStep } from '@/lib/bookingProgress';
 import {
@@ -30,13 +31,19 @@ import {
   type BookingApiResponse,
 } from '@/lib/bookingStreamClient';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
-import { formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
+import { formatConfiguredServicePrice, formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
 import {
   computeMultiServiceQuote,
   formatDurationLabel,
   resolveAvailableCurrencyLines,
   type PublicSpecialist,
 } from '@/lib/multiServiceBooking';
+import {
+  computeConfiguredBookingQuote,
+  parseServiceConfig,
+  parseStoreConfig,
+  type ServiceItemSelectionInput,
+} from '@/lib/storefrontConfig';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import {
   getStorefrontCopy,
@@ -157,6 +164,9 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
   const [clientName, setClientName] = useState('');
   const [clientWhatsapp, setClientWhatsapp] = useState('');
   const [clientNote, setClientNote] = useState('');
+  const [itemSelections, setItemSelections] = useState<Record<string, ServiceItemSelectionInput>>({});
+  const [intakeAnswers, setIntakeAnswers] = useState<Record<string, string>>({});
+  const [policyAccepted, setPolicyAccepted] = useState(false);
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [copiedHandle, setCopiedHandle] = useState('');
 
@@ -181,7 +191,8 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
   const [manageTime, setManageTime] = useState('');
   const [manageSlots, setManageSlots] = useState<string[]>([]);
 
-  const t = useMemo(() => getStorefrontCopy(lang), [lang]);
+  const t = useMemo(() => getStorefrontCopy(lang, provider.storeConfig), [lang, provider.storeConfig]);
+  const storeCfg = useMemo(() => parseStoreConfig(provider.storeConfig), [provider.storeConfig]);
   const access = useMemo(() => getProviderAccessState(provider), [provider]);
 
   useEffect(() => {
@@ -242,7 +253,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
     }
   }, [currencyLines, currency]);
 
-  const activeQuote = useMemo(() => {
+  const baseQuote = useMemo(() => {
     if (selectedServices.length === 0) return null;
     const preferred = currencyLines.some((line) => line.currency === currency) ? currency : undefined;
     try {
@@ -251,6 +262,31 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
       return computeMultiServiceQuote(provider, selectedServices);
     }
   }, [provider, selectedServices, currencyLines, currency]);
+
+  const configuredQuote = useMemo(() => {
+    if (!baseQuote) return null;
+    return computeConfiguredBookingQuote({
+      provider,
+      services: selectedServices,
+      selections: Object.values(itemSelections),
+      currency: baseQuote.currency,
+      locationMode,
+    });
+  }, [baseQuote, provider, selectedServices, itemSelections, locationMode]);
+
+  const activeQuote = baseQuote && configuredQuote
+    ? {
+        ...baseQuote,
+        totalPrice: configuredQuote.totalPrice,
+        maxTotalPrice: configuredQuote.maxTotalPrice,
+        depositRequired: configuredQuote.depositRequired,
+        balanceDue: configuredQuote.balanceDue,
+        onSiteFee: configuredQuote.onSiteFee,
+        distanceFeeTbd: configuredQuote.distanceFeeTbd,
+        hasEstimatedRange: configuredQuote.hasEstimatedRange,
+        configuredTitlesSummary: configuredQuote.lines.map((l) => l.summaryText).join(' + ') || baseQuote.titlesSummary,
+      }
+    : null;
 
   const comparedServices = useMemo(
     () =>
@@ -415,9 +451,25 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
       setError(t.errMissingAddress);
       return;
     }
+    const requiredChecklists = selectedServices
+      .map((svc) => parseServiceConfig(svc.serviceConfig).prepChecklist)
+      .filter(Boolean);
+    if (requiredChecklists.length > 0 && !policyAccepted) {
+      setError(t.errMissingChecklist);
+      return;
+    }
+    const requiredQuestions = [
+      ...new Set(selectedServices.flatMap((svc) => parseServiceConfig(svc.serviceConfig).intakeQuestions)),
+    ];
+    for (const question of requiredQuestions) {
+      if (!(intakeAnswers[question] ?? '').trim()) {
+        setError(t.errMissingIntake);
+        return;
+      }
+    }
     triggerHaptic('select');
     setStep('step2');
-  }, [selectedIds.length, date, selectedTime, clientName, clientWhatsapp, locationMode, clientAddress, t]);
+  }, [selectedIds.length, selectedServices, date, selectedTime, clientName, clientWhatsapp, locationMode, clientAddress, policyAccepted, intakeAnswers, t]);
 
   const submitBooking = useCallback(async () => {
     if (requestInFlight.current || submissionUncertain || !activeQuote || !selectedTime) return;
@@ -446,6 +498,14 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
       formData.set('clientName', clientName.trim());
       formData.set('clientWhatsapp', clientWhatsapp.trim());
       formData.set('locationMode', locationMode);
+      formData.set(
+        'itemConfigs',
+        JSON.stringify(selectedServices.map((svc) => itemSelections[svc.$id] ?? { serviceId: svc.$id })),
+      );
+      if (Object.keys(intakeAnswers).length > 0) {
+        formData.set('intakeAnswers', JSON.stringify(intakeAnswers));
+      }
+      if (policyAccepted) formData.set('policyAccepted', 'true');
       if (locationMode === 'home' && clientAddress.trim()) formData.set('clientAddress', clientAddress.trim());
       if (specialistId !== 'any') formData.set('specialistId', specialistId);
       if (clientNote.trim()) formData.set('notes', clientNote.trim());
@@ -485,6 +545,9 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
     clientWhatsapp,
     locationMode,
     clientAddress,
+    itemSelections,
+    intakeAnswers,
+    policyAccepted,
     specialistId,
     clientNote,
     initData,
@@ -974,7 +1037,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                               </span>
                               {preferredLine && (
                                 <span className="font-bold text-stone-900">
-                                  {formatCurrency(preferredLine.amount, preferredLine.currency)}
+                                  {formatConfiguredServicePrice(provider, entry, preferredLine.currency, t.startingFromWord)}
                                 </span>
                               )}
                               {preferredLine && deposit > 0 && (
@@ -1091,6 +1154,18 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     ))}
                   </div>
                 )}
+
+                <div className="mt-3">
+                  <ServiceCustomizers
+                    services={selectedServices}
+                    selections={itemSelections}
+                    currency={activeCurrency}
+                    t={t}
+                    onChangeSelection={(svcId, next) =>
+                      setItemSelections((prev) => ({ ...prev, [svcId]: next }))
+                    }
+                  />
+                </div>
               </div>
 
               {/* Specialist Preference */}
@@ -1255,6 +1330,15 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     className="mt-1.5 w-full rounded-xl border border-stone-200 p-3 text-sm"
                   />
                 </label>
+                <ServiceRequirementsPanel
+                  services={selectedServices}
+                  intakeAnswers={intakeAnswers}
+                  policyAccepted={policyAccepted}
+                  t={t}
+                  onChangeIntake={(q, a) => setIntakeAnswers((prev) => ({ ...prev, [q]: a }))}
+                  onTogglePolicy={setPolicyAccepted}
+                />
+
                 <label className="block text-xs font-semibold text-stone-700">
                   {t.prepNotesOptional}
                   <textarea
@@ -1474,7 +1558,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     <div className="mt-3 space-y-2 text-xs">
                       <p className="flex justify-between gap-3">
                         <span className="text-stone-500">{t.servicesLabel}</span>
-                        <span className="text-end font-semibold">{activeQuote.titlesSummary}</span>
+                        <span className="text-end font-semibold">{activeQuote.configuredTitlesSummary}</span>
                       </p>
                       <p className="flex justify-between gap-3">
                         <span className="text-stone-500">{t.whenLabel}</span>
@@ -1486,10 +1570,28 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         <span className="text-stone-500">{t.specialistLabel}</span>
                         <span className="font-semibold">{chosenSpecialist?.name ?? t.anyAvailable}</span>
                       </p>
+                      {activeQuote.onSiteFee > 0 && (
+                        <p className="flex justify-between gap-3 text-stone-600">
+                          <span>{t.onSiteFeeLabel}</span>
+                          <span className="font-semibold">{formatCurrency(activeQuote.onSiteFee, activeCurrency)}</span>
+                        </p>
+                      )}
+                      {activeQuote.distanceFeeTbd && (
+                        <p className="rounded-xl bg-amber-50 p-2 text-[11px] font-medium text-amber-900">
+                          📌 {t.onSiteFeeTbdNote}
+                        </p>
+                      )}
                       <p className="flex justify-between gap-3 border-t border-stone-100 pt-2">
                         <span className="text-stone-500">{t.subtotal}</span>
-                        <span className="font-semibold">{formatCurrency(activeQuote.totalPrice, activeCurrency)}</span>
+                        <span className="font-semibold">
+                          {activeQuote.hasEstimatedRange && activeQuote.maxTotalPrice > activeQuote.totalPrice
+                            ? `${formatCurrency(activeQuote.totalPrice, activeCurrency)} – ${formatCurrency(activeQuote.maxTotalPrice, activeCurrency)}`
+                            : `${activeQuote.hasEstimatedRange ? `${t.startingFromWord} ` : ''}${formatCurrency(activeQuote.totalPrice, activeCurrency)}`}
+                        </span>
                       </p>
+                      {activeQuote.hasEstimatedRange && (
+                        <p className="text-[11px] text-stone-500">* {t.estimatedPriceNote}</p>
+                      )}
                       <p className="flex justify-between gap-3 text-[var(--accent)]">
                         <span className="font-semibold">{t.depositDueNow}</span>
                         <span className="font-bold">{formatCurrency(activeQuote.depositRequired, activeCurrency)}</span>
@@ -1541,6 +1643,11 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                                 <Copy size={11} /> {copiedHandle === 'bankak' ? t.copied : t.copy}
                               </button>
                             </div>
+                          )}
+                          {storeCfg.paymentNote && (
+                            <p className="mt-2 whitespace-pre-line rounded-lg bg-white/80 p-2 text-[11px] font-semibold text-amber-900">
+                              ⚠️ {storeCfg.paymentNote}
+                            </p>
                           )}
                         </div>
                       )}

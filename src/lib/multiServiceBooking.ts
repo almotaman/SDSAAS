@@ -67,6 +67,8 @@ export interface ParsedBookingNotes {
   specialistName?: string;
   specialistId?: string;
   telegramCurrency?: 'EGP' | 'SDG';
+  onSiteFeeNote?: string;
+  extraDetails?: string[];
   clientNotes?: string;
 }
 
@@ -319,7 +321,7 @@ export function buildCompositeSlotService(selectedServices: Service[]): Service 
 }
 
 const RESERVED_NOTE_LINE_PREFIX =
-  /^(?:services|service ids|duration|specialist|telegram currency|client notes)\s*:/i;
+  /^(?:services|service ids|duration|specialist|telegram currency|options|on-site fee|intake|client notes)\s*:/i;
 
 export function sanitizeClientNote(raw: string): string {
   const cleaned = raw
@@ -337,12 +339,20 @@ export function formatBookingNotes(input: {
   specialist?: PublicSpecialist;
   clientNotes?: string;
   telegramCurrency?: 'EGP' | 'SDG';
+  itemSummaries?: string[];
+  onSiteFeeNote?: string;
+  intakeAnswers?: Array<{ question: string; answer: string }>;
 }): string | undefined {
   const cleanNotes = input.clientNotes ? sanitizeClientNote(input.clientNotes) : '';
+  const hasExtras =
+    Boolean(input.itemSummaries?.some((line) => line.trim())) ||
+    Boolean(input.onSiteFeeNote?.trim()) ||
+    Boolean(input.intakeAnswers?.length);
   const hasStructuredMeta =
     input.services.length > 1 ||
     Boolean(input.specialist) ||
-    Boolean(input.telegramCurrency);
+    Boolean(input.telegramCurrency) ||
+    hasExtras;
 
   if (!hasStructuredMeta) {
     return cleanNotes || undefined;
@@ -364,6 +374,24 @@ export function formatBookingNotes(input: {
   if (input.telegramCurrency) {
     // Keep exact format expected by Telegram webhook receipt verifier.
     lines.push(`Telegram currency: ${input.telegramCurrency}`);
+  }
+  if (input.itemSummaries && input.itemSummaries.length > 0) {
+    const cleaned = input.itemSummaries
+      .map((s) => s.replace(/[\r\n]/g, ' ').trim())
+      .filter(Boolean);
+    if (cleaned.length > 0) {
+      lines.push(`Options: ${cleaned.join(' ; ')}`);
+    }
+  }
+  if (input.onSiteFeeNote?.trim()) {
+    lines.push(`On-site fee: ${input.onSiteFeeNote.replace(/[\r\n]/g, ' ').trim()}`);
+  }
+  if (input.intakeAnswers && input.intakeAnswers.length > 0) {
+    for (const pair of input.intakeAnswers) {
+      const q = pair.question.replace(/[\r\n]/g, ' ').trim().slice(0, 120);
+      const a = pair.answer.replace(/[\r\n]/g, ' ').trim().slice(0, 240);
+      if (q && a) lines.push(`Intake: ${q} => ${a}`);
+    }
   }
   if (cleanNotes) {
     lines.push(`Client notes: ${cleanNotes}`);
@@ -445,6 +473,27 @@ export function parseBookingNotes(
       if (currencyMatch) {
         hasStructuredPrefix = true;
         result.telegramCurrency = currencyMatch[1].toUpperCase() as 'EGP' | 'SDG';
+        continue;
+      }
+
+      const optionsMatch = /^Options:\s*(.+)$/i.exec(line);
+      if (optionsMatch) {
+        hasStructuredPrefix = true;
+        result.extraDetails = [...(result.extraDetails ?? []), ...optionsMatch[1].split(/\s*;\s*/).filter(Boolean)];
+        continue;
+      }
+
+      const feeMatch = /^On-site fee:\s*(.+)$/i.exec(line);
+      if (feeMatch) {
+        hasStructuredPrefix = true;
+        result.onSiteFeeNote = feeMatch[1].trim();
+        continue;
+      }
+
+      const intakeMatch = /^Intake:\s*(.+)$/i.exec(line);
+      if (intakeMatch) {
+        hasStructuredPrefix = true;
+        result.extraDetails = [...(result.extraDetails ?? []), intakeMatch[1].trim()];
         continue;
       }
 

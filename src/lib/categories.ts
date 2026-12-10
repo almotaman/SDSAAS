@@ -1,14 +1,16 @@
 import type { PortfolioItem, Provider, Service } from '@/types/booking';
 
 export const DEFAULT_SERVICE_CATEGORIES = [
-  'makeup',
-  'hair',
-  'bridal',
-  'dress_rental',
-  'thobe_rental',
+  'appointments',
+  'packages',
+  'rentals',
 ] as const;
 
 const LEGACY_CATEGORY_LABELS: Record<string, string> = {
+  general: 'General',
+  appointments: 'Appointments',
+  packages: 'Packages',
+  rentals: 'Rentals',
   makeup: 'Makeup',
   hair: 'Hair',
   bridal: 'Bridal Package',

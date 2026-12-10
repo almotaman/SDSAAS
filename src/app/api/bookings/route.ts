@@ -34,6 +34,12 @@ import {
   sanitizeSelectedServiceIds,
   type PublicSpecialist,
 } from '@/lib/multiServiceBooking';
+import {
+  computeConfiguredBookingQuote,
+  parseServiceConfig,
+  parseStoreConfig,
+  type ServiceItemSelectionInput,
+} from '@/lib/storefrontConfig';
 import { notifyOpsOnBookingEvent } from '@/lib/opsBotNotify';
 import { sendTelegramMessage, verifyTelegramInitData } from '@/lib/telegram';
 import { sendTelegramBookingConfirmation } from '@/lib/telegramBookingConfirmation';
@@ -96,8 +102,49 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     const requestedCurrency: 'EGP' | 'SDG' | undefined =
       rawCurrency === 'EGP' || rawCurrency === 'SDG' ? rawCurrency : undefined;
     const telegramInitData = String(formData.get('telegramInitData') ?? '').trim();
+    const rawItemConfigs = String(formData.get('itemConfigs') ?? '').trim();
+    const rawIntakeAnswers = String(formData.get('intakeAnswers') ?? '').trim();
+    const policyAccepted = String(formData.get('policyAccepted') ?? '') === 'true';
     const receiptEntry = formData.get('receipt');
     const receipt = receiptEntry instanceof File && receiptEntry.size > 0 ? receiptEntry : undefined;
+
+    let itemSelections: ServiceItemSelectionInput[] = [];
+    if (rawItemConfigs) {
+      try {
+        const parsed = JSON.parse(rawItemConfigs) as unknown;
+        if (Array.isArray(parsed)) {
+          itemSelections = parsed
+            .filter((entry): entry is Record<string, unknown> => Boolean(entry && typeof entry === 'object'))
+            .map((entry) => ({
+              serviceId: typeof entry.serviceId === 'string' ? entry.serviceId.trim() : '',
+              qty: typeof entry.qty === 'number' ? entry.qty : undefined,
+              variantId: typeof entry.variantId === 'string' ? entry.variantId.trim() : undefined,
+              addonIds: Array.isArray(entry.addonIds)
+                ? entry.addonIds.filter((id): id is string => typeof id === 'string')
+                : undefined,
+            }))
+            .filter((entry) => Boolean(entry.serviceId));
+        }
+      } catch {
+        return NextResponse.json({ error: 'Invalid service options submitted.' }, { status: 400 });
+      }
+    }
+
+    let submittedIntakeAnswers: Record<string, string> = {};
+    if (rawIntakeAnswers) {
+      try {
+        const parsed = JSON.parse(rawIntakeAnswers) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          for (const [k, v] of Object.entries(parsed)) {
+            if (typeof v === 'string') {
+              submittedIntakeAnswers[k.trim()] = v.trim().slice(0, 300);
+            }
+          }
+        }
+      } catch {
+        return NextResponse.json({ error: 'Invalid booking questions response.' }, { status: 400 });
+      }
+    }
 
     if (rawCurrency && !requestedCurrency) {
       return NextResponse.json({ error: 'Choose a valid currency.' }, { status: 400 });
@@ -193,6 +240,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
             'currencyMode',
             'priceEgp',
             'priceSdg',
+            'serviceConfig',
           ]),
         ],
       ),
@@ -250,6 +298,51 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
           ? 'EGP'
           : 'SDG');
 
+    // Enforce required prep checklist & custom intake questions defined on selected services.
+    const requiredChecklists = selectedServices
+      .map((svc) => parseServiceConfig(svc.serviceConfig).prepChecklist)
+      .filter(Boolean);
+    if (requiredChecklists.length > 0 && !policyAccepted) {
+      return NextResponse.json(
+        { error: 'Please confirm the required preparation/policy checklist before booking.' },
+        { status: 400 },
+      );
+    }
+
+    const requiredQuestions = [
+      ...new Set(
+        selectedServices.flatMap((svc) => parseServiceConfig(svc.serviceConfig).intakeQuestions),
+      ),
+    ];
+    const verifiedIntakePairs: Array<{ question: string; answer: string }> = [];
+    for (const question of requiredQuestions) {
+      const answer = submittedIntakeAnswers[question] ?? '';
+      if (!answer) {
+        return NextResponse.json(
+          { error: `Please answer: ${question}` },
+          { status: 400 },
+        );
+      }
+      verifiedIntakePairs.push({ question, answer });
+    }
+
+    const configuredQuote = computeConfiguredBookingQuote({
+      provider,
+      services: selectedServices,
+      selections: itemSelections,
+      currency: effectiveCurrency,
+      locationMode,
+    });
+    const hasConfiguredLineDetails = configuredQuote.lines.some(
+      (line) => line.qty > 1 || Boolean(line.unitLabel) || Boolean(line.variantLabel) || line.addonLabels.length > 0,
+    );
+    const onSiteFeeNote =
+      configuredQuote.onSiteFee > 0
+        ? `${configuredQuote.onSiteFee} ${effectiveCurrency} on-site travel fee included`
+        : configuredQuote.distanceFeeTbd
+          ? 'Travel fee determined by distance & address'
+          : undefined;
+
     if (receipt && receiptBuffer && verifiedReceipt) {
       const uploaded = await storage.createFile(
         receiptsBucketId,
@@ -259,13 +352,16 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       uploadedFileId = uploaded.$id;
     }
 
-    const noDepositAutoConfirm = quote.depositRequired === 0;
+    const noDepositAutoConfirm = configuredQuote.depositRequired === 0;
     const formattedNotes = formatBookingNotes({
       services: selectedServices,
       totalDurationMinutes: quote.totalDurationMinutes,
       specialist: chosenSpecialist,
       clientNotes: notes,
       telegramCurrency: verifiedTelegramId || requestedCurrency ? effectiveCurrency : undefined,
+      ...(hasConfiguredLineDetails ? { itemSummaries: configuredQuote.lines.map((l) => l.summaryText) } : {}),
+      ...(onSiteFeeNote ? { onSiteFeeNote } : {}),
+      ...(verifiedIntakePairs.length > 0 ? { intakeAnswers: verifiedIntakePairs } : {}),
     });
 
     const bookingData = {
@@ -278,8 +374,8 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       endTime: slot.endTime,
       locationMode,
       ...(locationMode === 'home' ? { clientAddress } : {}),
-      totalPrice: quote.totalPrice,
-      depositRequired: quote.depositRequired,
+      totalPrice: configuredQuote.totalPrice,
+      depositRequired: configuredQuote.depositRequired,
       ...(uploadedFileId ? { depositReceiptUrl: getReceiptViewUrl(uploadedFileId) } : {}),
       depositStatus: uploadedFileId ? 'pending_review' : noDepositAutoConfirm ? 'verified' : 'unpaid',
       bookingStatus: noDepositAutoConfirm ? 'confirmed' : 'pending',
@@ -327,7 +423,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
           aiResult = await verifyDepositReceiptWithAI({
             imageBuffer: receiptBuffer,
             mimeType: verifiedReceipt.mimeType,
-            expectedAmount: quote.depositRequired,
+            expectedAmount: configuredQuote.depositRequired,
             currency: effectiveCurrency,
             bookingCreatedAt: booking.$createdAt ?? new Date().toISOString(),
             studioPaymentHandles: {
@@ -407,11 +503,11 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       }
 
       if (bookingStatus === 'confirmed' && depositStatus === 'verified') {
-        verificationMessage = 'تم تأكيد الدفع وحجزك مؤكد! ورّي الكود ده عند الباب. / Payment verified & booking confirmed! Show this QR at the door.';
+        verificationMessage = 'تم تأكيد الدفع وحجزك مؤكد! ورّي الكود ده عند الوصول. / Payment verified & booking confirmed! Show this QR when you arrive.';
       } else if (receiptOutcome === 'rejected') {
-        verificationMessage = `${aiResult.userMessage}\nجرب ترفع صورة أوضح للإيصال أو كلم ${provider.name} على واتساب. / Upload a clearer receipt or message ${provider.name} on WhatsApp.`;
+        verificationMessage = `${aiResult.userMessage}\nجرب ترفع صورة أوضح للإيصال أو راسل ${provider.name} على واتساب. / Upload a clearer receipt or message ${provider.name} on WhatsApp.`;
       } else if (receiptOutcome === 'verified') {
-        verificationMessage = 'وصلنا الإيصال! الصالون هيأكدلك الموعد قريب جداً. / Receipt looks good! The studio will confirm your slot soon.';
+        verificationMessage = 'وصلنا الإيصال! جاري المراجعة وتأكيد الموعد قريب جداً. / Receipt looks good! Your booking will be confirmed soon.';
       } else if (verifiedReceipt.mimeType === 'application/pdf') {
         verificationMessage = `وصلنا ملف الإيصال! ${provider.name} هيراجعه ويأكدلك قريب. / Receipt received! ${provider.name} will check it and confirm soon.`;
       } else {
@@ -420,22 +516,27 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     }
 
     const qrDataUrl = qrPassUrl ? await generateQrDataUrl(qrPassUrl) : undefined;
+    const storeCfg = parseStoreConfig(provider.storeConfig);
 
     if (verifiedTelegramId && provider.telegramBotToken) {
-      const summaryService: Service = { ...primaryService, title: quote.titlesSummary };
+      const summaryService: Service = {
+        ...primaryService,
+        title: configuredQuote.lines.map((l) => l.summaryText).join(' + ') || quote.titlesSummary,
+      };
       try {
         if (bookingStatus === 'confirmed') {
           await sendTelegramBookingConfirmation(provider, { ...booking, bookingStatus, depositStatus }, summaryService);
-        } else if (depositStatus === 'unpaid' && quote.depositRequired > 0) {
+        } else if (depositStatus === 'unpaid' && configuredQuote.depositRequired > 0) {
           const paymentMsg = [
-            `أهلاً! حجزنا لك مبدئياً: ${quote.titlesSummary} (${bookingDate} · ${slot.startTime}–${slot.endTime})`,
-            `العربون المطلوب: ${quote.depositRequired} ${effectiveCurrency}`,
+            `أهلاً! حجزنا لك مبدئياً: ${summaryService.title} (${bookingDate} · ${slot.startTime}–${slot.endTime})`,
+            `العربون المطلوب: ${configuredQuote.depositRequired} ${effectiveCurrency}`,
             provider.instapayHandle ? `InstaPay: ${provider.instapayHandle}` : '',
             provider.vodafoneCashNumber ? `فودافون كاش / Vodafone Cash: ${provider.vodafoneCashNumber}` : '',
             provider.bankakAccount ? `بنكك / Bankak: ${provider.bankakAccount}` : '',
+            storeCfg.paymentNote ? `⚠️ ${storeCfg.paymentNote}` : '',
             'حول العربون وابعت صورة الإيصال هنا عشان يتأكد الحجز فوراً! ✅',
             '',
-            `Hi! Your slot is held (${bookingDate} · ${slot.startTime}–${slot.endTime}). Send deposit (${quote.depositRequired} ${effectiveCurrency}) and reply here with your receipt photo!`,
+            `Hi! Your slot is held (${bookingDate} · ${slot.startTime}–${slot.endTime}). Send deposit (${configuredQuote.depositRequired} ${effectiveCurrency}) and reply here with your receipt photo!`,
           ].filter(Boolean).join('\n');
           await sendTelegramMessage(provider.telegramBotToken, verifiedTelegramId, paymentMsg);
         }
@@ -459,11 +560,11 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       bookingDate,
       startTime: slot.startTime,
       endTime: slot.endTime,
-      totalPrice: quote.totalPrice,
-      depositRequired: quote.depositRequired,
-      totalDurationMinutes: quote.totalDurationMinutes,
+      totalPrice: configuredQuote.totalPrice,
+      depositRequired: configuredQuote.depositRequired,
+      totalDurationMinutes: configuredQuote.totalDurationMinutes,
       serviceIds: quote.serviceIds,
-      serviceTitles: selectedServices.map((s) => s.title),
+      serviceTitles: configuredQuote.lines.map((l) => l.summaryText),
       ...(chosenSpecialist ? { specialistName: chosenSpecialist.name } : {}),
       currency: effectiveCurrency,
       locationMode,
