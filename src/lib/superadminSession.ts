@@ -10,10 +10,13 @@ export interface SuperadminSessionPayload {
   exp: number;
 }
 
+export type SuperadminRole = 'owner' | 'staff';
+
 export interface SuperadminIdentity {
   $id: string;
   email: string;
   name?: string;
+  role?: SuperadminRole;
 }
 
 export interface SuperadminAuthCandidate {
@@ -109,10 +112,14 @@ export function errorStatusOf(error: unknown): number | undefined {
   return typeof value.status === 'number' ? value.status : undefined;
 }
 
+export type SuperadminEmailAuthorizer =
+  | string
+  | ((email: string) => SuperadminRole | null | Promise<SuperadminRole | null>);
+
 export async function resolveSuperadminAuth(
   candidates: SuperadminAuthCandidate[],
   resolveCandidate: (candidate: SuperadminAuthCandidate) => Promise<SuperadminIdentity | null>,
-  allowedRaw: string,
+  allowedOrAuthorize: SuperadminEmailAuthorizer,
 ): Promise<SuperadminIdentity> {
   let sawForbidden = false;
   let sawUnavailable = false;
@@ -122,8 +129,14 @@ export async function resolveSuperadminAuth(
     try {
       const identity = await resolveCandidate(candidate);
       if (!identity) continue;
-      if (isAllowedSuperadminEmail(identity.email, allowedRaw)) {
-        return identity;
+      const role: SuperadminRole | null =
+        typeof allowedOrAuthorize === 'string'
+          ? isAllowedSuperadminEmail(identity.email, allowedOrAuthorize)
+            ? 'owner'
+            : null
+          : await allowedOrAuthorize(identity.email);
+      if (role) {
+        return { ...identity, role };
       }
       sawForbidden = true;
     } catch (error) {

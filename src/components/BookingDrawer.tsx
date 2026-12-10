@@ -722,8 +722,12 @@ export default function BookingDrawer({
                     selections={itemSelections}
                     currency={activeCurrency}
                     t={t}
-                    onChangeSelection={(svcId, next) =>
-                      setItemSelections((prev) => ({ ...prev, [svcId]: next }))
+                    onChangeSelection={(svcId, updater) =>
+                      setItemSelections((prev) => {
+                        const base = prev[svcId] ?? { serviceId: svcId, addonIds: [] };
+                        const next = typeof updater === 'function' ? updater(base) : updater;
+                        return { ...prev, [svcId]: next };
+                      })
                     }
                   />
                 </div>

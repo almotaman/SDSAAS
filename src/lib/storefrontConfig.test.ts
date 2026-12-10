@@ -146,3 +146,55 @@ test('formats and parses configured options, intake answers, and travel notes wh
   assert.ok(parsed.extraDetails?.some((line) => line.includes('Previous treatment? => None')));
   assert.equal(parsed.clientNotes, 'Call before arrival');
 });
+
+test('deduplicates colliding addon and variant IDs and clears price when deselected', () => {
+  const cfg = parseServiceConfig(
+    JSON.stringify({
+      variants: [
+        { id: 'v_dup', label: 'Standard', priceDelta: 0 },
+        { id: 'v_dup', label: 'Long', priceDelta: 500 },
+      ],
+      addons: [
+        { id: 'a_dup', label: 'Wash', price: 150 },
+        { id: 'a_dup', label: 'Care', price: 250 },
+      ],
+    }),
+  );
+
+  assert.equal(cfg.variants.length, 2);
+  assert.notEqual(cfg.variants[0].id, cfg.variants[1].id);
+  assert.equal(cfg.addons.length, 2);
+  assert.notEqual(cfg.addons[0].id, cfg.addons[1].id);
+
+  const provider = sampleProvider({ currencyMode: 'EGP', depositPercent: 25 });
+  const service = sampleService({
+    fullPrice: 1000,
+    priceEgp: 1000,
+    currencyMode: 'EGP',
+    depositAmount: 300,
+    serviceConfig: JSON.stringify(cfg),
+  });
+
+  const withExtras = computeConfiguredBookingQuote({
+    provider,
+    services: [service],
+    currency: 'EGP',
+    selections: [
+      {
+        serviceId: service.$id,
+        variantId: cfg.variants[1].id,
+        addonIds: [cfg.addons[0].id, cfg.addons[1].id],
+      },
+    ],
+  });
+  assert.equal(withExtras.totalPrice, 1900);
+
+  const deselected = computeConfiguredBookingQuote({
+    provider,
+    services: [service],
+    currency: 'EGP',
+    selections: [{ serviceId: service.$id, variantId: undefined, addonIds: [] }],
+  });
+  assert.equal(deselected.totalPrice, 1000);
+  assert.equal(deselected.depositRequired, 300);
+});

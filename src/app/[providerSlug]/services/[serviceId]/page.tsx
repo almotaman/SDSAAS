@@ -7,9 +7,13 @@ import { isValidProviderSlug } from '@/lib/providerSlug';
 import { getCachedProviderCatalog } from '@/lib/publicCache';
 import { categoryLabel } from '@/lib/categories';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
-import { calculateDepositAmount } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
-import {servicePriceLines,formatCurrency} from '@/lib/currencyPricing';
+import {
+  formatConfiguredServiceAllPrices,
+  formatCurrency,
+  serviceDepositLines,
+  servicePriceLines,
+} from '@/lib/currencyPricing';
 
 function slugify(value: string): string {
   return value
@@ -18,14 +22,6 @@ function slugify(value: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-}
-
-function formatPrice(value: number): string {
-  return `${new Intl.NumberFormat('en').format(value)} SDG`;
-}
-
-function getDeposit(fullPrice: number, depositAmount: number, depositPercent: number): number {
-  return Math.min(fullPrice, depositAmount > 0 ? depositAmount : calculateDepositAmount(fullPrice, depositPercent));
 }
 
 function durationLabel(minutes: number): string {
@@ -67,14 +63,14 @@ export default async function ServiceDetailPage({
   );
   if (!service) notFound();
 
-  const deposit = getDeposit(service.fullPrice, service.depositAmount, provider.depositPercent);
+  const depositLines = serviceDepositLines(provider, service);
   const relatedPortfolio = catalog.portfolio.filter((item) =>
     item.serviceId === service.$id || (!item.serviceId && item.category === service.category),
   );
   const otherServices = catalog.services.filter((item) => item.$id !== service.$id).slice(0, 3);
   const workingDays = workingDaysLabel(provider.workingDays ?? []);
   const expired = getProviderAccessState(provider).isExpired;
-  const prices=servicePriceLines(provider,service);
+  const prices = servicePriceLines(provider, service);
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor || '#8b5e68' } as React.CSSProperties}>
@@ -89,7 +85,7 @@ export default async function ServiceDetailPage({
               {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 128 })} alt="" width={44} height={44} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
           </div>
-          <ServiceDetailBooking provider={provider} service={service} compact />
+          <ServiceDetailBooking provider={provider} service={service} specialists={catalog.specialists} compact />
         </div>
       </header>
 
@@ -122,9 +118,9 @@ export default async function ServiceDetailPage({
           <section aria-labelledby="service-pricing" className="mt-7 rounded-2xl bg-stone-50 p-4 sm:p-5">
             <h2 id="service-pricing" className="font-display text-2xl">Price & deposit</h2>
             <div className="mt-4 space-y-3 text-sm">
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong>{prices.map(x=>formatCurrency(x.amount,x.currency)).join(' / ')}</strong></p>
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong>{prices.map(x=>formatCurrency(Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</strong></p>
-              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-bold"><span>Remaining balance due at your visit</span><span>{prices.map(x=>formatCurrency(x.amount-Math.round(x.amount*provider.depositPercent)/100,x.currency)).join(' / ')}</span></p>
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong>{formatConfiguredServiceAllPrices(provider, service)}</strong></p>
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong>{depositLines.map((x) => formatCurrency(x.amount, x.currency)).join(' / ')}</strong></p>
+              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-bold"><span>Remaining balance due at your visit</span><span>{prices.map((x, idx) => formatCurrency(Math.max(0, x.amount - (depositLines[idx]?.amount ?? 0)), x.currency)).join(' / ')}</span></p>
             </div>
           </section>
 
@@ -159,7 +155,7 @@ export default async function ServiceDetailPage({
           </section>
 
           <div className="mt-7">
-            <ServiceDetailBooking provider={provider} service={service} />
+            <ServiceDetailBooking provider={provider} service={service} specialists={catalog.specialists} />
           </div>
           <p className="mt-3 text-xs leading-5 text-stone-500">Choose a date and time in the booking window. Your slot is held once the studio confirms your request.</p>
         </div>
@@ -193,7 +189,7 @@ export default async function ServiceDetailPage({
                 <div className="p-4">
                   <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{categoryLabel(item.category)}</p>
                   <h3 className="mt-1 font-display text-xl">{item.title}</h3>
-                  <p className="mt-2 text-sm font-semibold">{formatPrice(item.fullPrice)}</p>
+                  <p className="mt-2 text-sm font-semibold">{formatConfiguredServiceAllPrices(provider, item)}</p>
                 </div>
               </Link>
             ))}

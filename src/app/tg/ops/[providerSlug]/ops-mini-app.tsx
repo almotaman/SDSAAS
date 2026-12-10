@@ -623,8 +623,8 @@ export default function OpsMiniApp({
           </h1>
           <p className="mt-2 text-sm text-stone-600">
             {isAr
-              ? 'لوحة الإدارة دي محمية برمز مرور وتفتح فقط من داخل بوت تيليجرام الخاص بالصالون.'
-              : 'This Ops Mini App is passcode-protected and launches inside your studio Telegram Ops Bot.'}
+              ? 'لوحة الإدارة محمية برمز مرور وتفتح فقط من داخل بوت تيليجرام الخاص بالمتجر.'
+              : 'This Ops Mini App is passcode-protected and launches inside your business Telegram Ops Bot.'}
           </p>
         </section>
       </main>
@@ -659,8 +659,8 @@ export default function OpsMiniApp({
                 {status?.role === 'owner'
                   ? isAr ? 'إدارة المالك · Owner' : 'Owner Ops'
                   : status?.role === 'staff'
-                    ? isAr ? `الموظفة: ${status.displayName}` : `Staff: ${status.displayName}`
-                    : isAr ? 'إدارة الصالون' : 'Salon Ops'}
+                    ? isAr ? `الفريق: ${status.displayName}` : `Staff: ${status.displayName}`
+                    : isAr ? 'لوحة الإدارة' : 'Store Ops'}
               </p>
             </div>
           </div>
@@ -864,7 +864,7 @@ export default function OpsMiniApp({
                         staffFilter === 'mine' ? 'bg-emerald-700 text-white' : 'bg-white text-stone-700'
                       }`}
                     >
-                      <UserCheck size={12} /> {staffFilter === 'mine' ? (isAr ? 'مواعيدي فقط' : 'My Bookings') : (isAr ? 'كل الصالون' : 'All Studio')}
+                      <UserCheck size={12} /> {staffFilter === 'mine' ? (isAr ? 'مواعيدي فقط' : 'My Bookings') : (isAr ? 'كل المتجر' : 'All Team')}
                     </button>
                   )}
                 </div>
@@ -925,7 +925,7 @@ export default function OpsMiniApp({
 
                     {b.specialistName && (
                       <p className="mt-2 text-xs text-stone-600">
-                        👩‍🎨 {isAr ? 'الأخصائية:' : 'Specialist:'} <b>{b.specialistName}</b>
+                        👤 {isAr ? 'المختص:' : 'Specialist:'} <b>{b.specialistName}</b>
                       </p>
                     )}
 
@@ -1101,12 +1101,12 @@ export default function OpsMiniApp({
             <section className="mx-4 mt-3 space-y-3">
               <form onSubmit={addStaffMember} className="rounded-3xl bg-white p-5 shadow-sm">
                 <h2 className="flex items-center gap-2 font-display text-xl">
-                  <UserPlus size={18} /> {isAr ? 'إضافة موظفة جديدة' : 'Add Staff Member'}
+                  <UserPlus size={18} /> {isAr ? 'إضافة عضو فريق' : 'Add Staff Member'}
                 </h2>
                 <p className="mt-1 text-xs text-stone-600">
                   {isAr
-                    ? 'اكتبي اسم الموظفة بس، وهنجهز لها رابط دخول ورمز PIN من 6 أرقام فوراً.'
-                    : 'Enter her display name only — we auto-create a 6-digit PIN & one-time invite link.'}
+                    ? 'اكتب اسم عضو الفريق فقط، وسنجهز رابط دخول ورمز PIN من 6 أرقام فوراً.'
+                    : 'Enter their display name only — we auto-create a 6-digit PIN & one-time invite link.'}
                 </p>
                 <div className="mt-3 flex gap-2">
                   <input
@@ -1180,7 +1180,7 @@ export default function OpsMiniApp({
                   </p>
                 ) : staffList.length === 0 ? (
                   <p className="rounded-2xl bg-white p-5 text-center text-xs text-stone-500">
-                    {isAr ? 'مفيش موظفات حالياً. ابدأي بإضافة أول موظفة فوق.' : 'No active staff yet. Add your first member above.'}
+                    {isAr ? 'لا يوجد فريق مضاف حالياً. ابدأ بإضافة أول عضو فوق.' : 'No active staff yet. Add your first member above.'}
                   </p>
                 ) : (
                   staffList.map((member) => (
@@ -1227,7 +1227,7 @@ export default function OpsMiniApp({
           {tab === 'links' && dashboard.role === 'owner' && dashboard.shareLinks && (
             <section className="mx-4 mt-3 space-y-3 rounded-3xl bg-white p-5 shadow-sm">
               <h2 className="flex items-center gap-2 font-display text-xl">
-                <Share2 size={18} /> {isAr ? 'روابط الصالون للعملاء' : 'Studio Booking Links'}
+                <Share2 size={18} /> {isAr ? 'روابط المتجر للعملاء' : 'Store Booking Links'}
               </h2>
               <div className="space-y-3 text-xs">
                 <div className="rounded-2xl bg-stone-50 p-3">
@@ -1264,7 +1264,7 @@ export default function OpsMiniApp({
           <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
               <Sparkles size={13} className="text-[var(--accent)]" />
-              {status.role === 'owner' ? (isAr ? 'إدارة المالك مفتوحة' : 'Owner Unlocked') : (isAr ? 'حساب الموظفة مفتوح' : 'Staff Unlocked')}
+              {status.role === 'owner' ? (isAr ? 'إدارة المالك مفتوحة' : 'Owner Unlocked') : (isAr ? 'حساب الفريق مفتوح' : 'Staff Unlocked')}
             </span>
             <button
               type="button"

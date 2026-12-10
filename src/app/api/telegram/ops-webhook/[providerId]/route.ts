@@ -308,7 +308,7 @@ export async function POST(
         await sendTelegramMessage(
           provider.telegramBotToken,
           booking.telegramChatId,
-          `أهلاً ${booking.clientName}، الصالون راجع الإيصال ومحتاج صورة أوضح أو تحويل صحيح لتأكيد حجز ${summaryTitle}.\nHi ${booking.clientName}, please send a clearer receipt photo to confirm your ${summaryTitle} booking.`,
+          `أهلاً ${booking.clientName}، المتجر راجع الإيصال ومحتاج صورة أوضح أو تحويل صحيح لتأكيد حجز ${summaryTitle}.\nHi ${booking.clientName}, please send a clearer receipt photo to confirm your ${summaryTitle} booking.`,
         ).catch(() => {});
       }
       await answerTelegramCallbackQuery(botToken, cq.id, 'تم رفض الإيصال / Receipt rejected').catch(() => {});
@@ -665,7 +665,7 @@ export async function POST(
         } catch (err) {
           const msg = err instanceof OpsAccessError
             ? err.message
-            : 'تعذر إضافة الموظفة الآن، حاولي تاني أو /cancel.';
+            : 'تعذر إضافة عضو الفريق الآن، حاول مرة أخرى أو /cancel.';
           await sendTelegramMessage(botToken, chatId, `${msg}\n(أو /cancel للإلغاء)`);
         }
         return NextResponse.json({ ok: true });
@@ -788,7 +788,7 @@ export async function POST(
           staffInviteKeyboard(provider.slug, invite.shareUrl),
         );
       } catch (err) {
-        const msg = err instanceof OpsAccessError ? err.message : 'تعذر إضافة الموظفة حالياً.';
+        const msg = err instanceof OpsAccessError ? err.message : 'تعذر إضافة عضو الفريق حالياً.';
         await sendTelegramMessage(botToken, chatId, msg);
       }
       return NextResponse.json({ ok: true });
@@ -800,7 +800,7 @@ export async function POST(
     await sendTelegramMessage(
       botToken,
       chatId,
-      '👩‍🎨 إضافة موظفة جديدة:\nاكتبي اسم الموظفة دلوقتي (مثال: سارة أحمد) أو /cancel للإلغاء.\n\nAdd New Staff:\nSend the staff member name now (or /cancel).',
+      '👤 إضافة عضو فريق:\nاكتب اسم العضو الآن (مثال: سارة أحمد) أو /cancel للإلغاء.\n\nAdd Staff Member:\nSend the staff member name now (or /cancel).',
     );
     return NextResponse.json({ ok: true });
   }
@@ -822,7 +822,7 @@ export async function POST(
       await sendTelegramMessage(
         botToken,
         chatId,
-        `👥 مفيش موظفات مضافات دلوقتي في ${provider.name}.\nابعتي /addstaff لإضافة موظفة في ثواني!\n\nNo active staff yet. Send /addstaff to invite a staff member.`,
+        `👥 لا يوجد أعضاء فريق مضافون حالياً في ${provider.name}.\nأرسل /addstaff لإضافة عضو فريق في ثوانٍ!\n\nNo active staff yet. Send /addstaff to invite a team member.`,
         {
           inline_keyboard: [
             [{ text: '👥 فتح تبويب الفريق · Open Team Tab', web_app: { url: teamAppUrl } }],
@@ -834,7 +834,7 @@ export async function POST(
 
     const shown = staff.slice(0, 15);
     const summaryLines = shown.map((member, index) => {
-      const badge = member.hasOpsTelegramLinked ? 'مربوطة ✅' : 'في انتظار الربط ⏳';
+      const badge = member.hasOpsTelegramLinked ? 'مربوط ✅' : 'في انتظار الربط ⏳';
       return `${index + 1}. ${member.name} — ${badge}`;
     });
     const rows: Array<Array<{ text: string; callback_data?: string; web_app?: { url: string } }>> = shown.map(
@@ -848,7 +848,7 @@ export async function POST(
     await sendTelegramMessage(
       botToken,
       chatId,
-      `👥 فريق ${provider.name} (${staff.length}):\n\n${summaryLines.join('\n')}\n\nلإضافة موظفة جديدة ابعتي /addstaff`,
+      `👥 فريق ${provider.name} (${staff.length}):\n\n${summaryLines.join('\n')}\n\nلإضافة عضو فريق جديد أرسل /addstaff`,
       { inline_keyboard: rows },
     );
     return NextResponse.json({ ok: true });

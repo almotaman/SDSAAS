@@ -283,26 +283,50 @@ export function parseServiceConfig(raw: string | undefined | null): ServiceConfi
     const maxQtyRaw = Math.floor(safeNonNegNumber(parsed.maxQty, 100));
     const maxQty = Math.max(minQty, Math.min(100, maxQtyRaw || minQty));
 
+    const usedVariantIds = new Set<string>();
     const variants: ServiceVariantOption[] = Array.isArray(parsed.variants)
       ? parsed.variants
           .slice(0, 12)
-          .map((item, idx) => ({
-            id: sanitizeShortText(item?.id, 32) || `v_${idx + 1}`,
-            label: sanitizeShortText(item?.label, 64),
-            priceDelta: safeNonNegNumber(item?.priceDelta),
-          }))
-          .filter((item) => Boolean(item.label))
+          .map((item, idx) => {
+            const label = sanitizeShortText(item?.label, 64);
+            if (!label) return null;
+            const rawId = sanitizeShortText(item?.id, 32) || `v_${idx + 1}`;
+            let uniqueId = rawId;
+            let suffix = 2;
+            while (usedVariantIds.has(uniqueId)) {
+              uniqueId = `${rawId.slice(0, 26)}_${suffix++}`;
+            }
+            usedVariantIds.add(uniqueId);
+            return {
+              id: uniqueId,
+              label,
+              priceDelta: safeNonNegNumber(item?.priceDelta),
+            };
+          })
+          .filter((item): item is ServiceVariantOption => item !== null)
       : [];
 
+    const usedAddonIds = new Set<string>();
     const addons: ServiceAddonOption[] = Array.isArray(parsed.addons)
       ? parsed.addons
           .slice(0, 12)
-          .map((item, idx) => ({
-            id: sanitizeShortText(item?.id, 32) || `a_${idx + 1}`,
-            label: sanitizeShortText(item?.label, 64),
-            price: safeNonNegNumber(item?.price),
-          }))
-          .filter((item) => Boolean(item.label))
+          .map((item, idx) => {
+            const label = sanitizeShortText(item?.label, 64);
+            if (!label) return null;
+            const rawId = sanitizeShortText(item?.id, 32) || `a_${idx + 1}`;
+            let uniqueId = rawId;
+            let suffix = 2;
+            while (usedAddonIds.has(uniqueId)) {
+              uniqueId = `${rawId.slice(0, 26)}_${suffix++}`;
+            }
+            usedAddonIds.add(uniqueId);
+            return {
+              id: uniqueId,
+              label,
+              price: safeNonNegNumber(item?.price),
+            };
+          })
+          .filter((item): item is ServiceAddonOption => item !== null)
       : [];
 
     const intakeQuestions: string[] = Array.isArray(parsed.intakeQuestions)

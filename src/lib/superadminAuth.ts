@@ -1,5 +1,5 @@
 import 'server-only';
-import { Account, Client } from 'node-appwrite';
+import { Account, Client, Query, type Models } from 'node-appwrite';
 import { cookies } from 'next/headers';
 import type { NextResponse } from 'next/server';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
@@ -15,7 +15,17 @@ import {
   verifySuperadminSessionToken,
   type SuperadminAuthCandidate,
   type SuperadminIdentity,
+  type SuperadminRole,
 } from '@/lib/superadminSession';
+
+export const SUPERADMIN_STAFF_TABLE_ID = 'superadmin_staff';
+
+type SuperadminStaffRow = Models.Row & {
+  email: string;
+  name: string;
+  role?: string;
+  status?: string;
+};
 
 function sessionSecret(): string {
   return process.env.SUPERADMIN_SESSION_SECRET || process.env.APPWRITE_API_KEY || '';
@@ -78,13 +88,45 @@ async function resolveCandidate(candidate: SuperadminAuthCandidate): Promise<Sup
   return getAppwriteUser(candidate.token, candidate.kind === 'appwrite_session');
 }
 
-function assertAllowed(email: string): void {
-  if (!isAllowedSuperadminEmail(email, process.env.SUPERADMIN_EMAILS || '')) {
-    throw Object.assign(new Error('Forbidden'), { status: 403 });
+export async function authorizeSuperadminEmail(
+  email: string,
+  options?: { requireOwner?: boolean },
+): Promise<SuperadminRole | null> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return null;
+  if (isAllowedSuperadminEmail(normalized, process.env.SUPERADMIN_EMAILS || '')) {
+    return 'owner';
+  }
+  if (options?.requireOwner) {
+    return null;
+  }
+
+  const services = getAppwriteServerServices();
+  try {
+    const res = await services.tablesDB.listRows<SuperadminStaffRow>(
+      services.databaseId,
+      SUPERADMIN_STAFF_TABLE_ID,
+      [
+        Query.equal('email', normalized),
+        Query.equal('status', 'active'),
+        Query.limit(1),
+      ],
+    );
+    const active = res.rows[0];
+    if (active && active.status === 'active') {
+      return 'staff';
+    }
+    return null;
+  } catch (error) {
+    if (errorStatusOf(error) === 404) return null;
+    throw error;
   }
 }
 
-export async function requireSuperadmin(request: Request) {
+export async function requireSuperadmin(
+  request: Request,
+  options?: { requireOwner?: boolean },
+) {
   const jar = await cookies();
   const services = getAppwriteServerServices();
   const cookieJwt = jar.get(SUPERADMIN_JWT_COOKIE)?.value;
@@ -101,9 +143,9 @@ export async function requireSuperadmin(request: Request) {
   const user = await resolveSuperadminAuth(
     candidates,
     resolveCandidate,
-    process.env.SUPERADMIN_EMAILS || '',
+    (email) => authorizeSuperadminEmail(email, options),
   );
-  return { user, services };
+  return { user, role: (user.role ?? 'owner') as SuperadminRole, services };
 }
 
 export async function requireSuperadminPage(): Promise<boolean> {
@@ -123,7 +165,7 @@ export async function requireSuperadminPage(): Promise<boolean> {
     await resolveSuperadminAuth(
       candidates,
       resolveCandidate,
-      process.env.SUPERADMIN_EMAILS || '',
+      (email) => authorizeSuperadminEmail(email),
     );
     return true;
   } catch (error) {
@@ -134,6 +176,9 @@ export async function requireSuperadminPage(): Promise<boolean> {
 
 export async function verifySuperadminJwt(jwt: string): Promise<SuperadminIdentity> {
   const user = await getAppwriteUser(jwt);
-  assertAllowed(user.email);
-  return user;
+  const role = await authorizeSuperadminEmail(user.email);
+  if (!role) {
+    throw Object.assign(new Error('Forbidden'), { status: 403 });
+  }
+  return { ...user, role };
 }

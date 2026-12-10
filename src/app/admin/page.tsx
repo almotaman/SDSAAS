@@ -5,12 +5,12 @@ import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
-import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, QrCode, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
-import { formatConfiguredServicePrice } from '@/lib/currencyPricing';
+import { formatConfiguredDepositPrice, formatConfiguredServiceAllPrices, formatCurrency } from '@/lib/currencyPricing';
 import { formatDurationLabel, parseBookingNotes } from '@/lib/multiServiceBooking';
 import {
   BUSINESS_VERTICALS,
@@ -22,7 +22,7 @@ import {
 } from '@/lib/storefrontConfig';
 import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
-import { calculateDepositAmount, type Booking, type BookingStatus, type PortfolioItem, type Provider, type Service } from '@/types/booking';
+import type { Booking, BookingStatus, PortfolioItem, Provider, Service } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
 
 const AdminBilling = dynamic(() => import('@/components/AdminBillingV2'), { ssr: false });
@@ -64,10 +64,6 @@ function messageOf(error: unknown): string {
   if (message.includes('does not belong') || message.includes('Choose one of your')) return 'Please choose one of your own items.';
   if (message.includes('Choose') || message.includes('Enter') || message.includes('must be')) return message;
   return 'We could not save that. Please try again.';
-}
-
-function formatPrice(value: number): string {
-  return `${new Intl.NumberFormat('en').format(value)} SDG`;
 }
 
 function dateString(date: Date): string {
@@ -187,6 +183,7 @@ export default function AdminDashboardPage() {
   const [is24Hours, setIs24Hours] = useState(false);
   const [calendarView, setCalendarView] = useState<'day' | 'week'>('week');
   const [calendarDate, setCalendarDate] = useState(cairoTodayString);
+  const [showQrScanner, setShowQrScanner] = useState(false);
   const [selectedBooking, setSelectedBooking] = useState<Booking | null>(null);
   const [loading, setLoading] = useState(true);
   const [setupDismissed, setSetupDismissed] = useState(true);
@@ -969,27 +966,45 @@ export default function AdminDashboardPage() {
 
         {tab === 'bookings' && (
           <section>
-            <BookingQrScanner onSuccess={() => refreshScheduleSilently()} />
             <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
               <div>
-              <p className="eyebrow">Your upcoming appointments</p>
+                <p className="eyebrow">{isAr ? 'مواعيدك القادمة' : 'Your upcoming appointments'}</p>
                 <h2 className="section-title flex flex-wrap items-center gap-3">
-                  Schedule
+                  {isAr ? 'الجدول' : 'Schedule'}
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
                     <i className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />Live
                   </span>
                 </h2>
-                <p className="mt-2 text-sm text-stone-600">{activeBookings.length} upcoming {activeBookings.length === 1 ? 'appointment' : 'appointments'}.</p>
+                <p className="mt-2 text-sm text-stone-600">{activeBookings.length} {isAr ? 'حجز قادم' : activeBookings.length === 1 ? 'upcoming appointment' : 'upcoming appointments'}.</p>
               </div>
-              <div className="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
-                {(['day', 'week'] as const).map((view) => (
-                  <button key={view} type="button" onClick={() => setCalendarView(view)} aria-pressed={calendarView === view}
-                    className={`rounded-full px-4 py-2 text-xs font-semibold capitalize ${calendarView === view ? 'bg-ink text-white' : 'text-stone-600'}`}>
-                    {view === 'day' ? 'Day' : 'Week'}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowQrScanner((v) => !v)}
+                  aria-expanded={showQrScanner}
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition ${
+                    showQrScanner
+                      ? 'border-ink bg-ink text-white'
+                      : 'border-stone-200 bg-white text-stone-800 hover:bg-stone-50'
+                  }`}
+                >
+                  <QrCode size={15} /> {isAr ? 'مسح تذكرة QR' : 'Scan QR Pass'}
+                </button>
+                <div className="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
+                  {(['day', 'week'] as const).map((view) => (
+                    <button key={view} type="button" onClick={() => setCalendarView(view)} aria-pressed={calendarView === view}
+                      className={`rounded-full px-4 py-2 text-xs font-semibold capitalize ${calendarView === view ? 'bg-ink text-white' : 'text-stone-600'}`}>
+                      {view === 'day' ? (isAr ? 'يومي' : 'Day') : (isAr ? 'أسبوعي' : 'Week')}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
+            {showQrScanner && (
+              <div className="mb-5">
+                <BookingQrScanner onSuccess={() => refreshScheduleSilently()} />
+              </div>
+            )}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3">
               <div className="flex items-center gap-2">
                 <button type="button" aria-label="Previous date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? -1 : -7))} className="icon-button h-9 w-9"><ChevronLeft size={17} /></button>
@@ -1048,8 +1063,8 @@ export default function AdminDashboardPage() {
                       {!service.isActive && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-600">Paused</span>}
                     </div>
                     <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-stone-50 p-4">
-                      <p><span className="block text-xs text-stone-500">{isAr ? 'السعر' : 'Price'}</span><strong className="mt-1 block">{formatConfiguredServicePrice(data.provider, service, undefined, isAr ? 'يبدأ من' : 'From') || formatPrice(service.fullPrice)}</strong></p>
-                      <p><span className="block text-xs text-stone-500">{isAr ? 'العربون' : 'Deposit'}</span><strong className="mt-1 block">{formatPrice(service.depositAmount || calculateDepositAmount(service.fullPrice, data.provider.depositPercent))}</strong></p>
+                      <p><span className="block text-xs text-stone-500">{isAr ? 'السعر' : 'Price'}</span><strong className="mt-1 block">{formatConfiguredServiceAllPrices(data.provider, service, isAr ? 'يبدأ من' : 'From')}</strong></p>
+                      <p><span className="block text-xs text-stone-500">{isAr ? 'العربون' : 'Deposit'}</span><strong className="mt-1 block">{formatConfiguredDepositPrice(data.provider, service)}</strong></p>
                     </div>
                     {(() => {
                       const cfg = parseServiceConfig(service.serviceConfig);
@@ -1064,10 +1079,10 @@ export default function AdminDashboardPage() {
                         </div>
                       );
                     })()}
-                    <div className="mt-4 grid grid-cols-3 gap-2">
-                      <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-sm font-bold"><Pencil size={15} /> Edit</button>
-                      <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-bold">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? 'Pause' : 'Show'}</button>
-                      <button type="button" onClick={() => void deleteService(service.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 text-xs font-bold text-rose-800"><Trash2 size={15} /> Delete</button>
+                    <div className="mt-4 flex items-center gap-2">
+                      <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 text-sm font-bold text-white transition hover:bg-stone-800"><Pencil size={15} /> {isAr ? 'تعديل' : 'Edit'}</button>
+                      <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 px-3.5 text-xs font-bold text-stone-700">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? (isAr ? 'إخفاء' : 'Pause') : (isAr ? 'إظهار' : 'Show')}</button>
+                      <button type="button" aria-label={isAr ? 'حذف' : 'Delete'} onClick={() => void deleteService(service.$id)} className="grid min-h-11 w-11 shrink-0 place-items-center rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50"><Trash2 size={15} /></button>
                     </div>
                   </div>
                 </article>
@@ -1808,6 +1823,15 @@ function BookingDetails({
   const [isMessageEdited, setIsMessageEdited] = useState(false);
   const [phoneCopied, setPhoneCopied] = useState(false);
   const [phoneCopyError, setPhoneCopyError] = useState('');
+  const bookingCurrency =
+    parsedDetails.telegramCurrency ??
+    (service?.currencyMode === 'EGP'
+      ? 'EGP'
+      : service?.currencyMode === 'SDG'
+        ? 'SDG'
+        : provider.currencyMode === 'EGP'
+          ? 'EGP'
+          : 'SDG');
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
   const actionService = serviceSummaryTitle;
   const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -1921,9 +1945,9 @@ function BookingDetails({
         <div className="mt-4 space-y-4 rounded-2xl bg-white p-4">
           <h3 className="font-display text-2xl">Money & Receipt</h3>
           <div>
-            <p className="flex justify-between gap-3 text-sm"><span className="text-stone-500">Full price</span><strong>{formatPrice(booking.totalPrice)}</strong></p>
-            <p className="mt-2 flex justify-between gap-3 text-sm"><span className="text-stone-500">Deposit</span><strong>{formatPrice(booking.depositRequired)}</strong></p>
-            <p className="mt-2 flex justify-between gap-3 text-base font-bold"><span>Left to pay</span><span>{formatPrice(remainingBalance)}</span></p>
+            <p className="flex justify-between gap-3 text-sm"><span className="text-stone-500">Full price</span><strong>{formatCurrency(booking.totalPrice, bookingCurrency)}</strong></p>
+            <p className="mt-2 flex justify-between gap-3 text-sm"><span className="text-stone-500">Deposit</span><strong>{formatCurrency(booking.depositRequired, bookingCurrency)}</strong></p>
+            <p className="mt-2 flex justify-between gap-3 text-base font-bold"><span>Left to pay</span><span>{formatCurrency(remainingBalance, bookingCurrency)}</span></p>
           </div>
           {(parsedDetails.extraDetails?.length || parsedDetails.onSiteFeeNote || parsedDetails.clientNotes) && (
             <div className="space-y-2 rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-700">

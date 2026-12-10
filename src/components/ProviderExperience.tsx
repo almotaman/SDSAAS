@@ -27,13 +27,12 @@ import { normalizeInstagramHandle, normalizeWhatsappDigits } from '@/lib/socialL
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
 import { getProviderAccessState } from '@/lib/subscription';
-import {servicePriceLines,formatCurrency,formatConfiguredServicePrice} from '@/lib/currencyPricing';
+import {servicePriceLines,formatCurrency,formatConfiguredServicePrice,formatConfiguredDepositPrice} from '@/lib/currencyPricing';
 import { parseServiceConfig } from '@/lib/storefrontConfig';
-import {
-  calculateDepositAmount,
-  type PortfolioItem,
-  type Provider,
-  type Service,
+import type {
+  PortfolioItem,
+  Provider,
+  Service,
 } from '@/types/booking';
 
 interface ProviderExperienceProps {
@@ -43,19 +42,6 @@ interface ProviderExperienceProps {
 
 function getErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Unable to load this provider right now.';
-}
-
-function formatPrice(value: number): string {
-  return new Intl.NumberFormat('en').format(value);
-}
-
-function getDeposit(service: Service, provider: Provider): number {
-  return Math.min(
-    service.fullPrice,
-    service.depositAmount > 0
-      ? service.depositAmount
-      : calculateDepositAmount(service.fullPrice, provider.depositPercent),
-  );
 }
 
 function responsiveStorageSrcSet(imageUrl: string, widths: number[]): string | undefined {
@@ -431,7 +417,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 <div className="px-5 pb-5">
                   <div className="mt-4 space-y-1 text-xs text-stone-600">
                     <p className="flex items-center gap-1.5"><Clock3 size={13} /> {formatDurationLabel(service.durationMinutes)} {t.slotDurationSuffix}{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes}m ${t.prepWord}` : ''}</p>
-                    <p>{t.depositLabel}: <span className="font-semibold text-ink">{formatPrice(getDeposit(service, provider))} SDG</span></p>
+                    <p>{t.depositLabel}: <span className="font-semibold text-ink">{formatConfiguredDepositPrice(provider, service)}</span></p>
                   </div>
                   <div
                     className="mt-5 flex items-center justify-between gap-2 border-t border-stone-100 pt-4"

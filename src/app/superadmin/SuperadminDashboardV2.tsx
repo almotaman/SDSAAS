@@ -20,6 +20,7 @@ import type { SuperadminProviderRow } from './ProviderBotsDrawer';
 
 const SubscriptionReceiptReview = dynamic(() => import('./SubscriptionReceiptReview'), { ssr: false });
 const ProviderBotsDrawer = dynamic(() => import('./ProviderBotsDrawer'), { ssr: false });
+const SuperadminTeamPanel = dynamic(() => import('./SuperadminTeamPanel'), { ssr: false });
 
 type Filter = 'all' | 'pending' | 'active' | 'trial' | 'expired';
 type ProviderAction = 'monthly' | 'yearly' | 'trial' | 'expire';
@@ -48,6 +49,7 @@ export default function SuperadminDashboardV2() {
   const [botsDrawerProvider, setBotsDrawerProvider] = useState<SuperadminProviderRow | null>(null);
   const [pendingRenewalCount, setPendingRenewalCount] = useState(0);
   const [receiptRefreshSignal, setReceiptRefreshSignal] = useState(0);
+  const [sessionInfo, setSessionInfo] = useState<{ email: string; role: 'owner' | 'staff' } | null>(null);
   const [whatsAppProvider, setWhatsAppProvider] = useState<Provider | null>(null);
   const [whatsAppPhone, setWhatsAppPhone] = useState('');
   const [whatsAppTemplate, setWhatsAppTemplate] = useState<SubscriptionWhatsAppTemplate>('approved');
@@ -81,6 +83,14 @@ export default function SuperadminDashboardV2() {
         window.setTimeout(() => void refresh(), 0);
       }
     }
+  }, []);
+
+  useEffect(() => {
+    void superadminFetch<{ email: string; role?: 'owner' | 'staff' }>('/api/superadmin/session', {
+      cache: 'no-store',
+    })
+      .then((res) => setSessionInfo({ email: res.email, role: res.role ?? 'owner' }))
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -191,7 +201,21 @@ export default function SuperadminDashboardV2() {
       <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white p-5 shadow-sm">
         <div>
           <p className="text-xs font-bold uppercase tracking-[.18em] text-stone-500">Zahya platform</p>
-          <h1 className="font-display text-3xl">Superadmin</h1>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-3xl">Superadmin</h1>
+            {sessionInfo && (
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-bold ${
+                  sessionInfo.role === 'owner'
+                    ? 'bg-[#1C1917] text-white'
+                    : 'bg-blue-100 text-blue-900'
+                }`}
+              >
+                {sessionInfo.role === 'owner' ? 'Platform Owner' : 'Onboarding Staff'}
+                {sessionInfo.email ? ` · ${sessionInfo.email}` : ''}
+              </span>
+            )}
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-xs text-emerald-700">Live sync | {updated ? `Updated ${updated.toLocaleTimeString()}` : 'Connecting...'}</span>
@@ -204,7 +228,12 @@ export default function SuperadminDashboardV2() {
         </div>
       </header>
 
-      <div className="mt-5"><PlatformSettingsPanel /></div>
+      {sessionInfo?.role === 'owner' && (
+        <div className="mt-5 space-y-4">
+          <PlatformSettingsPanel />
+          <SuperadminTeamPanel />
+        </div>
+      )}
       {error && <p role="alert" className="mt-4 rounded-xl bg-rose-100 p-3 text-sm text-rose-900">{error}</p>}
       {toast && <p role="status" className="mt-4 rounded-xl bg-emerald-100 p-3 text-sm text-emerald-900">{toast}</p>}
 

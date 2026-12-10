@@ -20,7 +20,12 @@ export function ServiceCustomizers({
   selections: Record<string, ServiceItemSelectionInput>;
   currency: 'EGP' | 'SDG';
   t: StorefrontCopy;
-  onChangeSelection: (serviceId: string, next: ServiceItemSelectionInput) => void;
+  onChangeSelection: (
+    serviceId: string,
+    updater:
+      | ServiceItemSelectionInput
+      | ((prev: ServiceItemSelectionInput) => ServiceItemSelectionInput),
+  ) => void;
 }) {
   const configurable = services.filter((service) => {
     const cfg = parseServiceConfig(service.serviceConfig);
@@ -43,11 +48,11 @@ export function ServiceCustomizers({
         const current = selections[service.$id] ?? {
           serviceId: service.$id,
           qty: cfg.minQty,
-          variantId: cfg.variants[0]?.id,
+          variantId: undefined,
           addonIds: [],
         };
         const qty = Math.min(cfg.maxQty, Math.max(cfg.minQty, current.qty ?? cfg.minQty));
-        const addonSet = new Set(current.addonIds ?? []);
+        const addonSet = new Set(Array.isArray(current.addonIds) ? current.addonIds : []);
 
         return (
           <div key={service.$id} className="rounded-2xl border border-stone-200/80 bg-stone-50/70 p-3.5 text-xs">
@@ -73,25 +78,29 @@ export function ServiceCustomizers({
                 <p className="mb-1.5 font-semibold text-stone-600">{t.chooseOptionLabel}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {cfg.variants.map((variant) => {
-                    const active = (current.variantId || cfg.variants[0]?.id) === variant.id;
+                    const active = current.variantId === variant.id;
                     return (
                       <button
                         key={variant.id}
                         type="button"
                         aria-pressed={active}
                         onClick={() =>
-                          onChangeSelection(service.$id, {
-                            ...current,
-                            serviceId: service.$id,
-                            variantId: variant.id,
+                          onChangeSelection(service.$id, (prev) => {
+                            const prevActive = prev.variantId === variant.id;
+                            return {
+                              ...prev,
+                              serviceId: service.$id,
+                              variantId: prevActive ? undefined : variant.id,
+                            };
                           })
                         }
-                        className={`rounded-full border px-3 py-1.5 font-semibold transition ${
+                        className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-semibold transition ${
                           active
                             ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                            : 'border-stone-200 bg-white text-stone-800'
+                            : 'border-stone-200 bg-white text-stone-800 hover:border-stone-300'
                         }`}
                       >
+                        {active && <Check size={11} />}
                         {variant.label}
                         {variant.priceDelta > 0 ? ` (+${formatCurrency(variant.priceDelta, currency)})` : ''}
                       </button>
@@ -112,20 +121,25 @@ export function ServiceCustomizers({
                         key={addon.id}
                         type="button"
                         aria-pressed={active}
-                        onClick={() => {
-                          const nextAddons = active
-                            ? [...addonSet].filter((id) => id !== addon.id)
-                            : [...addonSet, addon.id];
-                          onChangeSelection(service.$id, {
-                            ...current,
-                            serviceId: service.$id,
-                            addonIds: nextAddons,
-                          });
-                        }}
+                        onClick={() =>
+                          onChangeSelection(service.$id, (prev) => {
+                            const prevAddons = new Set(Array.isArray(prev.addonIds) ? prev.addonIds : []);
+                            if (prevAddons.has(addon.id)) {
+                              prevAddons.delete(addon.id);
+                            } else {
+                              prevAddons.add(addon.id);
+                            }
+                            return {
+                              ...prev,
+                              serviceId: service.$id,
+                              addonIds: [...prevAddons],
+                            };
+                          })
+                        }
                         className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 font-semibold transition ${
                           active
                             ? 'border-[#271d1a] bg-[#271d1a] text-white'
-                            : 'border-stone-200 bg-white text-stone-800'
+                            : 'border-stone-200 bg-white text-stone-800 hover:border-stone-300'
                         }`}
                       >
                         {active && <Check size={11} />}
@@ -149,11 +163,11 @@ export function ServiceCustomizers({
                     type="button"
                     disabled={qty <= cfg.minQty}
                     onClick={() =>
-                      onChangeSelection(service.$id, {
-                        ...current,
+                      onChangeSelection(service.$id, (prev) => ({
+                        ...prev,
                         serviceId: service.$id,
-                        qty: Math.max(cfg.minQty, qty - 1),
-                      })
+                        qty: Math.max(cfg.minQty, (prev.qty ?? cfg.minQty) - 1),
+                      }))
                     }
                     aria-label="Decrease quantity"
                     className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-stone-800 disabled:opacity-40"
@@ -165,11 +179,11 @@ export function ServiceCustomizers({
                     type="button"
                     disabled={qty >= cfg.maxQty}
                     onClick={() =>
-                      onChangeSelection(service.$id, {
-                        ...current,
+                      onChangeSelection(service.$id, (prev) => ({
+                        ...prev,
                         serviceId: service.$id,
-                        qty: Math.min(cfg.maxQty, qty + 1),
-                      })
+                        qty: Math.min(cfg.maxQty, (prev.qty ?? cfg.minQty) + 1),
+                      }))
                     }
                     aria-label="Increase quantity"
                     className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-stone-800 disabled:opacity-40"

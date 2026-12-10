@@ -60,7 +60,7 @@ export default async function BookingPassPage({ params }: { params: Promise<{ to
               {checkedIn
                 ? 'تم الدخول · Already Checked In'
                 : isPending
-                  ? 'في انتظار تأكيد الصالون · Waiting Confirmation'
+                  ? 'في انتظار تأكيد المتجر · Waiting Confirmation'
                   : isConfirmed
                     ? 'تذكرة صالحة للدخول · Valid Single-Use Pass'
                     : 'غير متاح · Not Active'}
@@ -68,7 +68,7 @@ export default async function BookingPassPage({ params }: { params: Promise<{ to
             {checkedIn && <p className="mt-2 text-xs text-stone-500">Used {booking.qrUsedAt ? new Date(booking.qrUsedAt).toLocaleString() : 'already'}</p>}
             {isPending && (
               <p className="mt-2 text-xs text-amber-800">
-                الكود ده هيتفعّل أول ما الصالون يأكد الحجز. / Active as soon as the studio confirms your booking.
+                الكود ده هيتفعّل أول ما المتجر يأكد الحجز. / Active as soon as the business confirms your booking.
               </p>
             )}
             <dl className="mt-6 grid grid-cols-2 gap-4 text-left">

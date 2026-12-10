@@ -287,7 +287,7 @@ export default function AdminTeam() {
                           {copiedId === m.$id ? 'Copied!' : 'Copy Link'}
                         </button>
                         <a
-                          href={`https://wa.me/?text=${encodeURIComponent(`أهلاً ${m.name}! اضغط هنا لربط حسابك مع بوت إدارة الصالون على تيليجرام:\n${opsUrl}`)}`}
+                          href={`https://wa.me/?text=${encodeURIComponent(`أهلاً ${m.name}! اضغط هنا لربط حسابك مع بوت الإدارة على تيليجرام:\n${opsUrl}`)}`}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 font-semibold text-white"

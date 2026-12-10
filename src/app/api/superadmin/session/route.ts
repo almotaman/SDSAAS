@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     const jwt = extractBearerToken(request.headers.get('authorization'));
     if (!jwt) return NextResponse.json({ error: 'Sign in required.' }, { status: 401 });
     const user = await verifySuperadminJwt(jwt);
-    const response = NextResponse.json({ email: user.email });
+    const response = NextResponse.json({ email: user.email, role: user.role ?? 'owner' });
     setSuperadminCookies(response, { jwt, email: user.email, userId: user.$id });
     return response;
   } catch (error) {
@@ -35,8 +35,8 @@ export async function DELETE() {
 
 export async function GET(request: Request) {
   try {
-    const { user } = await requireSuperadmin(request);
-    return NextResponse.json({ email: user.email });
+    const { user, role } = await requireSuperadmin(request);
+    return NextResponse.json({ email: user.email, role }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     const status = errorStatusOf(error) || 500;
     return NextResponse.json(

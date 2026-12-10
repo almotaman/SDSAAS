@@ -111,3 +111,37 @@ test('extracts Bearer tokens case-insensitively', () => {
   assert.equal(extractBearerToken('bearer token123'), 'token123');
   assert.equal(extractBearerToken(null), undefined);
 });
+
+test('supports owner vs DB onboarding staff roles and rejects immediately upon revocation', async () => {
+  let staffStatus: 'active' | 'revoked' = 'active';
+  const authorize = async (email: string) => {
+    const clean = email.trim().toLowerCase();
+    if (clean === 'owner@zahya.tech') return 'owner' as const;
+    if (clean === 'staff@zahya.tech' && staffStatus === 'active') return 'staff' as const;
+    return null;
+  };
+
+  const staffIdentity = await resolveSuperadminAuth(
+    [{ kind: 'cookie_session', token: 'staff-cookie' }],
+    async () => ({ $id: 'staff-1', email: 'staff@zahya.tech' }),
+    authorize,
+  );
+  assert.equal(staffIdentity.role, 'staff');
+
+  staffStatus = 'revoked';
+  await assert.rejects(
+    resolveSuperadminAuth(
+      [{ kind: 'cookie_session', token: 'staff-cookie' }],
+      async () => ({ $id: 'staff-1', email: 'staff@zahya.tech' }),
+      authorize,
+    ),
+    (error: unknown) => (error as { status?: number }).status === 403,
+  );
+
+  const ownerIdentity = await resolveSuperadminAuth(
+    [{ kind: 'cookie_session', token: 'owner-cookie' }],
+    async () => ({ $id: 'owner-1', email: 'owner@zahya.tech' }),
+    authorize,
+  );
+  assert.equal(ownerIdentity.role, 'owner');
+});

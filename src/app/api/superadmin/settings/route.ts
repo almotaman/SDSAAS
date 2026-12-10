@@ -26,7 +26,7 @@ export async function GET(request: Request) {
 
 export async function PUT(request: Request) {
   try {
-    const { services } = await requireSuperadmin(request);
+    const { services } = await requireSuperadmin(request, { requireOwner: true });
     const body = await request.json();
     const data = {
       monthlyPriceText: String(body.monthlyPriceText || ''),
