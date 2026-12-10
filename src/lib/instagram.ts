@@ -4,6 +4,7 @@ import type { Provider, Service } from '../types/booking';
 export const INSTAGRAM_OAUTH_STATE_COOKIE = 'zahya_ig_oauth_state';
 export const INSTAGRAM_OAUTH_SCOPES = 'instagram_business_basic,instagram_business_manage_messages';
 export const INSTAGRAM_GRAPH_VERSION = 'v21.0';
+export const META_GRAPH_VERSION = 'v27.0';
 
 export interface InstagramOAuthStatePayload {
   providerId: string;
@@ -162,7 +163,21 @@ export function buildInstagramAuthorizeUrl(input: {
   clientId: string;
   redirectUri: string;
   state: string;
+  configId?: string;
 }): string {
+  const configId = input.configId?.trim();
+  if (configId) {
+    const url = new URL('https://www.facebook.com/dialog/oauth');
+    url.searchParams.set('client_id', input.clientId);
+    url.searchParams.set('config_id', configId);
+    url.searchParams.set('override_default_response_type', 'true');
+    url.searchParams.set('redirect_uri', input.redirectUri);
+    url.searchParams.set('response_type', 'code');
+    url.searchParams.set('state', input.state);
+    url.searchParams.set('prompt', 'login');
+    return url.toString();
+  }
+
   const url = new URL('https://www.instagram.com/oauth/authorize');
   url.searchParams.set('enable_fb_login', '0');
   url.searchParams.set('force_authentication', '1');

@@ -25,7 +25,7 @@ export async function POST(request: Request) {
 
   try {
     const { user, provider } = await requireAdminProvider(request);
-    const { clientId } = getInstagramAppCredentials();
+    const { clientId, configId } = getInstagramAppCredentials();
     const signingSecret = getInstagramSigningSecret();
     if (!signingSecret) {
       return NextResponse.json(
@@ -49,6 +49,7 @@ export async function POST(request: Request) {
       clientId,
       redirectUri,
       state: stateToken,
+      configId,
     });
 
     const response = NextResponse.json(

@@ -11,7 +11,10 @@ import {
 import {
   exchangeInstagramLongLivedToken,
   exchangeInstagramShortLivedToken,
+  exchangeUnifiedLoginToken,
   fetchInstagramProfile,
+  fetchUnifiedInstagramProfile,
+  getInstagramAppCredentials,
   resolveInstagramRedirectUri,
   subscribeInstagramAccountWebhooks,
 } from '@/lib/instagramServer';
@@ -86,10 +89,25 @@ export async function GET(request: Request) {
       return redirectToAdmin(request, { ig_error: 'unauthorized' });
     }
 
+    const { configId } = getInstagramAppCredentials();
     const redirectUri = resolveInstagramRedirectUri(request);
-    const shortLived = await exchangeInstagramShortLivedToken({ code, redirectUri });
-    const longLived = await exchangeInstagramLongLivedToken(shortLived.accessToken);
-    const profile = await fetchInstagramProfile(longLived.accessToken);
+    let accessToken = '';
+    let expiresAt = '';
+    let profile: { accountId: string; username: string };
+    const useUnified = Boolean(configId);
+
+    if (useUnified) {
+      const exchanged = await exchangeUnifiedLoginToken({ code, redirectUri });
+      accessToken = exchanged.accessToken;
+      expiresAt = exchanged.expiresAt;
+      profile = await fetchUnifiedInstagramProfile(accessToken);
+    } else {
+      const shortLived = await exchangeInstagramShortLivedToken({ code, redirectUri });
+      const longLived = await exchangeInstagramLongLivedToken(shortLived.accessToken);
+      accessToken = longLived.accessToken;
+      expiresAt = longLived.expiresAt;
+      profile = await fetchInstagramProfile(accessToken);
+    }
 
     const existingHolders = await app.tablesDB.listRows<Provider & Models.Row>(
       app.databaseId,
@@ -115,13 +133,13 @@ export async function GET(request: Request) {
       });
     }
 
-    await subscribeInstagramAccountWebhooks(profile.accountId, longLived.accessToken).catch(() => false);
+    await subscribeInstagramAccountWebhooks(profile.accountId, accessToken, useUnified).catch(() => false);
 
     const data: Partial<Provider> = {
       instagramAccountId: profile.accountId,
       instagramUsername: profile.username,
-      instagramAccessToken: longLived.accessToken,
-      instagramTokenExpiresAt: longLived.expiresAt,
+      instagramAccessToken: accessToken,
+      instagramTokenExpiresAt: expiresAt,
       ...(!provider.instagramHandle && profile.username ? { instagramHandle: profile.username } : {}),
     };
 

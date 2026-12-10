@@ -27,6 +27,13 @@ export async function POST(request: Request) {
       );
     }
 
+    if (provider.instagramTokenExpiresAt?.trim() === 'never') {
+      return NextResponse.json(
+        { provider: sanitizeAdminProvider(provider), permanent: true },
+        { headers: { 'Cache-Control': 'no-store, max-age=0' } },
+      );
+    }
+
     const refreshed = await refreshInstagramLongLivedToken(provider.instagramAccessToken.trim());
     const { tablesDB, databaseId } = getAppwriteServerServices();
     const updated = await tablesDB.updateRow<Provider & Models.Row>({

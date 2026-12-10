@@ -199,6 +199,22 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
   assert.equal(authUrl.searchParams.get('scope'), 'instagram_business_basic,instagram_business_manage_messages');
   assert.equal(authUrl.searchParams.get('enable_fb_login'), '0');
 
+  const unifiedUrl = new URL(
+    buildInstagramAuthorizeUrl({
+      clientId: '1734830488209943',
+      configId: '1513220920717382',
+      redirectUri: 'https://www.zahya.tech/api/instagram/oauth/callback',
+      state,
+    }),
+  );
+  assert.equal(unifiedUrl.origin + unifiedUrl.pathname, 'https://www.facebook.com/dialog/oauth');
+  assert.equal(unifiedUrl.searchParams.get('client_id'), '1734830488209943');
+  assert.equal(unifiedUrl.searchParams.get('config_id'), '1513220920717382');
+  assert.equal(unifiedUrl.searchParams.get('override_default_response_type'), 'true');
+  assert.equal(unifiedUrl.searchParams.get('response_type'), 'code');
+  assert.equal(unifiedUrl.searchParams.get('prompt'), 'login');
+  assert.equal(unifiedUrl.searchParams.get('state'), state);
+
   const provider = sampleProvider();
   const services: Service[] = Array.from({ length: 12 }, (_, idx) => ({
     $id: `svc_${idx + 1}`,

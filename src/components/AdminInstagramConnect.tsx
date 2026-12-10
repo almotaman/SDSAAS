@@ -32,7 +32,8 @@ export default function AdminInstagramConnect({
   const [error, setError] = useState('');
 
   const isConnected = Boolean(provider.hasInstagramConnected ?? provider.instagramAccountId);
-  const daysLeft = tokenDaysLeft(provider.instagramTokenExpiresAt);
+  const isPermanent = provider.instagramTokenExpiresAt?.trim() === 'never';
+  const daysLeft = isPermanent ? null : tokenDaysLeft(provider.instagramTokenExpiresAt);
 
   async function startConnect() {
     if (busy) return;
@@ -105,7 +106,7 @@ export default function AdminInstagramConnect({
               {isAr ? 'الحجز التلقائي عبر رسائل إنستجرام (DM)' : 'Instagram DM Auto-Booking'}
             </h3>
             <p className="text-xs text-stone-500">
-              {isAr ? 'مجاني بدون أي تكلفة للرسائل (Instagram Login الرسمي)' : 'Zero-cost per message via official Instagram Login'}
+              {isAr ? 'مجاني بدون أي تكلفة للرسائل (ربط إنستجرام الرسمي)' : 'Zero-cost per message via official Instagram API'}
             </p>
           </div>
         </div>
@@ -136,24 +137,34 @@ export default function AdminInstagramConnect({
                 @{provider.instagramUsername || provider.instagramAccountId}
               </span>
             </p>
-            {daysLeft !== null && (
-              <p className={`mt-0.5 font-semibold ${daysLeft <= 10 ? 'text-amber-800' : 'text-stone-500'}`}>
+            {isPermanent ? (
+              <p className="mt-0.5 font-semibold text-emerald-700">
                 {isAr
-                  ? `صلاحية التوكن: متبقي ${daysLeft} يوم (يتجدد تلقائياً قبل الانتهاء)`
-                  : `Token expires in ${daysLeft} days (auto-refreshes before expiry)`}
+                  ? 'حالة التوكن: دائم ولا ينتهي ✅'
+                  : 'Token status: Never expires (System User Token)'}
               </p>
+            ) : (
+              daysLeft !== null && (
+                <p className={`mt-0.5 font-semibold ${daysLeft <= 10 ? 'text-amber-800' : 'text-stone-500'}`}>
+                  {isAr
+                    ? `صلاحية التوكن: متبقي ${daysLeft} يوم (يتجدد تلقائياً قبل الانتهاء)`
+                    : `Token expires in ${daysLeft} days (auto-refreshes before expiry)`}
+                </p>
+              )
             )}
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              disabled={busy !== null}
-              onClick={() => void refreshToken()}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 text-xs font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-50"
-            >
-              {busy === 'refresh' ? <LoaderCircle size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-              {isAr ? 'تجديد الصلاحية' : 'Refresh Token'}
-            </button>
+            {!isPermanent && (
+              <button
+                type="button"
+                disabled={busy !== null}
+                onClick={() => void refreshToken()}
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 text-xs font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-50"
+              >
+                {busy === 'refresh' ? <LoaderCircle size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                {isAr ? 'تجديد الصلاحية' : 'Refresh Token'}
+              </button>
+            )}
             <button
               type="button"
               disabled={busy !== null}

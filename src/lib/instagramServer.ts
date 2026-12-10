@@ -3,6 +3,7 @@ import type { Models, TablesDB } from 'node-appwrite';
 import {
   INSTAGRAM_GRAPH_VERSION,
   isAllowedMetaMediaUrl,
+  META_GRAPH_VERSION,
   type InstagramGenericElement,
   type InstagramQuickReply,
 } from '@/lib/instagram';
@@ -11,13 +12,40 @@ import type { Provider } from '@/types/booking';
 const META_TIMEOUT_MS = 12_000;
 const MAX_META_MEDIA_BYTES = 20 * 1024 * 1024;
 
-export function getInstagramAppCredentials(): { clientId: string; clientSecret: string } {
+export type InstagramSendTarget =
+  | string
+  | {
+      accessToken: string;
+      accountId?: string;
+      useFacebookGraph?: boolean;
+    };
+
+export function buildInstagramSendTarget(
+  provider: Pick<Provider, 'instagramAccessToken' | 'instagramAccountId' | 'instagramTokenExpiresAt'>,
+): InstagramSendTarget {
+  const accessToken = provider.instagramAccessToken?.trim() ?? '';
+  const useFacebookGraph =
+    provider.instagramTokenExpiresAt?.trim() === 'never' ||
+    Boolean((process.env.INSTAGRAM_CONFIG_ID ?? '').trim());
+  return {
+    accessToken,
+    accountId: provider.instagramAccountId?.trim() || undefined,
+    useFacebookGraph,
+  };
+}
+
+export function getInstagramAppCredentials(): {
+  clientId: string;
+  clientSecret: string;
+  configId?: string;
+} {
   const clientId = (process.env.INSTAGRAM_APP_ID ?? '').trim();
   const clientSecret = (process.env.INSTAGRAM_APP_SECRET ?? '').trim();
+  const configId = (process.env.INSTAGRAM_CONFIG_ID ?? '').trim() || undefined;
   if (!clientId || !clientSecret) {
     throw new Error('Instagram OAuth is not configured on the server (missing INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET).');
   }
-  return { clientId, clientSecret };
+  return { clientId, clientSecret, configId };
 }
 
 export function resolveInstagramRedirectUri(request: Request): string {
@@ -128,6 +156,89 @@ export async function refreshInstagramLongLivedToken(longLivedToken: string): Pr
   };
 }
 
+export async function exchangeUnifiedLoginToken(input: {
+  code: string;
+  redirectUri: string;
+}): Promise<{ accessToken: string; expiresAt: string }> {
+  const { clientId, clientSecret } = getInstagramAppCredentials();
+  const url = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/oauth/access_token`);
+  url.searchParams.set('client_id', clientId);
+  url.searchParams.set('client_secret', clientSecret);
+  url.searchParams.set('redirect_uri', input.redirectUri);
+  url.searchParams.set('code', input.code.replace(/#_$/, ''));
+
+  const res = await fetch(url.toString(), {
+    method: 'GET',
+    signal: AbortSignal.timeout(META_TIMEOUT_MS),
+  });
+  const json = (await res.json().catch(() => ({}))) as {
+    access_token?: string;
+    expires_in?: number;
+    error?: { message?: string };
+  };
+  if (!res.ok || !json.access_token) {
+    throw new Error(json.error?.message || `Unified Login token exchange failed (${res.status}).`);
+  }
+
+  return {
+    accessToken: json.access_token,
+    expiresAt:
+      typeof json.expires_in === 'number' && json.expires_in > 0
+        ? new Date(Date.now() + json.expires_in * 1000).toISOString()
+        : 'never',
+  };
+}
+
+export async function fetchUnifiedInstagramProfile(accessToken: string): Promise<{
+  accountId: string;
+  username: string;
+}> {
+  const assignedUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/me/assigned_instagram_accounts`);
+  assignedUrl.searchParams.set('fields', 'id,username');
+  const assignedRes = await fetch(assignedUrl.toString(), {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(META_TIMEOUT_MS),
+  });
+  const assignedJson = (await assignedRes.json().catch(() => ({}))) as {
+    data?: Array<{ id?: string | number; username?: string }>;
+    error?: { message?: string };
+  };
+  const assignedFirst = assignedJson.data?.find((item) => item.id !== undefined);
+  if (assignedRes.ok && assignedFirst?.id !== undefined) {
+    return {
+      accountId: String(assignedFirst.id).trim(),
+      username: typeof assignedFirst.username === 'string' ? assignedFirst.username.replace(/^@+/, '').trim() : '',
+    };
+  }
+
+  // Fallback: check Pages connected to this System User token for an instagram_business_account.
+  const accountsUrl = new URL(`https://graph.facebook.com/${META_GRAPH_VERSION}/me/accounts`);
+  accountsUrl.searchParams.set('fields', 'instagram_business_account{id,username}');
+  const accountsRes = await fetch(accountsUrl.toString(), {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(META_TIMEOUT_MS),
+  });
+  const accountsJson = (await accountsRes.json().catch(() => ({}))) as {
+    data?: Array<{ instagram_business_account?: { id?: string | number; username?: string } }>;
+    error?: { message?: string };
+  };
+  const pageIg = accountsJson.data?.find((page) => page.instagram_business_account?.id)?.instagram_business_account;
+  if (accountsRes.ok && pageIg?.id !== undefined) {
+    return {
+      accountId: String(pageIg.id).trim(),
+      username: typeof pageIg.username === 'string' ? pageIg.username.replace(/^@+/, '').trim() : '',
+    };
+  }
+
+  throw new Error(
+    assignedJson.error?.message ||
+      accountsJson.error?.message ||
+      'No Instagram account was shared during login. Please select your Instagram Professional account and try again.',
+  );
+}
+
 export async function fetchInstagramProfile(accessToken: string): Promise<{
   accountId: string;
   username: string;
@@ -161,10 +272,12 @@ export async function fetchInstagramProfile(accessToken: string): Promise<{
 export async function subscribeInstagramAccountWebhooks(
   accountId: string,
   accessToken: string,
+  useFacebookGraph = false,
 ): Promise<boolean> {
-  const url = new URL(
-    `https://graph.instagram.com/${INSTAGRAM_GRAPH_VERSION}/${encodeURIComponent(accountId)}/subscribed_apps`,
-  );
+  const baseHost = useFacebookGraph
+    ? `https://graph.facebook.com/${META_GRAPH_VERSION}`
+    : `https://graph.instagram.com/${INSTAGRAM_GRAPH_VERSION}`;
+  const url = new URL(`${baseHost}/${encodeURIComponent(accountId)}/subscribed_apps`);
   url.searchParams.set('subscribed_fields', 'messages,messaging_postbacks');
 
   const res = await fetch(url.toString(), {
@@ -176,15 +289,20 @@ export async function subscribeInstagramAccountWebhooks(
 }
 
 async function postInstagramMessage(
-  accessToken: string,
+  target: InstagramSendTarget,
   recipientId: string,
   message: Record<string, unknown>,
 ): Promise<void> {
-  const url = `https://graph.instagram.com/${INSTAGRAM_GRAPH_VERSION}/me/messages`;
+  const resolved = typeof target === 'string' ? { accessToken: target } : target;
+  const url =
+    resolved.useFacebookGraph && resolved.accountId
+      ? `https://graph.facebook.com/${META_GRAPH_VERSION}/${encodeURIComponent(resolved.accountId)}/messages`
+      : `https://graph.instagram.com/${INSTAGRAM_GRAPH_VERSION}/me/messages`;
+
   const res = await fetch(url, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${accessToken}`,
+      Authorization: `Bearer ${resolved.accessToken}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -201,32 +319,32 @@ async function postInstagramMessage(
 }
 
 export async function sendInstagramTextMessage(
-  accessToken: string,
+  target: InstagramSendTarget,
   recipientId: string,
   text: string,
 ): Promise<void> {
-  await postInstagramMessage(accessToken, recipientId, { text: text.slice(0, 1000) });
+  await postInstagramMessage(target, recipientId, { text: text.slice(0, 1000) });
 }
 
 export async function sendInstagramQuickReplies(
-  accessToken: string,
+  target: InstagramSendTarget,
   recipientId: string,
   text: string,
   quickReplies: InstagramQuickReply[],
 ): Promise<void> {
-  await postInstagramMessage(accessToken, recipientId, {
+  await postInstagramMessage(target, recipientId, {
     text: text.slice(0, 1000),
     quick_replies: quickReplies.slice(0, 13),
   });
 }
 
 export async function sendInstagramGenericCarousel(
-  accessToken: string,
+  target: InstagramSendTarget,
   recipientId: string,
   elements: InstagramGenericElement[],
 ): Promise<void> {
   if (elements.length === 0) return;
-  await postInstagramMessage(accessToken, recipientId, {
+  await postInstagramMessage(target, recipientId, {
     attachment: {
       type: 'template',
       payload: {
@@ -238,11 +356,11 @@ export async function sendInstagramGenericCarousel(
 }
 
 export async function sendInstagramImageMessage(
-  accessToken: string,
+  target: InstagramSendTarget,
   recipientId: string,
   imageUrl: string,
 ): Promise<void> {
-  await postInstagramMessage(accessToken, recipientId, {
+  await postInstagramMessage(target, recipientId, {
     attachment: {
       type: 'image',
       payload: { url: imageUrl },
@@ -302,7 +420,7 @@ export async function refreshProviderInstagramTokenIfNeeded(
 ): Promise<{ refreshed: boolean; provider: Provider & Models.Row }> {
   const token = provider.instagramAccessToken?.trim();
   const expiresAtRaw = provider.instagramTokenExpiresAt?.trim();
-  if (!token || !expiresAtRaw) return { refreshed: false, provider };
+  if (!token || !expiresAtRaw || expiresAtRaw === 'never') return { refreshed: false, provider };
 
   const expiresMs = Date.parse(expiresAtRaw);
   if (!Number.isFinite(expiresMs)) return { refreshed: false, provider };

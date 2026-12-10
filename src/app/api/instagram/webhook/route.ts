@@ -27,11 +27,13 @@ import {
   type InstagramWebhookMessagingEvent,
 } from '@/lib/instagram';
 import {
+  buildInstagramSendTarget,
   downloadMetaMediaAttachment,
   sendInstagramGenericCarousel,
   sendInstagramImageMessage,
   sendInstagramQuickReplies,
   sendInstagramTextMessage,
+  type InstagramSendTarget,
 } from '@/lib/instagramServer';
 import {
   computeMultiServiceQuote,
@@ -232,7 +234,7 @@ async function saveSession(
 }
 
 async function sendQrConfirmationMessages(input: {
-  token: string;
+  target: InstagramSendTarget;
   senderId: string;
   provider: Provider;
   serviceTitle: string;
@@ -244,7 +246,7 @@ async function sendQrConfirmationMessages(input: {
   const checkInUrl = `${input.publicOrigin}/check-in/${encodeURIComponent(input.qrToken)}`;
   const qrImageUrl = `${input.publicOrigin}/api/check-in/${encodeURIComponent(input.qrToken)}/qr`;
   await sendInstagramTextMessage(
-    input.token,
+    input.target,
     input.senderId,
     `✅ تم تأكيد حجزك في ${input.provider.name}!\n` +
       `📌 الخدمة: ${input.serviceTitle}\n` +
@@ -252,7 +254,7 @@ async function sendQrConfirmationMessages(input: {
       `🎟️ كود الدخول (QR): ${checkInUrl}\n\n` +
       `Booking confirmed for ${input.serviceTitle} on ${input.bookingDate} at ${input.startTime}. Show this QR pass upon arrival:`,
   );
-  await sendInstagramImageMessage(input.token, input.senderId, qrImageUrl).catch(() => {});
+  await sendInstagramImageMessage(input.target, input.senderId, qrImageUrl).catch(() => {});
 }
 
 async function sendServicesCarouselOrMenu(
@@ -260,11 +262,11 @@ async function sendServicesCarouselOrMenu(
   senderId: string,
   services: Service[],
 ): Promise<void> {
-  const token = provider.instagramAccessToken!;
+  const target = buildInstagramSendTarget(provider);
   const activeServices = services.filter((s) => s.isActive);
   if (activeServices.length === 0) {
     await sendInstagramTextMessage(
-      token,
+      target,
       senderId,
       `أهلاً بك في ${provider.name}! لا توجد خدمات متاحة للحجز حالياً.\nWelcome to ${provider.name}! No services are open right now.`,
     );
@@ -272,14 +274,14 @@ async function sendServicesCarouselOrMenu(
   }
 
   await sendInstagramTextMessage(
-    token,
+    target,
     senderId,
     `أهلاً بك في ${provider.name}! 👋\nاختار الخدمة اللي عايز تحجزها 👇\nWelcome to ${provider.name}! Pick a service below:`,
   );
 
   const carousel = buildInstagramServiceCarousel(provider, activeServices);
   try {
-    await sendInstagramGenericCarousel(token, senderId, carousel);
+    await sendInstagramGenericCarousel(target, senderId, carousel);
   } catch {
     // Text fallback if image URLs or template limits trigger Meta rejection on a specific service card.
     const quickReplies = activeServices.slice(0, 13).map((svc, idx) => ({
@@ -291,7 +293,7 @@ async function sendServicesCarouselOrMenu(
       .slice(0, 10)
       .map((svc, idx) => `${idx + 1}. ${svc.title} (${formatDurationLabel(svc.durationMinutes)})`)
       .join('\n');
-    await sendInstagramQuickReplies(token, senderId, listText, quickReplies);
+    await sendInstagramQuickReplies(target, senderId, listText, quickReplies);
   }
 }
 
@@ -303,7 +305,8 @@ async function handleReceiptImageMessage(input: {
   publicOrigin: string;
 }): Promise<void> {
   const { provider, event, session, services, publicOrigin } = input;
-  const token = provider.instagramAccessToken!;
+  const rawToken = provider.instagramAccessToken!;
+  const target = buildInstagramSendTarget(provider);
   const app = getAppwriteServerServices();
 
   const providerBookings = await listAllRows<Booking & Models.Row>(
@@ -334,7 +337,7 @@ async function handleReceiptImageMessage(input: {
     if (confirmedBooking?.qrToken) {
       const parsed = parseBookingNotes(confirmedBooking.notes, services, confirmedBooking.serviceId);
       await sendQrConfirmationMessages({
-        token,
+        target,
         senderId: event.senderId,
         provider,
         serviceTitle: parsed.serviceNames.join(' + ') || 'Booking',
@@ -354,7 +357,7 @@ async function handleReceiptImageMessage(input: {
   let uploadedFileId: string | undefined;
   let receiptAttached = false;
   try {
-    const { buffer, mimeType } = await downloadMetaMediaAttachment(event.imageUrls[0], token);
+    const { buffer, mimeType } = await downloadMetaMediaAttachment(event.imageUrls[0], rawToken);
     const mediaCheck = validateUploadedMedia(buffer, mimeType, {
       allowPdf: false,
       allowGenericBinaryClaim: true,
@@ -362,7 +365,7 @@ async function handleReceiptImageMessage(input: {
     });
     if (!mediaCheck.ok) {
       await sendInstagramTextMessage(
-        token,
+        target,
         event.senderId,
         'من فضلك ابعت صورة واضحة للإيصال (JPG أو PNG أو WEBP).\nPlease send a clear receipt image (JPG, PNG, or WEBP).',
       );
@@ -457,7 +460,7 @@ async function handleReceiptImageMessage(input: {
 
     if (autoApproved) {
       await sendQrConfirmationMessages({
-        token,
+        target,
         senderId: event.senderId,
         provider,
         serviceTitle: summaryTitle,
@@ -469,7 +472,7 @@ async function handleReceiptImageMessage(input: {
       await saveSession(provider.$id, event.senderId, 'idle', {});
     } else if (decision === 'rejected' || decision === 'unverified') {
       await sendInstagramTextMessage(
-        token,
+        target,
         event.senderId,
         `⚠️ الإيصال غير واضح أو غير مطابق لمبلغ العربون (${formatCurrency(pendingBooking.depositRequired, currency)}).\nابعت صورة أوضح هنا لتأكيد الحجز.\n\n⚠️ Receipt could not be verified. Please send a clearer transfer screenshot here.`,
       );
@@ -479,7 +482,7 @@ async function handleReceiptImageMessage(input: {
       });
     } else {
       await sendInstagramTextMessage(
-        token,
+        target,
         event.senderId,
         `📩 استلمنا الإيصال لحجز ${summaryTitle} (${pendingBooking.bookingDate} الساعة ${pendingBooking.startTime})!\nالمتجر هيراجعه ويبعتلك كود الدخول هنا فوراً.\n\n📩 Receipt received! Once reviewed, we will send your QR pass right here.`,
       );
@@ -495,7 +498,7 @@ async function handleReceiptImageMessage(input: {
       error: err instanceof Error ? err.message : 'Unknown error',
     });
     await sendInstagramTextMessage(
-      token,
+      target,
       event.senderId,
       'تعذر معالجة الصورة الآن، جرب تبعت صورة الإيصال تاني.\nCould not process the image right now. Please resend the receipt.',
     ).catch(() => {});
@@ -518,7 +521,7 @@ async function handleInstagramEvent(
   const isFresh = await claimMidDeduplication(provider.$id, event.mid);
   if (!isFresh) return;
 
-  const token = provider.instagramAccessToken.trim();
+  const token = buildInstagramSendTarget(provider);
   const access = getProviderAccessState(provider);
   if (access.isExpired) {
     await sendInstagramTextMessage(
@@ -870,7 +873,7 @@ async function handleInstagramEvent(
 
     if (noDeposit) {
       await sendQrConfirmationMessages({
-        token,
+        target: token,
         senderId: event.senderId,
         provider,
         serviceTitle: service.title,
