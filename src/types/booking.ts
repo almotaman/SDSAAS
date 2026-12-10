@@ -57,6 +57,10 @@ export interface Provider extends AppwriteRecord {
   opsOwnerUnlockedUntil?: string;
   opsOwnerLockState?: string;
   storeConfig?: string;
+  instagramAccountId?: string;
+  instagramUsername?: string;
+  instagramAccessToken?: string;
+  instagramTokenExpiresAt?: string;
 }
 
 export interface Service extends AppwriteRecord {

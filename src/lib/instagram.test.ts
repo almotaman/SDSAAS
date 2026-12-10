@@ -1,0 +1,233 @@
+import assert from 'node:assert/strict';
+import { createHmac } from 'node:crypto';
+import test from 'node:test';
+import type { Provider, Service } from '../types/booking';
+import {
+  buildInstagramAuthorizeUrl,
+  buildInstagramDateQuickReplies,
+  buildInstagramServiceCarousel,
+  buildInstagramSlotQuickReplies,
+  createInstagramOAuthStateToken,
+  findProviderByInstagramAccountId,
+  isAllowedMetaMediaUrl,
+  makeInstagramDedupRowId,
+  makeInstagramSessionRowId,
+  parseInstagramWebhookEvents,
+  verifyInstagramWebhookChallenge,
+  verifyInstagramWebhookSignature,
+  verifyInstagramOAuthStateToken,
+// @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
+} from './instagram.ts';
+import {
+  sanitizeAdminProvider,
+  sanitizePublicProvider,
+  sanitizeSuperadminProvider,
+// @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
+} from './providerPublic.ts';
+
+function sampleProvider(overrides: Partial<Provider> = {}): Provider {
+  return {
+    $id: 'prov_ig_1',
+    slug: 'noor-studio',
+    name: 'Noor Studio',
+    tagline: 'Appointments',
+    accentColor: '#8b5e68',
+    whatsappNumber: '+201000000000',
+    studioAddress: 'Cairo',
+    offersHomeService: true,
+    depositPercent: 25,
+    workingDays: ['sunday', 'monday', 'tuesday'],
+    slotIntervalMinutes: 60,
+    isActive: true,
+    currencyMode: 'EGP',
+    ...overrides,
+  };
+}
+
+test('verifies Meta Instagram GET webhook hub challenge cleanly', () => {
+  const valid = verifyInstagramWebhookChallenge(
+    new URLSearchParams({
+      'hub.mode': 'subscribe',
+      'hub.verify_token': 'zahya_verify_secret_123',
+      'hub.challenge': '987654321',
+    }),
+    'zahya_verify_secret_123',
+  );
+  assert.deepEqual(valid, { ok: true, challenge: '987654321' });
+
+  const wrongToken = verifyInstagramWebhookChallenge(
+    new URLSearchParams({
+      'hub.mode': 'subscribe',
+      'hub.verify_token': 'wrong_token',
+      'hub.challenge': '987654321',
+    }),
+    'zahya_verify_secret_123',
+  );
+  assert.deepEqual(wrongToken, { ok: false });
+
+  const wrongMode = verifyInstagramWebhookChallenge(
+    new URLSearchParams({
+      'hub.mode': 'unsubscribe',
+      'hub.verify_token': 'zahya_verify_secret_123',
+      'hub.challenge': '987654321',
+    }),
+    'zahya_verify_secret_123',
+  );
+  assert.deepEqual(wrongMode, { ok: false });
+});
+
+test('verifies X-Hub-Signature-256 with constant-time HMAC-SHA256', () => {
+  const secret = 'ig_app_secret_abc';
+  const rawBody = Buffer.from(JSON.stringify({ object: 'instagram', entry: [] }), 'utf8');
+  const sig = `sha256=${createHmac('sha256', secret).update(rawBody).digest('hex')}`;
+
+  assert.equal(verifyInstagramWebhookSignature(rawBody, sig, secret), true);
+  assert.equal(verifyInstagramWebhookSignature(rawBody, sig.replace(/.$/, (c) => (c === '0' ? '1' : '0')), secret), false);
+  assert.equal(verifyInstagramWebhookSignature(rawBody, 'sha1=invalid', secret), false);
+  assert.equal(verifyInstagramWebhookSignature(rawBody, sig, undefined), false);
+});
+
+test('parses DM events, drops echoes, checks CDN URLs, and builds deterministic mid dedup IDs', () => {
+  const events = parseInstagramWebhookEvents({
+    object: 'instagram',
+    entry: [
+      {
+        id: '178414000111222',
+        messaging: [
+          {
+            sender: { id: 'sender_echo' },
+            message: { mid: 'm_echo', is_echo: true, text: 'echo' },
+          },
+          {
+            sender: { id: 'cust_123' },
+            message: {
+              mid: 'm_real_001',
+              text: '',
+              attachments: [
+                { type: 'image', payload: { url: 'https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=123' } },
+                { type: 'image', payload: { url: 'http://169.254.169.254/latest/meta-data/' } },
+              ],
+            },
+          },
+          {
+            sender: { id: 'cust_123' },
+            postback: { mid: 'm_post_002', title: 'Select', payload: 'IG_SVC:svc_1' },
+          },
+        ],
+      },
+    ],
+  });
+
+  assert.equal(events.length, 2);
+  assert.equal(events[0].accountId, '178414000111222');
+  assert.equal(events[0].mid, 'm_real_001');
+  assert.deepEqual(events[0].imageUrls, ['https://lookaside.fbsbx.com/ig_messaging_cdn/?asset_id=123']);
+  assert.equal(events[1].postbackPayload, 'IG_SVC:svc_1');
+
+  assert.equal(makeInstagramDedupRowId('m_real_001'), makeInstagramDedupRowId('m_real_001'));
+  assert.notEqual(makeInstagramDedupRowId('m_real_001'), makeInstagramDedupRowId('m_post_002'));
+  assert.ok(makeInstagramDedupRowId('m_real_001').length <= 36);
+  assert.ok(makeInstagramSessionRowId('prov_ig_1', 'cust_123').length <= 36);
+
+  assert.equal(isAllowedMetaMediaUrl('https://scontent.cdninstagram.com/v/t51.png'), true);
+  assert.equal(isAllowedMetaMediaUrl('https://evil.example.com/ssrf.png'), false);
+});
+
+test('routes webhook accountId strictly to matching active tenant and strips tokens from public/admin payloads', () => {
+  const providerA = sampleProvider({
+    $id: 'prov_A',
+    instagramAccountId: '178414000001',
+    instagramUsername: 'salon.a',
+    instagramAccessToken: 'IGQVJ_SUPER_SECRET_TOKEN_A',
+    instagramTokenExpiresAt: '2027-02-01T00:00:00.000Z',
+  });
+  const providerB = sampleProvider({
+    $id: 'prov_B',
+    isActive: false,
+    instagramAccountId: '178414000002',
+    instagramAccessToken: 'IGQVJ_SUPER_SECRET_TOKEN_B',
+  });
+
+  assert.equal(findProviderByInstagramAccountId([providerA, providerB], '178414000001')?.$id, 'prov_A');
+  assert.equal(findProviderByInstagramAccountId([providerA, providerB], '178414000002'), null);
+  assert.equal(findProviderByInstagramAccountId([providerA, providerB], '9999999'), null);
+
+  const pub = sanitizePublicProvider(providerA);
+  assert.equal('instagramAccessToken' in pub, false);
+  assert.equal('instagramAccountId' in pub, false);
+  assert.equal('instagramTokenExpiresAt' in pub, false);
+
+  const adm = sanitizeAdminProvider(providerA);
+  assert.equal('instagramAccessToken' in adm, false);
+  assert.equal(adm.hasInstagramConnected, true);
+  assert.equal(adm.instagramUsername, 'salon.a');
+
+  const sup = sanitizeSuperadminProvider(providerA);
+  assert.equal('instagramAccessToken' in sup, false);
+  assert.equal(sup.hasInstagramConnected, true);
+});
+
+test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta DM carousel/quick-reply caps', () => {
+  const secret = 'oauth_state_secret';
+  const now = Date.UTC(2026, 11, 11, 0, 0, 0);
+  const state = createInstagramOAuthStateToken(
+    { providerId: 'prov_1', userId: 'user_1', nonce: 'nonce_abc' },
+    secret,
+    now,
+    300,
+  );
+
+  const parsed = verifyInstagramOAuthStateToken(state, secret, now + 10_000);
+  assert.deepEqual(parsed, {
+    providerId: 'prov_1',
+    userId: 'user_1',
+    nonce: 'nonce_abc',
+    exp: Math.floor(now / 1000) + 300,
+  });
+
+  assert.equal(verifyInstagramOAuthStateToken(state, secret, now + 305_000), null);
+  assert.equal(verifyInstagramOAuthStateToken(`${state}tamper`, secret, now + 10_000), null);
+
+  const authUrl = new URL(
+    buildInstagramAuthorizeUrl({
+      clientId: '123456',
+      redirectUri: 'https://www.zahya.tech/api/instagram/oauth/callback',
+      state,
+    }),
+  );
+  assert.equal(authUrl.origin + authUrl.pathname, 'https://www.instagram.com/oauth/authorize');
+  assert.equal(authUrl.searchParams.get('scope'), 'instagram_business_basic,instagram_business_manage_messages');
+  assert.equal(authUrl.searchParams.get('enable_fb_login'), '0');
+
+  const provider = sampleProvider();
+  const services: Service[] = Array.from({ length: 12 }, (_, idx) => ({
+    $id: `svc_${idx + 1}`,
+    providerId: provider.$id,
+    title: `Service Very Long Title Name Option #${idx + 1} `.repeat(3),
+    category: 'cat',
+    durationMinutes: 60,
+    bufferMinutes: 0,
+    fullPrice: 500 + idx * 50,
+    depositAmount: 100,
+    currencyMode: 'EGP',
+    imageUrl: idx === 0 ? 'https://cdn.example.com/img.jpg' : 'http://localhost/bad.png',
+    description: 'Details',
+    isActive: true,
+  }));
+
+  const carousel = buildInstagramServiceCarousel(provider, services);
+  assert.equal(carousel.length, 10);
+  assert.ok(Array.from(carousel[0].title).length <= 80);
+  assert.equal(carousel[0].image_url, 'https://cdn.example.com/img.jpg');
+  assert.equal(carousel[1].image_url, undefined);
+  assert.equal(carousel[0].buttons[0].payload, 'IG_SVC:svc_1');
+
+  const dates = buildInstagramDateQuickReplies(
+    Array.from({ length: 15 }, (_, i) => ({ dateStr: `2026-12-${11 + i}`, label: `Long Day Label Number ${i}` })),
+  );
+  assert.equal(dates.length, 13);
+  assert.ok(dates.every((d) => Array.from(d.title).length <= 20));
+
+  const slots = buildInstagramSlotQuickReplies(Array.from({ length: 16 }, (_, i) => `${10 + i}:00`));
+  assert.equal(slots.length, 13);
+});

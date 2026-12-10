@@ -32,6 +32,7 @@ const BookingQrScanner = dynamic(() => import('@/components/BookingQrScanner'), 
 const AdminTeam = dynamic(() => import('@/components/AdminTeam'), { ssr: false });
 const AdminReceipts = dynamic(() => import('@/components/AdminReceipts'), { ssr: false });
 const AdminTelegramBotSettings = dynamic(() => import('@/components/AdminTelegramBotSettings'), { ssr: false });
+const AdminInstagramConnect = dynamic(() => import('@/components/AdminInstagramConnect'), { ssr: false });
 
 type AdminTab = 'bookings' | 'receipts' | 'services' | 'portfolio' | 'settings' | 'billing' | 'team';
 interface AdminUser { $id: string; email: string; name: string }
@@ -208,6 +209,26 @@ export default function AdminDashboardPage() {
   useEffect(() => {
     setLang(readSavedUiLang());
     setSetupDismissed(localStorage.getItem('zahya-setup-dismissed') === '1');
+    const url = new URL(window.location.href);
+    const reqTab = url.searchParams.get('tab');
+    const igConnected = url.searchParams.get('ig_connected');
+    const igUser = url.searchParams.get('ig_user');
+    const igError = url.searchParams.get('ig_error');
+    if (reqTab === 'settings') setTab('settings');
+    if (igConnected === '1') {
+      setNotice(igUser ? `Instagram connected: @${igUser} ✅` : 'Instagram connected successfully ✅');
+    } else if (igError) {
+      setError(
+        igError === 'account_in_use'
+          ? 'This Instagram account is already connected to another business.'
+          : igError === 'denied'
+            ? 'Instagram connection was cancelled.'
+            : 'Could not complete Instagram connection. Please try again.',
+      );
+    }
+    if (reqTab || igConnected || igError || igUser) {
+      window.history.replaceState({}, '', '/admin');
+    }
   }, []);
 
   function toggleLang() {
@@ -1350,7 +1371,12 @@ export default function AdminDashboardPage() {
                 ) : 'SAVE ALL CHANGES'}
               </button>
             </form>
-            <div className="mt-6">
+            <div className="mt-6 space-y-6">
+              <AdminInstagramConnect
+                provider={data.provider}
+                lang={lang}
+                onUpdated={(provider) => setData((current) => current ? { ...current, provider } : current)}
+              />
               <AdminTelegramBotSettings provider={data.provider} onUpdated={(provider) => setData((current) => current ? { ...current, provider } : current)} />
             </div>
           </section>

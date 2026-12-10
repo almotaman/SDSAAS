@@ -18,6 +18,10 @@ export function sanitizePublicProvider(provider: Provider): Provider {
     opsOwnerPasscodeHash: _opsOwnerPasscodeHash,
     opsOwnerUnlockedUntil: _opsOwnerUnlockedUntil,
     opsOwnerLockState: _opsOwnerLockState,
+    instagramAccountId: _instagramAccountId,
+    instagramUsername: _instagramUsername,
+    instagramAccessToken: _instagramAccessToken,
+    instagramTokenExpiresAt: _instagramTokenExpiresAt,
     ...publicProvider
   } = provider;
   return publicProvider;
@@ -28,6 +32,7 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
   hasOpsPasscode: boolean;
   hasOpsOwnerLinked: boolean;
   hasOpsBotConfigured: boolean;
+  hasInstagramConnected: boolean;
 } {
   const {
     telegramBotToken,
@@ -37,6 +42,7 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
     opsOwnerPasscodeHash,
     opsOwnerUnlockedUntil: _opsOwnerUnlockedUntil,
     opsOwnerLockState: _opsOwnerLockState,
+    instagramAccessToken,
     ...safeProvider
   } = provider;
   return {
@@ -47,6 +53,7 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
     hasOpsPasscode: Boolean(opsOwnerPasscodeHash),
     hasOpsOwnerLinked: Boolean(provider.opsOwnerTelegramUserId && provider.opsOwnerTelegramChatId),
     hasOpsBotConfigured: Boolean(opsTelegramBotToken && provider.opsTelegramBotUsername),
+    hasInstagramConnected: Boolean(provider.instagramAccountId && instagramAccessToken),
   };
 }
 
@@ -55,6 +62,7 @@ export function sanitizeSuperadminProvider(provider: Provider): Provider & {
   hasOpsPasscode: boolean;
   hasOpsOwnerLinked: boolean;
   hasOpsBotConfigured: boolean;
+  hasInstagramConnected: boolean;
 } {
   const {
     telegramBotToken,
@@ -64,6 +72,7 @@ export function sanitizeSuperadminProvider(provider: Provider): Provider & {
     opsOwnerPasscodeHash,
     opsOwnerUnlockedUntil: _opsOwnerUnlockedUntil,
     opsOwnerLockState: _opsOwnerLockState,
+    instagramAccessToken,
     ...safeProvider
   } = provider;
   return {
@@ -74,5 +83,6 @@ export function sanitizeSuperadminProvider(provider: Provider): Provider & {
     hasOpsPasscode: Boolean(opsOwnerPasscodeHash),
     hasOpsOwnerLinked: Boolean(provider.opsOwnerTelegramUserId && provider.opsOwnerTelegramChatId),
     hasOpsBotConfigured: Boolean(opsTelegramBotToken && provider.opsTelegramBotUsername),
+    hasInstagramConnected: Boolean(provider.instagramAccountId && instagramAccessToken),
   };
 }
