@@ -4,10 +4,14 @@ import test from 'node:test';
 import type { Provider, Service } from '../types/booking';
 import {
   appendInstagramNavQuickReplies,
+  buildInstagramActionQuickReplies,
   buildInstagramAuthorizeUrl,
+  buildInstagramDateCards,
   buildInstagramDateQuickReplies,
+  buildInstagramLocationCards,
   buildInstagramServiceCarousel,
   buildInstagramServiceQuickReplies,
+  buildInstagramSlotCards,
   buildInstagramSlotQuickReplies,
   classifyInstagramGlobalAction,
   createInstagramOAuthStateToken,
@@ -276,7 +280,7 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
   assert.equal(carousel[2].image_url, undefined);
   assert.equal(carousel[0].buttons[0].payload, 'IG_SVC:svc_1');
   assert.ok(Array.from(carousel[0].buttons[0].title).length <= 20);
-  assert.equal(carousel[1].buttons[0].title, 'Short Haircut');
+  assert.equal(carousel[1].buttons[0].title, '✅ Short Haircut');
 
   const svcQuickReplies = buildInstagramServiceQuickReplies(services);
   assert.equal(svcQuickReplies.length, 12);
@@ -286,7 +290,33 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
   assert.equal(matchInstagramServiceSelection(services, 'IG_SVC:svc_2', '', false)?.$id, 'svc_2');
   assert.equal(matchInstagramServiceSelection(services, '', carousel[0].buttons[0].title, true)?.$id, 'svc_1');
   assert.equal(matchInstagramServiceSelection(services, '', 'Short Haircut', true)?.$id, 'svc_2');
+  assert.equal(matchInstagramServiceSelection(services, '', '✅ Short Haircut', true)?.$id, 'svc_2');
   assert.equal(matchInstagramServiceSelection(services, '', 'Short Haircut', false), undefined);
+
+  const dateCards = buildInstagramDateCards(
+    Array.from({ length: 7 }, (_, i) => ({ dateStr: `2026-12-${11 + i}`, label: `Day ${i + 1}` })),
+    'Haircut',
+  );
+  assert.equal(dateCards.length, 3);
+  assert.equal(dateCards[0].buttons.length, 3);
+  assert.equal(dateCards[2].buttons.length, 1);
+  assert.ok(dateCards[0].buttons[0].title.startsWith('🟢 '));
+
+  const slotCards = buildInstagramSlotCards(['09:00', '10:00', '14:00', '20:00'], '2026-12-13', 'Haircut');
+  assert.equal(slotCards.length, 2);
+  assert.equal(slotCards[0].buttons.length, 3);
+  assert.equal(slotCards[1].buttons[0].title, '🟢 20:00 · 8:00م');
+  assert.equal(slotCards[1].buttons[0].payload, 'IG_SLOT:20:00');
+
+  const locCards = buildInstagramLocationCards('Melanin');
+  assert.equal(locCards.length, 1);
+  assert.equal(locCards[0].buttons.length, 2);
+
+  const faqNav = buildInstagramActionQuickReplies({ faqPayment: true, faqLocation: true, human: true });
+  assert.equal(faqNav.length, 3);
+  assert.equal(classifyInstagramGlobalAction('IG_FAQ:payment', '', 'service'), 'faq_payment');
+  assert.equal(classifyInstagramGlobalAction('', 'طرق الدفع', 'date'), 'faq_payment');
+  assert.equal(classifyInstagramGlobalAction('', 'العنوان', 'name'), null);
 
   const dates = buildInstagramDateQuickReplies(
     Array.from({ length: 15 }, (_, i) => ({ dateStr: `2026-12-${11 + i}`, label: `Long Day Label Number ${i}` })),

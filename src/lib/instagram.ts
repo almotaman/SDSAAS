@@ -486,7 +486,7 @@ export function buildInstagramServiceCarousel(
         buttons: [
           {
             type: 'postback' as const,
-            title: clampText(svc.title, 20),
+            title: clampText(`✅ ${svc.title}`, 20),
             payload: `IG_SVC:${svc.$id}`,
           },
         ],
@@ -518,7 +518,7 @@ export function matchInstagramServiceSelection(
   }
   if (!allowTextMatch) return undefined;
 
-  const trimmed = text.trim();
+  const trimmed = text.replace(/^[✅🟢📅🕒📍🏢🏠💬🔄⬅️\s]+/, '').trim();
   if (!trimmed) return undefined;
   if (/^\d+$/.test(trimmed)) {
     return active[Number(trimmed) - 1];
@@ -529,6 +529,7 @@ export function matchInstagramServiceSelection(
 
   return (
     active.find((svc) => svc.title.replace(/\s+/g, ' ').trim().toLowerCase() === normalized) ??
+    active.find((svc) => clampText(`✅ ${svc.title}`, 20).replace(/^[✅\s]+/, '').replace(/…$/, '').toLowerCase() === normalized) ??
     active.find((svc) => clampText(svc.title, 20).replace(/…$/, '').toLowerCase() === normalized) ??
     active.find((svc) => svc.title.replace(/\s+/g, ' ').trim().toLowerCase().startsWith(normalized))
   );
@@ -550,7 +551,73 @@ export function buildInstagramSlotQuickReplies(slots: string[]): InstagramQuickR
   }));
 }
 
-export type InstagramGlobalAction = 'back' | 'reset' | 'human' | 'resume_bot';
+export function formatIgSlotButtonLabel(startTime: string): string {
+  const match = /^(\d{2}):(\d{2})$/.exec(startTime.trim());
+  if (!match) return clampText(`🟢 ${startTime}`, 20);
+  const h24 = Number(match[1]);
+  const m = match[2];
+  const suffix = h24 >= 12 ? 'م' : 'ص';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return clampText(`🟢 ${startTime} · ${h12}:${m}${suffix}`, 20);
+}
+
+export function buildInstagramDateCards(
+  dates: Array<{ dateStr: string; label: string }>,
+  serviceTitle: string,
+): InstagramGenericElement[] {
+  const cards: InstagramGenericElement[] = [];
+  for (let i = 0; i < dates.length && cards.length < 10; i += 3) {
+    const chunk = dates.slice(i, i + 3);
+    const cardIdx = cards.length + 1;
+    cards.push({
+      title: cardIdx === 1 ? '📅 اختر اليوم المناسب' : `📅 أيام أخرى متاحة (${cardIdx})`,
+      subtitle: clampText(`${serviceTitle} — اضغط على اليوم للحجز`, 80),
+      buttons: chunk.map((item) => ({
+        type: 'postback' as const,
+        title: clampText(`🟢 ${item.label}`, 20),
+        payload: `IG_DATE:${item.dateStr}`,
+      })),
+    });
+  }
+  return cards;
+}
+
+export function buildInstagramSlotCards(
+  slots: string[],
+  bookingDate: string,
+  serviceTitle: string,
+): InstagramGenericElement[] {
+  const cards: InstagramGenericElement[] = [];
+  for (let i = 0; i < slots.length && cards.length < 10; i += 3) {
+    const chunk = slots.slice(i, i + 3);
+    const cardIdx = cards.length + 1;
+    cards.push({
+      title: clampText(cardIdx === 1 ? `🕒 الأوقات يوم ${bookingDate}` : `🕒 أوقات أخرى (${bookingDate})`, 80),
+      subtitle: clampText(`${serviceTitle} — اضغط على الساعة المناسبة`, 80),
+      buttons: chunk.map((startTime) => ({
+        type: 'postback' as const,
+        title: formatIgSlotButtonLabel(startTime),
+        payload: `IG_SLOT:${startTime}`,
+      })),
+    });
+  }
+  return cards;
+}
+
+export function buildInstagramLocationCards(providerName: string): InstagramGenericElement[] {
+  return [
+    {
+      title: '📍 مكان الموعد · Location',
+      subtitle: clampText(`${providerName} — اختار فرع أو زيارة لموقعك`, 80),
+      buttons: [
+        { type: 'postback' as const, title: '🏢 في الفرع · Studio', payload: 'IG_LOC:studio' },
+        { type: 'postback' as const, title: '🏠 لموقعي · Home', payload: 'IG_LOC:home' },
+      ],
+    },
+  ];
+}
+
+export type InstagramGlobalAction = 'back' | 'reset' | 'human' | 'resume_bot' | 'faq_payment' | 'faq_location';
 
 export function classifyInstagramGlobalAction(
   payload: string,
@@ -561,6 +628,8 @@ export function classifyInstagramGlobalAction(
   if (payload === 'IG_RESET') return 'reset';
   if (payload === 'IG_HUMAN') return 'human';
   if (payload === 'IG_RESUME_BOT') return 'resume_bot';
+  if (payload === 'IG_FAQ:payment') return 'faq_payment';
+  if (payload === 'IG_FAQ:location') return 'faq_location';
 
   const clean = text.trim();
   if (!clean) return null;
@@ -574,6 +643,14 @@ export function classifyInstagramGlobalAction(
   if (/^(?:موظف|تحدث مع موظف|كلمني|خدمة العملاء|مساعدة|استفسار|ادارة|الإدارة|الدعم|اكلم حد|عايز اكلم حد|human|agent|staff|support|help|representative|person|owner)$/i.test(clean)) {
     return 'human';
   }
+  if (currentStep !== 'address' && currentStep !== 'name') {
+    if (/^(?:💳\s*)?(?:طرق الدفع|الدفع|التحويل|حسابات التحويل|العربون|انستا باي|فودافون كاش|بنكك|payment|pay)(?:[؟?!.\s]*)$/i.test(clean)) {
+      return 'faq_payment';
+    }
+    if (/^(?:📍\s*)?(?:العنوان|المكان|اللوكيشن|العنوان والمواعيد|ساعات العمل|مواعيد العمل|شغالين امتى|location|address|hours)(?:[؟?!.\s]*)$/i.test(clean)) {
+      return 'faq_location';
+    }
+  }
   if (
     currentStep === 'human_handoff' &&
     /^(?:#?bot|#?بوت|رجوع للبوت|الحجز التلقائي|الحجز الآلي|احجز|حجز|resume|book)$/i.test(clean)
@@ -581,6 +658,32 @@ export function classifyInstagramGlobalAction(
     return 'resume_bot';
   }
   return null;
+}
+
+export function buildInstagramActionQuickReplies(options: {
+  back?: boolean;
+  reset?: boolean;
+  human?: boolean;
+  faqPayment?: boolean;
+  faqLocation?: boolean;
+} = {}): InstagramQuickReply[] {
+  const replies: InstagramQuickReply[] = [];
+  if (options.back) {
+    replies.push({ content_type: 'text', title: '⬅️ رجوع · Back', payload: 'IG_BACK' });
+  }
+  if (options.faqPayment) {
+    replies.push({ content_type: 'text', title: '💳 طرق الدفع', payload: 'IG_FAQ:payment' });
+  }
+  if (options.faqLocation) {
+    replies.push({ content_type: 'text', title: '📍 العنوان والمواعيد', payload: 'IG_FAQ:location' });
+  }
+  if (options.human) {
+    replies.push({ content_type: 'text', title: '💬 موظف · Staff', payload: 'IG_HUMAN' });
+  }
+  if (options.reset) {
+    replies.push({ content_type: 'text', title: '🔄 من الأول · Reset', payload: 'IG_RESET' });
+  }
+  return replies.slice(0, 13);
 }
 
 export function isInstagramHumanOwnerResumeText(text: string): boolean {
