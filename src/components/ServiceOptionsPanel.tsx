@@ -2,6 +2,7 @@
 
 import { Bell, Check, Info, Minus, Plus, ShieldAlert, Truck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { ParticleBurstLayer, useParticleBurst } from '@/components/MotionPrimitives';
 import { formatCurrency } from '@/lib/currencyPricing';
 import {
   extractServiceCheckboxes,
@@ -406,6 +407,7 @@ export function ServiceRequirementsPanel({
     for (const item of checkboxes) initial[item.id] = true;
     return initial;
   });
+  const { bursts, triggerBurst } = useParticleBurst();
 
   useEffect(() => {
     if (checkboxes.length === 0) return;
@@ -420,7 +422,8 @@ export function ServiceRequirementsPanel({
   const checkedCount = checkboxes.filter((item) => Boolean(checkedIds[item.id])).length;
   const allChecked = checkboxes.length > 0 && checkedCount === checkboxes.length;
 
-  function toggleOne(id: string, nextValue: boolean) {
+  function toggleOne(id: string, nextValue: boolean, anchorEl?: HTMLElement | null) {
+    if (nextValue) triggerBurst(anchorEl, '#10b981');
     setCheckedIds((prev) => {
       const next = { ...prev, [id]: nextValue };
       const nextAll = checkboxes.every((item) => Boolean(next[item.id]));
@@ -429,8 +432,9 @@ export function ServiceRequirementsPanel({
     });
   }
 
-  function toggleAll() {
+  function toggleAll(anchorEl?: HTMLElement | null) {
     const target = !allChecked;
+    if (target) triggerBurst(anchorEl, '#10b981');
     const next: Record<string, boolean> = {};
     for (const item of checkboxes) next[item.id] = target;
     setCheckedIds(next);
@@ -439,6 +443,7 @@ export function ServiceRequirementsPanel({
 
   return (
     <div className="space-y-3">
+      <ParticleBurstLayer bursts={bursts} />
       {questions.length > 0 && (
         <div className="space-y-2.5 rounded-2xl border border-stone-200 bg-white p-4">
           <p className="text-xs font-bold text-stone-800">{t.requiredQuestionsTitle}</p>
@@ -470,7 +475,7 @@ export function ServiceRequirementsPanel({
             {checkboxes.length > 1 && (
               <button
                 type="button"
-                onClick={toggleAll}
+                onClick={(event) => toggleAll(event.currentTarget)}
                 className="shrink-0 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
               >
                 {allChecked ? t.clear : t.checkAllLabel}
@@ -493,7 +498,7 @@ export function ServiceRequirementsPanel({
                   <input
                     type="checkbox"
                     checked={checked}
-                    onChange={(event) => toggleOne(item.id, event.target.checked)}
+                    onChange={(event) => toggleOne(item.id, event.target.checked, event.currentTarget)}
                     className="mt-0.5 h-5 w-5 shrink-0 accent-emerald-700"
                   />
                   <span className="min-w-0 leading-5">

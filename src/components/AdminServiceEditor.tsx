@@ -2,6 +2,7 @@
 
 import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldAlert, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { SelectionFloatingToolbar } from '@/components/MotionPrimitives';
 import { categoryLabel } from '@/lib/categories';
 import { formatCurrency } from '@/lib/currencyPricing';
 import {
@@ -74,6 +75,7 @@ export default function AdminServiceEditor({
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [photoError, setPhotoError] = useState('');
   const photoInput = useRef<HTMLInputElement | null>(null);
+  const descriptionRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Step 2: Price & deposit
   const [currencyMode, setCurrencyMode] = useState<'EGP' | 'SDG' | 'BOTH'>(
@@ -232,29 +234,40 @@ export default function AdminServiceEditor({
       dir={isAr ? 'rtl' : 'ltr'}
       className="space-y-4"
     >
-      {/* Clean 3-step stepper */}
-      <nav aria-label={isAr ? 'خطوات إضافة الخدمة' : 'Service setup steps'} className="grid grid-cols-3 gap-2 rounded-2xl bg-stone-100 p-1.5">
-        {steps.map((item) => {
-          const active = step === item.id;
-          const completed = step > item.id && Boolean(title.trim());
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => goToStep(item.id)}
-              className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition ${
-                active
-                  ? 'bg-ink text-white shadow-sm'
-                  : completed
-                    ? 'bg-white text-emerald-800'
-                    : 'text-stone-600 hover:text-stone-900'
-              }`}
-            >
-              {completed && <Check size={13} className="shrink-0" />}
-              <span className="truncate">{item.label}</span>
-            </button>
-          );
-        })}
+      {/* Clean 3-step stepper with continuous progress track */}
+      <nav aria-label={isAr ? 'خطوات إضافة الخدمة' : 'Service setup steps'} className="relative rounded-2xl bg-stone-100 p-2">
+        <div aria-hidden="true" className="mx-8 mb-2 h-1 overflow-hidden rounded-full bg-stone-200">
+          <div
+            style={{
+              width: `${step === 1 ? 0 : step === 2 ? 50 : 100}%`,
+              transition: 'width 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+            }}
+            className="h-full rounded-full bg-emerald-600"
+          />
+        </div>
+        <div className="grid grid-cols-3 gap-2">
+          {steps.map((item) => {
+            const active = step === item.id;
+            const completed = step > item.id && Boolean(title.trim());
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => goToStep(item.id)}
+                className={`flex min-h-10 items-center justify-center gap-1.5 rounded-xl px-2 py-2 text-xs font-bold transition ${
+                  active
+                    ? 'bg-ink text-white shadow-sm'
+                    : completed
+                      ? 'bg-white text-emerald-800'
+                      : 'text-stone-600 hover:text-stone-900'
+                }`}
+              >
+                {completed && <Check size={13} className="shrink-0" />}
+                <span className="truncate">{item.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </nav>
 
       {stepError && (
@@ -434,6 +447,7 @@ export default function AdminServiceEditor({
             <label className="block text-xs font-bold text-stone-700">
               {isAr ? 'وصف مختصر (اختياري)' : 'Short description (optional)'}
               <textarea
+                ref={descriptionRef}
                 rows={2}
                 maxLength={4096}
                 value={description}
@@ -442,6 +456,11 @@ export default function AdminServiceEditor({
                 className="field-input mt-1"
               />
             </label>
+            <SelectionFloatingToolbar
+              targetRef={descriptionRef}
+              value={description}
+              onChangeValue={setDescription}
+            />
           </div>
 
           <button

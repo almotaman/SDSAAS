@@ -298,12 +298,25 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
         {busy && (
           <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-950" role="status" aria-live="polite">
             <div className="flex items-center gap-2 font-bold"><LoaderCircle className="animate-spin" size={18} />{STEP_COPY[step]}</div>
-            <ol className="mt-3 grid gap-1 text-xs sm:grid-cols-3">
-              {(['uploading', 'verifying', 'finalizing'] as const).map((current) => (
-                <li key={current} className={current === step ? 'font-bold text-blue-950' : 'text-blue-800/70'}>
-                  {current === step ? '● ' : '○ '}{STEP_COPY[current].replace('...', '')}
-                </li>
-              ))}
+            <div aria-hidden="true" className="mt-3 h-1 overflow-hidden rounded-full bg-blue-200">
+              <div
+                style={{
+                  width: `${step === 'uploading' ? 33 : step === 'verifying' ? 66 : 100}%`,
+                  transition: 'width 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                }}
+                className="h-full rounded-full bg-blue-700"
+              />
+            </div>
+            <ol className="mt-2.5 grid gap-1 text-xs sm:grid-cols-3">
+              {(['uploading', 'verifying', 'finalizing'] as const).map((current, idx) => {
+                const activeIdx = (['uploading', 'verifying', 'finalizing'] as const).indexOf(step);
+                const done = idx < activeIdx;
+                return (
+                  <li key={current} className={idx <= activeIdx ? 'font-bold text-blue-950' : 'text-blue-800/70'}>
+                    {done ? '✓ ' : idx === activeIdx ? '● ' : '○ '}{STEP_COPY[current].replace('...', '')}
+                  </li>
+                );
+              })}
             </ol>
             {slow && <p className="mt-3 text-sm">This is taking longer than usual. Keep this page open; do not upload again while the request is still running.</p>}
           </div>

@@ -2,6 +2,11 @@
 
 import { Check, Copy, ExternalLink, KeyRound, ShieldCheck, Unlink } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
+import {
+  EmptyStateTransition,
+  HoldToConfirmButton,
+  PasscodeLiveFeedback,
+} from '@/components/MotionPrimitives';
 import { adminFetch } from '@/lib/adminClient';
 
 interface TeamMemberSummary {
@@ -194,6 +199,14 @@ export default function AdminTeam() {
       )}
       {message && <p role="status" className="mt-3 text-sm font-medium text-stone-700">{message}</p>}
 
+      <EmptyStateTransition
+        isEmpty={members.length === 0}
+        emptyContent={
+          <p className="mt-4 rounded-2xl bg-stone-50 p-5 text-center text-sm text-stone-500">
+            No team members invited yet. Create an invite above to add staff.
+          </p>
+        }
+      >
       <ul className="mt-4 divide-y">
         {members.map((m) => {
           const opsUrl = opsLinks[m.$id];
@@ -229,9 +242,15 @@ export default function AdminTeam() {
                 <span className="flex items-center gap-3">
                   {m.status === 'invited' && links(href(m))}
                   {m.status !== 'revoked' && (
-                    <button type="button" onClick={() => void revoke(m)} className="font-semibold text-rose-700 underline">
-                      Revoke
-                    </button>
+                    <HoldToConfirmButton
+                      onConfirm={() => revoke(m)}
+                      holdLabel="Hold"
+                      fillClassName="bg-rose-700/20"
+                      className="rounded-full border border-rose-200 px-3 py-1 font-semibold text-rose-700 transition hover:bg-rose-50"
+                      ariaLabel={`Hold to revoke ${m.name}`}
+                    >
+                      Hold to Revoke
+                    </HoldToConfirmButton>
                   )}
                 </span>
               </div>
@@ -264,15 +283,17 @@ export default function AdminTeam() {
                       Connect Staff Telegram
                     </button>
                     {m.hasOpsTelegramLinked && (
-                      <button
-                        type="button"
-                        onClick={() => void unlinkStaffOps(m)}
-                        className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-800"
+                      <HoldToConfirmButton
+                        onConfirm={() => unlinkStaffOps(m)}
+                        holdLabel="Unlink"
+                        fillClassName="bg-rose-700/20"
+                        className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-2 text-xs font-semibold text-rose-800 hover:bg-rose-50"
                       >
-                        <Unlink size={12} /> Unlink Ops
-                      </button>
+                        <Unlink size={12} /> Hold to Unlink
+                      </HoldToConfirmButton>
                     )}
                   </div>
+                  <PasscodeLiveFeedback passcode={passcodes[m.$id] ?? ''} />
                   {opsUrl && (
                     <div className="mt-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2.5 text-xs">
                       <p className="font-bold text-emerald-950">One-time Staff Ops Telegram link:</p>
@@ -303,6 +324,7 @@ export default function AdminTeam() {
           );
         })}
       </ul>
+      </EmptyStateTransition>
     </section>
   );
 }

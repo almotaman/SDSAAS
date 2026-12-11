@@ -15,6 +15,16 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
 import {
+  CrossfadeContent,
+  ElasticScrollContainer,
+  EmptyStateTransition,
+  LivePhoneFeedback,
+  ParticleBurstLayer,
+  SelectedItemsStack,
+  SkeletonBlock,
+  useParticleBurst,
+} from '@/components/MotionPrimitives';
+import {
   ServiceCustomizers,
   ServiceNoticesPanel,
   ServiceRequirementsPanel,
@@ -118,8 +128,21 @@ export default function BookingDrawer({
   const [bookingHasReceipt, setBookingHasReceipt] = useState(false);
   const [submissionUncertain, setSubmissionUncertain] = useState(false);
   const [replacementUncertain, setReplacementUncertain] = useState(false);
+  const [clientNameInput, setClientNameInput] = useState('');
+  const [clientWhatsappInput, setClientWhatsappInput] = useState('');
+  const { bursts, triggerBurst } = useParticleBurst();
+  const confirmBadgeRef = useRef<HTMLDivElement | null>(null);
+  const celebratedBookingId = useRef('');
   const requestInFlight = useRef(false);
   const replacementInput = useRef<HTMLInputElement>(null);
+
+  const confirmedDone = confirmation?.bookingStatus === 'confirmed' && confirmation.depositStatus === 'verified';
+  useEffect(() => {
+    if (!confirmation || !confirmedDone) return;
+    if (celebratedBookingId.current === confirmation.bookingId) return;
+    celebratedBookingId.current = confirmation.bookingId;
+    triggerBurst(confirmBadgeRef.current, '#10b981');
+  }, [confirmation, confirmedDone, triggerBurst]);
 
   const currencyLines = useMemo(
     () => resolveAvailableCurrencyLines(provider, selectedServices),
@@ -391,6 +414,7 @@ export default function BookingDrawer({
 
   return (
     <div className="fixed inset-0 z-50" dir={isRtl ? 'rtl' : 'ltr'}>
+      <ParticleBurstLayer bursts={bursts} />
       <button
         type="button"
         aria-label={t.close}
@@ -430,9 +454,11 @@ export default function BookingDrawer({
         </div>
 
         {confirmation ? (
-          <div className="flex flex-1 flex-col items-center justify-start overflow-y-auto px-6 py-8 text-center">
+          <ElasticScrollContainer className="flex-1 overflow-y-auto px-6 py-8">
+          <div className="flex flex-col items-center justify-start text-center">
             <div
-              className={`grid h-16 w-16 shrink-0 place-items-center rounded-full ${
+              ref={confirmBadgeRef}
+              className={`grid h-16 w-16 shrink-0 place-items-center rounded-full transition-transform duration-300 ${
                 isConfirmed
                   ? 'bg-emerald-100 text-emerald-700'
                   : isReceiptRejected || isReceiptUnverified
@@ -573,7 +599,7 @@ export default function BookingDrawer({
                   alt="Booking QR pass"
                   width={185}
                   height={185}
-                  className="mx-auto mt-3 rounded-xl bg-white p-2 shadow-sm"
+                  className="qr-surface mx-auto mt-3 rounded-xl bg-white p-2 shadow-sm"
                 />
                 {confirmation.qrPassUrl && (
                   <a
@@ -649,12 +675,24 @@ export default function BookingDrawer({
               {t.continueBrowsing}
             </button>
           </div>
+          </ElasticScrollContainer>
         ) : (
           <form id="booking-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-            <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
+            <ElasticScrollContainer className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
               <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-start justify-between gap-4">
-                  <div>
+                  <div className="flex min-w-0 items-start gap-3">
+                    {selectedServices.length > 1 && (
+                      <SelectedItemsStack
+                        items={selectedServices.map((entry) => ({
+                          id: entry.$id,
+                          title: entry.title,
+                          imageUrl: entry.imageUrl,
+                        }))}
+                        accentColor={provider.accentColor}
+                      />
+                    )}
+                    <div className="min-w-0">
                     <p className="font-display text-xl">
                       {selectedServices.length === 1
                         ? selectedServices[0].title
@@ -670,6 +708,7 @@ export default function BookingDrawer({
                         {selectedServices[0].description}
                       </p>
                     )}
+                    </div>
                   </div>
                   <p className="shrink-0 text-end text-sm font-semibold">
                     {formatCurrency(quote.totalPrice, activeCurrency)}
@@ -852,57 +891,92 @@ export default function BookingDrawer({
                   <legend className="field-label flex items-center gap-2">
                     <Clock3 size={14} /> {t.availableTimes} ({formatDurationLabel(quote.totalDurationMinutes)})
                   </legend>
-                  {availabilityLoading ? (
-                    <p className="py-3 text-sm text-stone-500">{t.checkingTimes}</p>
-                  ) : availabilityError ? (
-                    <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{availabilityError}</p>
-                  ) : slots.length === 0 ? (
-                    <p className="rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
-                      {t.noSlotsDay}
-                    </p>
-                  ) : (
-                    <>
-                      {availableSlots.length === 0 && (
-                        <p className="mb-3 rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
-                          {t.noSlotsForDuration}
-                        </p>
-                      )}
-                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                        {slots.map((slot) => (
-                          <button
-                            key={slot.startTime}
-                            type="button"
-                            disabled={!slot.available}
-                            aria-pressed={selectedTime === slot.startTime}
-                            onClick={() => setSelectedTime(slot.startTime)}
-                            className={`rounded-xl border px-2 py-3 text-xs transition disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400 disabled:line-through ${
-                              selectedTime === slot.startTime
-                                ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
-                                : 'border-stone-200 bg-white hover:border-stone-400'
-                            }`}
-                          >
-                            {slot.startTime}
-                          </button>
+                  <CrossfadeContent
+                    loading={availabilityLoading}
+                    skeleton={
+                      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" aria-label={t.checkingTimes}>
+                        {[1, 2, 3, 4, 5, 6, 7, 8].map((slot) => (
+                          <SkeletonBlock key={slot} className="h-[42px] w-full rounded-xl" />
                         ))}
                       </div>
-                      <p className="mt-2 text-[10px] text-stone-500">
-                        {provider.is24Hours
-                          ? t.open247
-                          : `${formatClockTime(provider.openTime ?? WORKING_HOURS.startTime)} – ${formatClockTime(provider.closeTime ?? WORKING_HOURS.endTime)}`}
-                      </p>
-                    </>
-                  )}
+                    }
+                  >
+                    {availabilityError ? (
+                      <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm text-rose-800">{availabilityError}</p>
+                    ) : (
+                      <EmptyStateTransition
+                        isEmpty={slots.length === 0 || availableSlots.length === 0}
+                        emptyContent={
+                          <p className="rounded-xl bg-stone-100 p-3 text-sm leading-6 text-stone-600">
+                            {slots.length === 0 ? t.noSlotsDay : t.noSlotsForDuration}
+                          </p>
+                        }
+                      >
+                        <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                          {slots.map((slot) => (
+                            <button
+                              key={slot.startTime}
+                              type="button"
+                              disabled={!slot.available}
+                              aria-pressed={selectedTime === slot.startTime}
+                              onClick={() => setSelectedTime(slot.startTime)}
+                              className={`rounded-xl border px-2 py-3 text-xs transition disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400 disabled:line-through ${
+                                selectedTime === slot.startTime
+                                  ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                                  : 'border-stone-200 bg-white hover:border-stone-400'
+                              }`}
+                            >
+                              {slot.startTime}
+                            </button>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-[10px] text-stone-500">
+                          {provider.is24Hours
+                            ? t.open247
+                            : `${formatClockTime(provider.openTime ?? WORKING_HOURS.startTime)} – ${formatClockTime(provider.closeTime ?? WORKING_HOURS.endTime)}`}
+                        </p>
+                      </EmptyStateTransition>
+                    )}
+                  </CrossfadeContent>
                 </fieldset>
               </section>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="sm:col-span-2">
-                  <label htmlFor="booking-client-name" className="field-label">{t.fullName}</label>
-                  <input id="booking-client-name" name="clientName" required autoComplete="name" className="field-input" placeholder={t.namePlaceholder} />
+                  <label htmlFor="booking-client-name" className="field-label flex items-center justify-between">
+                    <span>{t.fullName}</span>
+                    {clientNameInput.trim().length >= 2 && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 animate-fade-content">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    id="booking-client-name"
+                    name="clientName"
+                    value={clientNameInput}
+                    onChange={(event) => setClientNameInput(event.target.value)}
+                    required
+                    autoComplete="name"
+                    className="field-input"
+                    placeholder={t.namePlaceholder}
+                  />
                 </div>
                 <div className="sm:col-span-2">
                   <label htmlFor="booking-client-whatsapp" className="field-label">{t.whatsappPhone}</label>
-                  <input id="booking-client-whatsapp" name="clientWhatsapp" dir="ltr" type="tel" required autoComplete="tel" className="field-input" placeholder="+249…" />
+                  <input
+                    id="booking-client-whatsapp"
+                    name="clientWhatsapp"
+                    value={clientWhatsappInput}
+                    onChange={(event) => setClientWhatsappInput(event.target.value)}
+                    dir="ltr"
+                    type="tel"
+                    required
+                    autoComplete="tel"
+                    className="field-input"
+                    placeholder="+249…"
+                  />
+                  <LivePhoneFeedback phone={clientWhatsappInput} lang={lang} />
                 </div>
               </div>
 
@@ -976,7 +1050,7 @@ export default function BookingDrawer({
                 <label htmlFor="booking-notes" className="field-label">{t.prepNotesOptional}</label>
                 <textarea id="booking-notes" name="notes" rows={2} className="field-input" placeholder={t.prepNotesPlaceholder} />
               </div>
-            </div>
+            </ElasticScrollContainer>
 
             <div className="border-t border-stone-200 bg-paper px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 sm:px-7">
               {submitting && progressStep && (

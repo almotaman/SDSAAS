@@ -2,6 +2,7 @@
 
 import { CheckCircle2, Instagram, LoaderCircle, RefreshCw, Unlink } from 'lucide-react';
 import { useState } from 'react';
+import { HoldToConfirmButton } from '@/components/MotionPrimitives';
 import { adminFetch } from '@/lib/adminClient';
 import type { UiLang } from '@/lib/storefrontI18n';
 import type { Provider } from '@/types/booking';
@@ -72,12 +73,6 @@ export default function AdminInstagramConnect({
 
   async function disconnect() {
     if (busy) return;
-    const ok = window.confirm(
-      isAr
-        ? 'هل تريد فصل حساب إنستجرام وإيقاف الحجز التلقائي من رسائل DM؟'
-        : 'Disconnect Instagram and stop automated DM booking replies?',
-    );
-    if (!ok) return;
     setBusy('disconnect');
     setError('');
     setMessage('');
@@ -165,15 +160,16 @@ export default function AdminInstagramConnect({
                 {isAr ? 'تجديد الصلاحية' : 'Refresh Token'}
               </button>
             )}
-            <button
-              type="button"
+            <HoldToConfirmButton
               disabled={busy !== null}
-              onClick={() => void disconnect()}
+              onConfirm={disconnect}
+              holdLabel={isAr ? 'استمر للفصل' : 'Hold'}
+              fillClassName="bg-rose-700/20"
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-rose-200 bg-white px-4 text-xs font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
             >
               {busy === 'disconnect' ? <LoaderCircle size={13} className="animate-spin" /> : <Unlink size={13} />}
-              {isAr ? 'فصل الحساب' : 'Disconnect'}
-            </button>
+              {isAr ? 'اضغط مطولاً للفصل' : 'Hold to Disconnect'}
+            </HoldToConfirmButton>
           </div>
         </div>
       )}

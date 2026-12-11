@@ -42,25 +42,61 @@ export default function BookingProgressPanel({
       <p className="mb-3 text-sm font-bold text-stone-900">
         {replacement ? t.progressReplaceTitle : t.progressTitle}
       </p>
-      <ol className="space-y-2">
-        {steps.map((item, index) => (
-          <li
-            key={item.id}
-            aria-current={index === activeIndex ? 'step' : undefined}
-            className={`flex items-center gap-2 text-sm ${index <= activeIndex ? 'font-semibold text-stone-900' : 'text-stone-400'}`}
-          >
-            <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full bg-stone-100 text-xs">
-              {index < activeIndex ? (
-                <Check size={13} />
-              ) : index === activeIndex ? (
-                <LoaderCircle size={14} className="animate-spin" />
-              ) : (
-                index + 1
-              )}
-            </span>
-            {item.label}
-          </li>
-        ))}
+      <ol className="space-y-0">
+        {steps.map((item, index) => {
+          const isCompleted = index < activeIndex;
+          const isActive = index === activeIndex;
+          const hasNext = index < steps.length - 1;
+          return (
+            <li
+              key={item.id}
+              aria-current={isActive ? 'step' : undefined}
+              className="relative flex items-start gap-2.5 pb-3 last:pb-0"
+            >
+              <div className="relative flex flex-col items-center">
+                <span
+                  className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs transition-all duration-200 ${
+                    isCompleted
+                      ? 'bg-[var(--accent)] text-white shadow-sm'
+                      : isActive
+                        ? 'border-2 border-[var(--accent)] bg-white text-[var(--accent)]'
+                        : 'bg-stone-100 text-stone-400'
+                  }`}
+                >
+                  {isCompleted ? (
+                    <Check size={13} strokeWidth={2.8} />
+                  ) : isActive ? (
+                    <LoaderCircle size={13} className="animate-spin" />
+                  ) : (
+                    index + 1
+                  )}
+                </span>
+                {hasNext && (
+                  <span
+                    aria-hidden="true"
+                    className="relative mt-0.5 h-4 w-0.5 overflow-hidden rounded-full bg-stone-200"
+                  >
+                    <span
+                      style={{
+                        transform: `scaleY(${isCompleted ? 1 : 0})`,
+                        transformOrigin: 'top',
+                        transition: 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                      }}
+                      className="absolute inset-0 bg-[var(--accent)]"
+                    />
+                  </span>
+                )}
+              </div>
+              <span
+                className={`pt-0.5 text-sm transition-colors duration-200 ${
+                  isCompleted || isActive ? 'font-semibold text-stone-900' : 'text-stone-400'
+                }`}
+              >
+                {item.label}
+              </span>
+            </li>
+          );
+        })}
       </ol>
       {slow && <p className="mt-3 text-xs leading-5 text-amber-900">{t.progressSlowHint}</p>}
     </div>

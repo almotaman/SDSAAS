@@ -2,6 +2,17 @@
 
 import { Check, Copy, Download, Eye, LoaderCircle, ReceiptText, RefreshCw, Search, ShieldCheck, Sparkles, X, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CrossfadeContent,
+  ElasticScrollContainer,
+  EmptyStateTransition,
+  HoldToConfirmButton,
+  ParticleBurstLayer,
+  SkeletonBlock,
+  SwipeActionRow,
+  useParticleBurst,
+  type SwipeActionItem,
+} from '@/components/MotionPrimitives';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
 import {
   buildReceiptDownloadFilename,
@@ -67,6 +78,7 @@ export default function AdminReceipts({
   const [copiedRefId, setCopiedRefId] = useState('');
   const [downloadingId, setDownloadingId] = useState('');
   const [updatingId, setUpdatingId] = useState('');
+  const { bursts, triggerBurst } = useParticleBurst();
 
   // On-demand single-receipt preview state
   const [previewItem, setPreviewItem] = useState<AdminReceiptListItem | null>(null);
@@ -178,7 +190,11 @@ export default function AdminReceipts({
     }
   }
 
-  async function reviewReceiptDecision(item: AdminReceiptListItem, decision: 'approve' | 'reject') {
+  async function reviewReceiptDecision(
+    item: AdminReceiptListItem,
+    decision: 'approve' | 'reject',
+    anchorEl?: HTMLElement | null,
+  ) {
     if (updatingId) return;
     setUpdatingId(item.bookingId);
     setError('');
@@ -191,6 +207,7 @@ export default function AdminReceipts({
             : { depositStatus: 'unpaid', bookingStatus: 'pending' },
         ),
       });
+      if (decision === 'approve') triggerBurst(anchorEl, '#10b981');
       await loadReceipts(days);
       if (onBookingMutated) await onBookingMutated();
       setPreviewItem(null);
@@ -234,6 +251,7 @@ export default function AdminReceipts({
 
   return (
     <section className="space-y-5">
+      <ParticleBurstLayer bursts={bursts} />
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -412,97 +430,159 @@ export default function AdminReceipts({
       )}
 
       {/* List */}
-      {loading ? (
-        <div className="flex items-center justify-center gap-2 rounded-3xl bg-white p-12 text-sm text-stone-500 shadow-sm">
-          <LoaderCircle size={18} className="animate-spin" />
-          <span>{isAr ? 'جاري تحميل أرشيف الإيصالات…' : 'Loading receipts…'}</span>
-        </div>
-      ) : filtered.length === 0 ? (
-        <div className="rounded-3xl bg-white p-10 text-center text-sm text-stone-500 shadow-sm">
-          {isAr
-            ? `لا توجد إيصالات مطابقة في آخر ${days} يوم.`
-            : `No matching receipts in the last ${days} days.`}
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          {filtered.map((item) => {
-            const note = cleanNoteText(item.aiVerificationNote);
-            return (
-              <article
-                key={item.bookingId}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm"
+      <CrossfadeContent
+        loading={loading}
+        skeleton={
+          <div className="space-y-2.5" aria-label={isAr ? 'جاري تحميل أرشيف الإيصالات…' : 'Loading receipts…'}>
+            {[1, 2, 3, 4].map((slot) => (
+              <div
+                key={slot}
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200/80 bg-white p-4"
               >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="text-base font-bold text-stone-900">{item.clientName}</h3>
-                    <span
-                      className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${outcomeBadgeStyle(
-                        item.outcome,
-                      )}`}
-                    >
-                      {outcomeLabel(item.outcome, isAr)}
-                    </span>
-                    <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-stone-800">
-                      {formatCurrency(item.depositRequired, item.currency)}
-                    </span>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <SkeletonBlock className="h-5 w-36" />
+                    <SkeletonBlock className="h-5 w-24 rounded-full" />
+                    <SkeletonBlock className="h-5 w-16 rounded-full" />
                   </div>
+                  <SkeletonBlock className="h-3.5 w-64 max-w-full" />
+                </div>
+                <div className="flex items-center gap-2">
+                  <SkeletonBlock className="h-10 w-24 rounded-xl" />
+                  <SkeletonBlock className="h-10 w-24 rounded-xl" />
+                </div>
+              </div>
+            ))}
+          </div>
+        }
+      >
+        <EmptyStateTransition
+          isEmpty={filtered.length === 0}
+          emptyContent={
+            <div className="rounded-3xl bg-white p-10 text-center text-sm text-stone-500 shadow-sm">
+              {isAr
+                ? `لا توجد إيصالات مطابقة في آخر ${days} يوم.`
+                : `No matching receipts in the last ${days} days.`}
+            </div>
+          }
+        >
+          <div className="space-y-2.5">
+            {filtered.map((item) => {
+              const note = cleanNoteText(item.aiVerificationNote);
+              const swipeActions: SwipeActionItem[] = [
+                {
+                  id: 'preview',
+                  label: isAr ? 'معاينة' : 'Preview',
+                  tone: 'stone',
+                  icon: <Eye size={14} />,
+                  onTrigger: () => void openPreview(item),
+                },
+                ...(item.outcome !== 'ai_approved' && item.outcome !== 'manual_approved'
+                  ? [
+                      {
+                        id: 'approve',
+                        label: isAr ? 'اعتماد' : 'Accept',
+                        tone: 'emerald' as const,
+                        icon: <Check size={14} />,
+                        disabled: updatingId === item.bookingId,
+                        onTrigger: () => void reviewReceiptDecision(item, 'approve'),
+                      },
+                    ]
+                  : []),
+                ...(item.outcome !== 'rejected'
+                  ? [
+                      {
+                        id: 'reject',
+                        label: isAr ? 'رفض' : 'Reject',
+                        tone: 'rose' as const,
+                        icon: <XCircle size={14} />,
+                        disabled: updatingId === item.bookingId,
+                        onTrigger: () => void reviewReceiptDecision(item, 'reject'),
+                      },
+                    ]
+                  : []),
+              ];
+              return (
+                <SwipeActionRow
+                  key={item.bookingId}
+                  dir={isAr ? 'rtl' : 'ltr'}
+                  actions={swipeActions}
+                  className="rounded-2xl"
+                >
+                  <article className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-bold text-stone-900">{item.clientName}</h3>
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${outcomeBadgeStyle(
+                            item.outcome,
+                          )}`}
+                        >
+                          {outcomeLabel(item.outcome, isAr)}
+                        </span>
+                        <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold text-stone-800">
+                          {formatCurrency(item.depositRequired, item.currency)}
+                        </span>
+                      </div>
 
-                  <p className="text-xs text-stone-600">
-                    {item.serviceSummary} · <span dir="ltr">{item.bookingDate} {item.startTime}</span> ·{' '}
-                    <span dir="ltr">{item.clientWhatsapp}</span>
-                  </p>
+                      <p className="text-xs text-stone-600">
+                        {item.serviceSummary} · <span dir="ltr">{item.bookingDate} {item.startTime}</span> ·{' '}
+                        <span dir="ltr">{item.clientWhatsapp}</span>
+                      </p>
 
-                  {item.transactionRef && (
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
-                      <span className="font-semibold text-stone-500">
-                        {isAr ? 'رقم العملية:' : 'Ref:'}
-                      </span>
-                      <code dir="ltr" className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-stone-800">
-                        {item.transactionRef}
-                      </code>
+                      {item.transactionRef && (
+                        <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11px]">
+                          <span className="font-semibold text-stone-500">
+                            {isAr ? 'رقم العملية:' : 'Ref:'}
+                          </span>
+                          <code dir="ltr" className="rounded bg-stone-100 px-1.5 py-0.5 font-mono text-stone-800">
+                            {item.transactionRef}
+                          </code>
+                          <button
+                            type="button"
+                            onClick={() => copyRef(item.bookingId, item.transactionRef)}
+                            className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-2 py-0.5 font-semibold text-stone-700 hover:bg-stone-50"
+                          >
+                            {copiedRefId === item.bookingId ? <Check size={11} /> : <Copy size={11} />}
+                            {copiedRefId === item.bookingId ? (isAr ? 'اتنسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy')}
+                          </button>
+                        </div>
+                      )}
+
+                      {note && (
+                        <p className="line-clamp-1 text-[11px] text-stone-500">{note}</p>
+                      )}
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => copyRef(item.bookingId, item.transactionRef)}
-                        className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-2 py-0.5 font-semibold text-stone-700 hover:bg-stone-50"
+                        onClick={() => void openPreview(item)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-xs font-bold text-stone-800 transition hover:bg-stone-100"
                       >
-                        {copiedRefId === item.bookingId ? <Check size={11} /> : <Copy size={11} />}
-                        {copiedRefId === item.bookingId ? (isAr ? 'اتنسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy')}
+                        <Eye size={14} /> {isAr ? 'معاينة' : 'Preview'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingId === item.bookingId}
+                        onClick={() => void downloadReceipt(item)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-bold text-white transition hover:bg-stone-800 disabled:opacity-50"
+                      >
+                        {downloadingId === item.bookingId ? (
+                          <LoaderCircle size={14} className="animate-spin" />
+                        ) : (
+                          <Download size={14} />
+                        )}
+                        {isAr ? 'تحميل' : 'Download'}
                       </button>
                     </div>
-                  )}
-
-                  {note && (
-                    <p className="line-clamp-1 text-[11px] text-stone-500">{note}</p>
-                  )}
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => void openPreview(item)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-xs font-bold text-stone-800 transition hover:bg-stone-100"
-                  >
-                    <Eye size={14} /> {isAr ? 'معاينة' : 'Preview'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={downloadingId === item.bookingId}
-                    onClick={() => void downloadReceipt(item)}
-                    className="inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-ink px-4 text-xs font-bold text-white transition hover:bg-stone-800 disabled:opacity-50"
-                  >
-                    {downloadingId === item.bookingId ? (
-                      <LoaderCircle size={14} className="animate-spin" />
-                    ) : (
-                      <Download size={14} />
-                    )}
-                    {isAr ? 'تحميل' : 'Download'}
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
+                  </article>
+                </SwipeActionRow>
+              );
+            })}
+          </div>
+        </EmptyStateTransition>
+      </CrossfadeContent>
 
       {/* Preview & Lender Action Modal */}
       {previewItem && (
@@ -552,7 +632,7 @@ export default function AdminReceipts({
               </button>
             </header>
 
-            <div className="flex-1 space-y-3 overflow-y-auto p-5">
+            <ElasticScrollContainer className="flex-1 space-y-3 overflow-y-auto p-5">
               {previewItem.transactionRef && (
                 <div className="flex items-center justify-between gap-2 rounded-xl bg-white p-3 text-xs">
                   <span>
@@ -600,7 +680,7 @@ export default function AdminReceipts({
                   )
                 ) : null}
               </div>
-            </div>
+            </ElasticScrollContainer>
 
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-white px-5 py-4">
               <div className="flex flex-wrap gap-2">
@@ -608,21 +688,22 @@ export default function AdminReceipts({
                   <button
                     type="button"
                     disabled={updatingId === previewItem.bookingId}
-                    onClick={() => void reviewReceiptDecision(previewItem, 'approve')}
+                    onClick={(event) => void reviewReceiptDecision(previewItem, 'approve', event.currentTarget)}
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-emerald-700 px-4 text-xs font-bold text-white disabled:opacity-50"
                   >
                     <Check size={14} /> {isAr ? 'اعتماد يدوياً' : 'Accept Manually'}
                   </button>
                 )}
                 {previewItem.outcome !== 'rejected' && (
-                  <button
-                    type="button"
+                  <HoldToConfirmButton
                     disabled={updatingId === previewItem.bookingId}
-                    onClick={() => void reviewReceiptDecision(previewItem, 'reject')}
+                    onConfirm={() => reviewReceiptDecision(previewItem, 'reject')}
+                    holdLabel={isAr ? 'استمر للرفض' : 'Hold'}
+                    fillClassName="bg-rose-700/20"
                     className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-rose-200 px-4 text-xs font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
                   >
-                    <XCircle size={14} /> {isAr ? 'رفض الإيصال' : 'Reject'}
-                  </button>
+                    <XCircle size={14} /> {isAr ? 'اضغط مطولاً للرفض' : 'Hold to Reject'}
+                  </HoldToConfirmButton>
                 )}
               </div>
 

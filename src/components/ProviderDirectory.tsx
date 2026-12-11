@@ -1,7 +1,8 @@
 'use client';
 
-import { ArrowUpRight, LoaderCircle } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { CrossfadeContent, EmptyStateTransition, SkeletonBlock } from '@/components/MotionPrimitives';
 import { BUSINESS_VERTICALS, parseStoreConfig } from '@/lib/storefrontConfig';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import type { Provider } from '@/types/booking';
@@ -48,49 +49,75 @@ export default function ProviderDirectory({
           Explore services, prices, and work examples, then pick an open date and time slot.
         </p>
       </div>
-      {loading ? (
-        <p className="flex items-center gap-2 py-5 text-sm text-stone-500"><LoaderCircle className="animate-spin" size={16} /> Finding providers…</p>
-      ) : error ? (
-        <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">{error}</p>
-      ) : providers.length === 0 ? (
-        <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">No providers are available right now. Please check back soon.</p>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {providers.map((provider) => {
-            const vertical = BUSINESS_VERTICALS[parseStoreConfig(provider.storeConfig).businessType];
-            return (
-            <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
-              <div className="flex items-center gap-4">
-                <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
-                  {provider.logoUrl ? (
-                    <img
-                      src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })}
-                      alt={`${provider.name} logo`}
-                      width={64}
-                      height={64}
-                      loading="lazy"
-                      decoding="async"
-                      className="h-full w-full object-cover"
-                    />
-                  ) : (
-                    provider.name.trim().charAt(0).toUpperCase()
-                  )}
-                </span>
-                <div className="min-w-0">
-                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">
-                    {vertical.emoji} {vertical.labelEn} · {provider.offersHomeService ? 'Location + On-site' : vertical.placeAtEn}
-                  </p>
-                  <h3 className="mt-1 truncate font-display text-2xl">{provider.name}</h3>
-                  <p className="mt-1 line-clamp-2 text-sm leading-6 text-stone-600">{provider.tagline}</p>
+      <CrossfadeContent
+        loading={loading}
+        skeleton={
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((slot) => (
+              <div key={slot} className="rounded-3xl bg-white p-6">
+                <div className="flex items-center gap-4">
+                  <SkeletonBlock className="h-16 w-16 shrink-0 rounded-full" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <SkeletonBlock className="h-3 w-28" />
+                    <SkeletonBlock className="h-6 w-40" />
+                    <SkeletonBlock className="h-4 w-full" />
+                  </div>
                 </div>
+                <SkeletonBlock className="mt-6 h-4 w-44" />
               </div>
-              <span className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent)]" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
-                View services &amp; available slots <ArrowUpRight size={14} />
-              </span>
-            </a>
-          );})}
-        </div>
-      )}
+            ))}
+          </div>
+        }
+      >
+        {error ? (
+          <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">{error}</p>
+        ) : (
+          <EmptyStateTransition
+            isEmpty={providers.length === 0}
+            emptyContent={
+              <p className="rounded-2xl bg-white p-5 text-sm leading-6 text-stone-500">
+                No providers are available right now. Please check back soon.
+              </p>
+            }
+          >
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {providers.map((provider) => {
+                const vertical = BUSINESS_VERTICALS[parseStoreConfig(provider.storeConfig).businessType];
+                return (
+                <a key={provider.$id} href={`/${provider.slug}/`} className="group rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg">
+                  <div className="flex items-center gap-4">
+                    <span className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+                      {provider.logoUrl ? (
+                        <img
+                          src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })}
+                          alt={`${provider.name} logo`}
+                          width={64}
+                          height={64}
+                          loading="lazy"
+                          decoding="async"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        provider.name.trim().charAt(0).toUpperCase()
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">
+                        {vertical.emoji} {vertical.labelEn} · {provider.offersHomeService ? 'Location + On-site' : vertical.placeAtEn}
+                      </p>
+                      <h3 className="mt-1 truncate font-display text-2xl">{provider.name}</h3>
+                      <p className="mt-1 line-clamp-2 text-sm leading-6 text-stone-600">{provider.tagline}</p>
+                    </div>
+                  </div>
+                  <span className="mt-6 inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent)]" style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+                    View services &amp; available slots <ArrowUpRight size={14} />
+                  </span>
+                </a>
+              );})}
+            </div>
+          </EmptyStateTransition>
+        )}
+      </CrossfadeContent>
     </section>
   );
 }

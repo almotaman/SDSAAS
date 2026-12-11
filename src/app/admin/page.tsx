@@ -6,6 +6,18 @@ import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
 import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, QrCode, ReceiptText, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import {
+  ElasticScrollContainer,
+  EmptyStateTransition,
+  HoldToConfirmButton,
+  ParticleBurstLayer,
+  SelectionFloatingToolbar,
+  SkeletonBlock,
+  SwipeActionRow,
+  ThemeToggle,
+  useParticleBurst,
+  type SwipeActionItem,
+} from '@/components/MotionPrimitives';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { classifyReceiptOutcome } from '@/lib/adminReceipts';
@@ -598,7 +610,6 @@ export default function AdminDashboardPage() {
   }
 
   async function deleteService(serviceId: string) {
-    if (!window.confirm('Delete this service or rental? People will no longer be able to book it.')) return;
     try {
       const result = await adminFetch<{ warning?: string }>(
         `/api/admin/services/${encodeURIComponent(serviceId)}/`,
@@ -650,7 +661,6 @@ export default function AdminDashboardPage() {
   }
 
   async function deletePortfolioItem(itemId: string) {
-    if (!window.confirm('Delete this photo from your lookbook?')) return;
     try {
       const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, { method: 'DELETE' });
       setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
@@ -758,7 +768,28 @@ export default function AdminDashboardPage() {
   }
 
   if (loading) {
-    return <main className="grid min-h-screen place-items-center bg-paper text-sm text-stone-600">Checking your business…</main>;
+    return (
+      <main className="min-h-screen bg-paper px-5 py-7 sm:px-8">
+        <div className="mx-auto max-w-7xl space-y-6">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-5">
+            <div className="flex items-center gap-3">
+              <SkeletonBlock className="h-12 w-12 rounded-full" />
+              <div className="space-y-2">
+                <SkeletonBlock className="h-3 w-24" />
+                <SkeletonBlock className="h-7 w-48" />
+              </div>
+            </div>
+            <SkeletonBlock className="h-10 w-64 rounded-full" />
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <SkeletonBlock key={i} className="h-16 rounded-2xl sm:h-20" />
+            ))}
+          </div>
+          <SkeletonBlock className="h-72 w-full rounded-3xl" />
+        </div>
+      </main>
+    );
   }
 
   if (!data) {
@@ -825,6 +856,7 @@ export default function AdminDashboardPage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <ThemeToggle lang={lang} />
             <button
               type="button"
               onClick={toggleLang}
@@ -1059,7 +1091,9 @@ export default function AdminDashboardPage() {
               services={data.services}
               view={calendarView}
               date={calendarDate}
+              dir={isAr ? 'rtl' : 'ltr'}
               onSelect={setSelectedBooking}
+              onQuickAction={(bookingId, patch) => void updateBooking(bookingId, patch)}
               nextBooking={nextBooking}
               onJumpToNextBooking={setCalendarDate}
               onSelectDay={(date) => { setCalendarDate(date); setCalendarView('day'); }}
@@ -1107,7 +1141,15 @@ export default function AdminDashboardPage() {
                     <div className="mt-4 flex items-center gap-2">
                       <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 text-sm font-bold text-white transition hover:bg-stone-800"><Pencil size={15} /> {isAr ? 'تعديل' : 'Edit'}</button>
                       <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 px-3.5 text-xs font-bold text-stone-700">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? (isAr ? 'إخفاء' : 'Pause') : (isAr ? 'إظهار' : 'Show')}</button>
-                      <button type="button" aria-label={isAr ? 'حذف' : 'Delete'} onClick={() => void deleteService(service.$id)} className="grid min-h-11 w-11 shrink-0 place-items-center rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50"><Trash2 size={15} /></button>
+                      <HoldToConfirmButton
+                        ariaLabel={isAr ? 'اضغط مطولاً لحذف الخدمة' : 'Hold to delete service'}
+                        onConfirm={() => deleteService(service.$id)}
+                        holdLabel=""
+                        fillClassName="bg-rose-700/20"
+                        className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl border border-rose-200 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                      >
+                        <Trash2 size={15} />
+                      </HoldToConfirmButton>
                     </div>
                   </div>
                 </article>
@@ -1133,7 +1175,14 @@ export default function AdminDashboardPage() {
                     <div className="mt-3 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => void togglePortfolioFeatured(item.$id, !item.featured)} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl border text-xs font-bold ${item.featured ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-stone-200'}`}><Star size={15} fill={item.featured ? 'currentColor' : 'none'} />{item.featured ? 'Featured' : 'Star'}</button>
                       <button type="button" onClick={() => setEditingPortfolioId(editingPortfolioId === item.$id ? null : item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-bold"><Pencil size={14} /> Edit</button>
-                      <button type="button" onClick={() => void deletePortfolioItem(item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 text-xs font-bold text-rose-800"><Trash2 size={14} /> Delete</button>
+                      <HoldToConfirmButton
+                        onConfirm={() => deletePortfolioItem(item.$id)}
+                        holdLabel="Hold"
+                        fillClassName="bg-rose-700/20"
+                        className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 text-xs font-bold text-rose-800 hover:bg-rose-50"
+                      >
+                        <Trash2 size={14} /> Delete
+                      </HoldToConfirmButton>
                     </div>
                   </div>
                   {editingPortfolioId === item.$id && <div className="border-t border-stone-100 p-4">
@@ -1692,7 +1741,9 @@ function BookingCalendar({
   services,
   view,
   date,
+  dir = 'ltr',
   onSelect,
+  onQuickAction,
   nextBooking,
   onJumpToNextBooking,
   onSelectDay,
@@ -1701,7 +1752,9 @@ function BookingCalendar({
   services: Service[];
   view: 'day' | 'week';
   date: string;
+  dir?: 'ltr' | 'rtl';
   onSelect: (booking: Booking) => void;
+  onQuickAction?: (bookingId: string, patch: Partial<Pick<Booking, 'depositStatus' | 'bookingStatus'>>) => void;
   nextBooking?: Booking;
   onJumpToNextBooking: (date: string) => void;
   onSelectDay: (date: string) => void;
@@ -1715,46 +1768,75 @@ function BookingCalendar({
       .filter((booking) => booking.bookingDate === day)
       .sort((left, right) => left.startTime.localeCompare(right.startTime));
     return (
-      <div className="space-y-2">
-        {dayBookings.length ? dayBookings.map((booking) => {
-          const details = parseBookingNotes(booking.notes, services, booking.serviceId);
-          const primaryTitle = details.serviceNames[0] ?? services.find((service) => service.$id === booking.serviceId)?.title ?? 'Service';
-          const extraCount = Math.max(0, details.serviceNames.length - 1);
-          return (
-          <button key={booking.$id} type="button" onClick={() => onSelect(booking)}
-            className={`block w-full rounded-xl border p-3 text-left transition ${bookingColors(booking)}`}>
-            <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
-              <span className="inline-flex items-center gap-1">
-                <Clock3 size={12} />{booking.startTime}–{booking.endTime}
-                {details.totalDurationMinutes ? <span className="font-normal opacity-80">({formatDurationLabel(details.totalDurationMinutes)})</span> : null}
-              </span>
-              <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
-                {booking.locationMode === 'home' ? 'Home' : 'Studio'}
-              </span>
-            </span>
-            <span className="mt-2 block truncate text-sm font-semibold">{booking.clientName}</span>
-            <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-85">
-              <span className="truncate">{primaryTitle}</span>
-              {extraCount > 0 && (
-                <span className="shrink-0 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-stone-800">
-                  +{extraCount} more
-                </span>
-              )}
-            </span>
-            {details.specialistName && (
-              <span className="mt-1 block truncate text-[10px] font-medium opacity-75">
-                Specialist: {details.specialistName}
-              </span>
-            )}
-            <span className="mt-2 inline-flex rounded-full bg-white/70 px-2 py-1 text-[9px] font-semibold">
-              {bookingStatusLabel(booking)}
-            </span>
-          </button>
-          );
-        }) : (
+      <EmptyStateTransition
+        isEmpty={dayBookings.length === 0}
+        emptyContent={
           <p className="rounded-xl bg-white/70 px-3 py-5 text-center text-sm text-stone-500">No appointments today.</p>
-        )}
-      </div>
+        }
+      >
+        <div className="space-y-2">
+          {dayBookings.map((booking) => {
+            const details = parseBookingNotes(booking.notes, services, booking.serviceId);
+            const primaryTitle = details.serviceNames[0] ?? services.find((service) => service.$id === booking.serviceId)?.title ?? 'Service';
+            const extraCount = Math.max(0, details.serviceNames.length - 1);
+            const quickActions: SwipeActionItem[] = onQuickAction
+              ? [
+                  ...(booking.bookingStatus === 'pending'
+                    ? [
+                        {
+                          id: 'confirm',
+                          label: 'Confirm',
+                          tone: 'emerald' as const,
+                          icon: <Check size={13} />,
+                          onTrigger: () => onQuickAction(booking.$id, { depositStatus: 'verified', bookingStatus: 'confirmed' }),
+                        },
+                      ]
+                    : []),
+                  {
+                    id: 'open',
+                    label: 'Details',
+                    tone: 'stone' as const,
+                    icon: <Eye size={13} />,
+                    onTrigger: () => onSelect(booking),
+                  },
+                ]
+              : [];
+            return (
+              <SwipeActionRow key={booking.$id} dir={dir} actions={quickActions} className="rounded-xl">
+                <button type="button" onClick={() => onSelect(booking)}
+                  className={`block w-full rounded-xl border p-3 text-left transition ${bookingColors(booking)}`}>
+                  <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                    <span className="inline-flex items-center gap-1">
+                      <Clock3 size={12} />{booking.startTime}–{booking.endTime}
+                      {details.totalDurationMinutes ? <span className="font-normal opacity-80">({formatDurationLabel(details.totalDurationMinutes)})</span> : null}
+                    </span>
+                    <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
+                      {booking.locationMode === 'home' ? 'Home' : 'Studio'}
+                    </span>
+                  </span>
+                  <span className="mt-2 block truncate text-sm font-semibold">{booking.clientName}</span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-85">
+                    <span className="truncate">{primaryTitle}</span>
+                    {extraCount > 0 && (
+                      <span className="shrink-0 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-stone-800">
+                        +{extraCount} more
+                      </span>
+                    )}
+                  </span>
+                  {details.specialistName && (
+                    <span className="mt-1 block truncate text-[10px] font-medium opacity-75">
+                      Specialist: {details.specialistName}
+                    </span>
+                  )}
+                  <span className="mt-2 inline-flex rounded-full bg-white/70 px-2 py-1 text-[9px] font-semibold">
+                    {bookingStatusLabel(booking)}
+                  </span>
+                </button>
+              </SwipeActionRow>
+            );
+          })}
+        </div>
+      </EmptyStateTransition>
     );
   }
 
@@ -1853,6 +1935,8 @@ function BookingDetails({
   const [isMessageEdited, setIsMessageEdited] = useState(false);
   const [phoneCopied, setPhoneCopied] = useState(false);
   const [phoneCopyError, setPhoneCopyError] = useState('');
+  const messageTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const { bursts, triggerBurst } = useParticleBurst();
   const bookingCurrency =
     parsedDetails.telegramCurrency ??
     (service?.currencyMode === 'EGP'
@@ -1911,8 +1995,10 @@ function BookingDetails({
 
   return (
     <div className="fixed inset-0 z-50">
+      <ParticleBurstLayer bursts={bursts} />
       <button type="button" onClick={onClose} aria-label="Close booking details" className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]" />
-      <aside role="dialog" aria-modal="true" aria-labelledby="booking-detail-title" className="absolute bottom-0 right-0 flex max-h-[94dvh] w-full flex-col overflow-y-auto rounded-t-3xl bg-paper p-5 shadow-2xl sm:top-0 sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-none sm:p-7">
+      <aside role="dialog" aria-modal="true" aria-labelledby="booking-detail-title" className="absolute bottom-0 right-0 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-none">
+        <ElasticScrollContainer className="flex-1 overflow-y-auto p-5 sm:p-7">
         <header className="mb-5 flex items-start justify-between gap-4">
           <div>
             <p className="eyebrow">{bookingStatusLabel(booking)}</p>
@@ -2116,6 +2202,7 @@ function BookingDetails({
               )}
             </div>
             <textarea
+              ref={messageTextareaRef}
               id="booking-whatsapp-message"
               rows={4}
               value={messageDraft}
@@ -2124,6 +2211,14 @@ function BookingDetails({
                 setIsMessageEdited(true);
               }}
               className="field-input min-h-24 resize-y text-sm leading-5"
+            />
+            <SelectionFloatingToolbar
+              targetRef={messageTextareaRef}
+              value={messageDraft}
+              onChangeValue={(next) => {
+                setMessageDraft(next);
+                setIsMessageEdited(true);
+              }}
             />
           </div>
           <a href={whatsapp} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-center text-base font-bold text-white hover:bg-emerald-700">
@@ -2152,7 +2247,7 @@ function BookingDetails({
             <p className="mt-2 text-xs leading-5 text-stone-600">Cancelled bookings remain in your records and their time slot is released.</p>
           </div>
           {booking.bookingStatus === 'pending' && (
-            <button type="button" onClick={() => onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' })}
+            <button type="button" onClick={(event) => { triggerBurst(event.currentTarget, '#10b981'); onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' }); }}
               disabled={busy}
               className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-4 text-base font-bold text-white transition hover:bg-emerald-900 disabled:opacity-50">
               <Check size={18} /> {busy ? 'Saving…' : 'Approve Deposit & Confirm'}
@@ -2165,6 +2260,7 @@ function BookingDetails({
             Cancel Booking
           </button>
         </div>
+        </ElasticScrollContainer>
       </aside>
       {pendingAction && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="booking-action-title" aria-describedby="booking-action-description">
@@ -2195,14 +2291,22 @@ function BookingDetails({
                 className="min-h-11 rounded-full border border-stone-300 bg-white px-4 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
                 {pendingAction === 'completed' ? 'Keep Booking' : 'Go Back'}
               </button>
-              <button type="button" onClick={confirmAction} disabled={busy}
-                className={`min-h-11 rounded-full px-4 text-xs font-semibold uppercase tracking-wide text-white disabled:cursor-wait disabled:opacity-60 ${pendingAction === 'cancelled' ? 'bg-rose-700 hover:bg-rose-800' : 'bg-emerald-700 hover:bg-emerald-800'}`}>
-                {busy
-                  ? 'Please wait…'
-                  : pendingAction === 'completed'
-                    ? 'Yes, Finish Appointment'
-                    : 'Yes, Cancel Booking'}
-              </button>
+              {pendingAction === 'cancelled' ? (
+                <HoldToConfirmButton
+                  onConfirm={confirmAction}
+                  disabled={busy}
+                  holdLabel="Hold"
+                  fillClassName="bg-black/25"
+                  className="min-h-11 rounded-full bg-rose-700 px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-rose-800 disabled:cursor-wait disabled:opacity-60"
+                >
+                  {busy ? 'Please wait…' : 'Hold to Cancel Booking'}
+                </HoldToConfirmButton>
+              ) : (
+                <button type="button" onClick={confirmAction} disabled={busy}
+                  className="min-h-11 rounded-full bg-emerald-700 px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">
+                  {busy ? 'Please wait…' : 'Yes, Finish Appointment'}
+                </button>
+              )}
             </div>
           </section>
         </div>

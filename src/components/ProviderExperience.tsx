@@ -1,10 +1,18 @@
 'use client';
 
-import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Globe, Instagram, LoaderCircle, MessageCircle, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Globe, Instagram, MessageCircle, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import {
+  EmptyStateTransition,
+  ParticleBurstLayer,
+  SelectedItemsStack,
+  SkeletonBlock,
+  ThemeToggle,
+  useParticleBurst,
+} from '@/components/MotionPrimitives';
 import type { ProviderCatalog } from '@/lib/appwriteServer';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 
@@ -63,6 +71,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const [loading, setLoading] = useState(!initialCatalog);
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
+  const { bursts, triggerBurst } = useParticleBurst();
 
   const t = useMemo(() => getStorefrontCopy(lang, provider?.storeConfig), [lang, provider?.storeConfig]);
   const isRtl = lang === 'ar';
@@ -169,8 +178,30 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
 
   if (loading) {
     return (
-      <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
-        <p className="flex items-center gap-3 text-sm text-stone-600"><LoaderCircle className="animate-spin" size={18} /> Opening the studio…</p>
+      <main className="min-h-screen bg-paper px-4 py-8 text-ink sm:px-8">
+        <div className="mx-auto max-w-7xl space-y-10">
+          <div className="grid gap-8 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:gap-14">
+            <div className="space-y-4">
+              <SkeletonBlock className="h-20 w-20 rounded-full" />
+              <SkeletonBlock className="h-12 w-3/4" />
+              <SkeletonBlock className="h-5 w-full" />
+              <SkeletonBlock className="h-12 w-44 rounded-full" />
+            </div>
+            <SkeletonBlock className="h-[22rem] w-full rounded-[1.7rem] sm:h-[34rem]" />
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {[1, 2, 3].map((slot) => (
+              <div key={slot} className="overflow-hidden rounded-3xl border border-stone-200/80 bg-white">
+                <SkeletonBlock className="aspect-[1.2/1] w-full rounded-none" />
+                <div className="space-y-3 p-5">
+                  <SkeletonBlock className="h-4 w-24" />
+                  <SkeletonBlock className="h-7 w-2/3" />
+                  <SkeletonBlock className="h-4 w-full" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       </main>
     );
   }
@@ -208,8 +239,10 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const heroImage = featuredImage ? getOptimizedStorageImageUrl(featuredImage, { width: 1400 }) : '';
   const heroImageSrcSet = featuredImage ? responsiveStorageSrcSet(featuredImage, [700, 1400]) : undefined;
 
-  function toggleService(entry: Service) {
+  function toggleService(entry: Service, anchorEl?: HTMLElement | null) {
     if (access.isExpired) return;
+    const isAdding = !selectedIds.includes(entry.$id);
+    if (isAdding) triggerBurst(anchorEl, provider?.accentColor || '#10b981');
     setSelectedIds((current) =>
       current.includes(entry.$id) ? current.filter((id) => id !== entry.$id) : [...current, entry.$id],
     );
@@ -218,7 +251,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   function handleCardKeyDown(event: KeyboardEvent<HTMLElement>, entry: Service) {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
-      toggleService(entry);
+      toggleService(entry, event.currentTarget);
     }
   }
 
@@ -228,6 +261,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
 
   return (
     <main dir={isRtl ? 'rtl' : 'ltr'} className={`min-h-screen bg-paper text-ink ${selectedServices.length > 0 ? 'pb-28' : ''}`} style={{ '--accent': provider.accentColor } as React.CSSProperties}>
+      <ParticleBurstLayer bursts={bursts} />
       {access.isExpired && <div role="status" className="bg-amber-100 px-4 py-3 text-center text-sm font-semibold text-amber-950">{t.closedBanner}</div>}
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
@@ -241,6 +275,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
             </span>
           </a>
           <div className="flex items-center gap-2">
+            <ThemeToggle lang={lang} />
             <button
               type="button"
               onClick={toggleLang}
@@ -356,6 +391,14 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 </button>
               ))}
             </div>
+            <EmptyStateTransition
+              isEmpty={visibleServices.length === 0}
+              emptyContent={
+                <div className="rounded-2xl bg-white p-8 text-center text-sm text-stone-600">
+                  {t.noActiveServices}
+                </div>
+              }
+            >
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibleServices.map((service) => {
               const isSelected = selectedIds.includes(service.$id);
@@ -369,7 +412,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 tabIndex={access.isExpired ? -1 : 0}
                 aria-pressed={isSelected}
                 aria-disabled={access.isExpired}
-                onClick={() => toggleService(service)}
+                onClick={(event) => toggleService(service, event.currentTarget)}
                 onKeyDown={(event) => handleCardKeyDown(event, service)}
                 className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                   isSelected
@@ -436,7 +479,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                         type="button"
                         disabled={access.isExpired}
                         aria-pressed={isSelected}
-                        onClick={() => toggleService(service)}
+                        onClick={(event) => toggleService(service, event.currentTarget)}
                         className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                           isSelected
                             ? 'bg-stone-900 text-white'
@@ -452,6 +495,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
               );
             })}
             </div>
+            </EmptyStateTransition>
           </>
         )}
       </section>
@@ -463,16 +507,29 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
       </footer>
 
       {selectedServices.length >= 1 && selectionQuote && !drawerOpen && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] backdrop-blur-xl sm:px-8">
+        <div className="animate-fade-content fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] backdrop-blur-xl sm:px-8">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-sm font-bold text-ink">
-                {t.serviceWord(selectedServices.length)} · {formatDurationLabel(selectionQuote.totalDurationMinutes)}
-              </p>
-              <p className="mt-0.5 truncate text-xs text-stone-600">
-                {t.total} <b>{formatCurrency(selectionQuote.totalPrice, selectionQuote.currency || 'SDG')}</b> · {t.depositLabel}{' '}
-                <b>{formatCurrency(selectionQuote.depositRequired, selectionQuote.currency || 'SDG')}</b>
-              </p>
+            <div className="flex min-w-0 items-center gap-3">
+              <SelectedItemsStack
+                items={selectedServices.map((item) => ({
+                  id: item.$id,
+                  title: item.title,
+                  imageUrl: item.imageUrl ? getOptimizedStorageImageUrl(item.imageUrl, { width: 128 }) : undefined,
+                }))}
+                accentColor={provider.accentColor}
+                onClick={() => {
+                  if (!access.isExpired) setDrawerOpen(true);
+                }}
+              />
+              <div className="min-w-0">
+                <p className="text-sm font-bold text-ink">
+                  {t.serviceWord(selectedServices.length)} · {formatDurationLabel(selectionQuote.totalDurationMinutes)}
+                </p>
+                <p className="mt-0.5 truncate text-xs text-stone-600">
+                  {t.total} <b>{formatCurrency(selectionQuote.totalPrice, selectionQuote.currency || 'SDG')}</b> · {t.depositLabel}{' '}
+                  <b>{formatCurrency(selectionQuote.depositRequired, selectionQuote.currency || 'SDG')}</b>
+                </p>
+              </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
               <button
