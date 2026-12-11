@@ -312,10 +312,14 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
   assert.equal(locCards.length, 1);
   assert.equal(locCards[0].buttons.length, 2);
 
-  const faqNav = buildInstagramActionQuickReplies({ faqPayment: true, faqLocation: true, human: true });
-  assert.equal(faqNav.length, 3);
-  assert.equal(classifyInstagramGlobalAction('IG_FAQ:payment', '', 'service'), 'faq_payment');
-  assert.equal(classifyInstagramGlobalAction('', 'طرق الدفع', 'date'), 'faq_payment');
+  const actionNav = buildInstagramActionQuickReplies({ back: true, human: true, reset: true });
+  assert.deepEqual(
+    actionNav.map((item) => item.payload),
+    ['IG_BACK', 'IG_HUMAN', 'IG_RESET'],
+  );
+  // FAQ quick reply shortcuts remain disabled so clients never skip booking steps
+  assert.equal(classifyInstagramGlobalAction('IG_FAQ:payment', '', 'service'), null);
+  assert.equal(classifyInstagramGlobalAction('', 'طرق الدفع', 'date'), null);
   assert.equal(classifyInstagramGlobalAction('', 'العنوان', 'name'), null);
 
   const dates = buildInstagramDateQuickReplies(

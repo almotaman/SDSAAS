@@ -617,7 +617,7 @@ export function buildInstagramLocationCards(providerName: string): InstagramGene
   ];
 }
 
-export type InstagramGlobalAction = 'back' | 'reset' | 'human' | 'resume_bot' | 'faq_payment' | 'faq_location';
+export type InstagramGlobalAction = 'back' | 'reset' | 'human' | 'resume_bot';
 
 export function classifyInstagramGlobalAction(
   payload: string,
@@ -628,8 +628,6 @@ export function classifyInstagramGlobalAction(
   if (payload === 'IG_RESET') return 'reset';
   if (payload === 'IG_HUMAN') return 'human';
   if (payload === 'IG_RESUME_BOT') return 'resume_bot';
-  if (payload === 'IG_FAQ:payment') return 'faq_payment';
-  if (payload === 'IG_FAQ:location') return 'faq_location';
 
   const clean = text.trim();
   if (!clean) return null;
@@ -642,14 +640,6 @@ export function classifyInstagramGlobalAction(
   }
   if (/^(?:موظف|تحدث مع موظف|كلمني|خدمة العملاء|مساعدة|استفسار|ادارة|الإدارة|الدعم|اكلم حد|عايز اكلم حد|human|agent|staff|support|help|representative|person|owner)$/i.test(clean)) {
     return 'human';
-  }
-  if (currentStep !== 'address' && currentStep !== 'name') {
-    if (/^(?:💳\s*)?(?:طرق الدفع|الدفع|التحويل|حسابات التحويل|العربون|انستا باي|فودافون كاش|بنكك|payment|pay)(?:[؟?!.\s]*)$/i.test(clean)) {
-      return 'faq_payment';
-    }
-    if (/^(?:📍\s*)?(?:العنوان|المكان|اللوكيشن|العنوان والمواعيد|ساعات العمل|مواعيد العمل|شغالين امتى|location|address|hours)(?:[؟?!.\s]*)$/i.test(clean)) {
-      return 'faq_location';
-    }
   }
   if (
     currentStep === 'human_handoff' &&
@@ -664,18 +654,10 @@ export function buildInstagramActionQuickReplies(options: {
   back?: boolean;
   reset?: boolean;
   human?: boolean;
-  faqPayment?: boolean;
-  faqLocation?: boolean;
 } = {}): InstagramQuickReply[] {
   const replies: InstagramQuickReply[] = [];
   if (options.back) {
     replies.push({ content_type: 'text', title: '⬅️ رجوع · Back', payload: 'IG_BACK' });
-  }
-  if (options.faqPayment) {
-    replies.push({ content_type: 'text', title: '💳 طرق الدفع', payload: 'IG_FAQ:payment' });
-  }
-  if (options.faqLocation) {
-    replies.push({ content_type: 'text', title: '📍 العنوان والمواعيد', payload: 'IG_FAQ:location' });
   }
   if (options.human) {
     replies.push({ content_type: 'text', title: '💬 موظف · Staff', payload: 'IG_HUMAN' });
@@ -703,16 +685,7 @@ export function appendInstagramNavQuickReplies(
   choices: InstagramQuickReply[],
   options: { back?: boolean; reset?: boolean; human?: boolean } = {},
 ): InstagramQuickReply[] {
-  const nav: InstagramQuickReply[] = [];
-  if (options.back) {
-    nav.push({ content_type: 'text', title: '⬅️ رجوع · Back', payload: 'IG_BACK' });
-  }
-  if (options.human) {
-    nav.push({ content_type: 'text', title: '💬 موظف · Staff', payload: 'IG_HUMAN' });
-  }
-  if (options.reset) {
-    nav.push({ content_type: 'text', title: '🔄 من الأول · Reset', payload: 'IG_RESET' });
-  }
+  const nav = buildInstagramActionQuickReplies(options);
   const maxChoices = Math.max(0, 13 - nav.length);
   return [...choices.slice(0, maxChoices), ...nav].slice(0, 13);
 }

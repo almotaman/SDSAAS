@@ -155,39 +155,6 @@ function formatPaymentHandles(provider: Provider): string {
   return lines.join('\n');
 }
 
-function formatProviderHoursAndAddress(provider: Provider): string {
-  const lines: string[] = [];
-  if (provider.studioAddress) {
-    lines.push(`📍 العنوان: ${provider.studioAddress}`);
-  }
-  if (provider.studioMapsUrl) {
-    lines.push(`🗺️ اللوكيشن على الخريطة: ${provider.studioMapsUrl}`);
-  }
-  const hoursStr = provider.is24Hours
-    ? 'مفتوح 24 ساعة / Open 24 hours'
-    : `${provider.openTime || WORKING_HOURS.startTime} – ${provider.closeTime || WORKING_HOURS.endTime}`;
-  lines.push(`🕒 مواعيد العمل: ${hoursStr}`);
-  if (Array.isArray(provider.workingDays) && provider.workingDays.length > 0 && provider.workingDays.length < 7) {
-    const mappedDays = provider.workingDays.map((raw) => {
-      const clean = raw.trim().toLowerCase();
-      const idx = WEEKDAY_NAMES.findIndex(
-        (d, i) => d === clean || d.slice(0, 3) === clean || String(i) === clean,
-      );
-      return idx >= 0 ? AR_DAYS[idx] : raw;
-    });
-    lines.push(`📅 أيام العمل: ${mappedDays.join('، ')}`);
-  } else if (Array.isArray(provider.workingDays) && provider.workingDays.length === 7) {
-    lines.push('📅 أيام العمل: طوال أيام الأسبوع / Daily');
-  }
-  if (provider.offersHomeService) {
-    lines.push('🏠 تتوفر خدمة منزلية لموقعك · Home visits available');
-  }
-  if (provider.whatsappNumber) {
-    lines.push(`📞 واتساب: ${provider.whatsappNumber}`);
-  }
-  return lines.join('\n');
-}
-
 function appwriteErrorStatus(error: unknown): number | undefined {
   if (!error || typeof error !== 'object') return undefined;
   const v = error as { code?: unknown; status?: unknown };
@@ -469,14 +436,14 @@ async function sendServicesCarouselOrMenu(
     return;
   }
 
-  const welcomeText = `أهلاً بك في ${provider.name}! 👋\nاسحب الكروت واختر الخدمة المناسبة 👇\nWelcome to ${provider.name}! Pick a service card below:`;
-  const faqPrompt = '💡 أسئلة شائعة أو مساعدة فورية:\n💡 Quick info or live staff help:';
+  const welcomeText = `أهلاً بك في ${provider.name}! 👋\nاسحب الكروت واضغط على الزر تحت الصورة لاختيار الخدمة 👇\nWelcome to ${provider.name}! Tap the button under a service card below:`;
+  const navPrompt = '💡 لو محتاج مساعدة أو حابب تبدأ من الأول:\n💡 Need staff help or want to start over?';
   const listText = activeServices
     .slice(0, 10)
     .map((svc, idx) => `${idx + 1}. ${svc.title} (${formatDurationLabel(svc.durationMinutes)})`)
     .join('\n');
 
-  await recordInstagramBotOutbox(provider.$id, senderId, [welcomeText, faqPrompt, listText], true);
+  await recordInstagramBotOutbox(provider.$id, senderId, [welcomeText, navPrompt, listText], true);
 
   await trackBotSend(
     provider.$id,
@@ -484,14 +451,13 @@ async function sendServicesCarouselOrMenu(
   );
 
   const carousel = buildInstagramServiceCarousel(provider, activeServices, publicOrigin);
-  const faqQuickReplies = buildInstagramActionQuickReplies({
-    faqPayment: true,
-    faqLocation: true,
+  const navQuickReplies = buildInstagramActionQuickReplies({
     human: true,
+    reset: true,
   });
   const fallbackQuickReplies = appendInstagramNavQuickReplies(
     buildInstagramServiceQuickReplies(activeServices),
-    { human: true },
+    { human: true, reset: true },
   );
   let carouselSent = false;
   try {
@@ -504,7 +470,7 @@ async function sendServicesCarouselOrMenu(
   if (carouselSent) {
     await trackBotSend(
       provider.$id,
-      sendInstagramQuickReplies(target, senderId, faqPrompt, faqQuickReplies),
+      sendInstagramQuickReplies(target, senderId, navPrompt, navQuickReplies),
     ).catch(() => {});
   } else {
     await trackBotSend(
@@ -613,7 +579,7 @@ async function promptCurrentStep(input: {
       return;
     }
     const cards = buildInstagramDateCards(openDates, service.title);
-    const actionPrompt = `${prefix ? `${prefix}\n` : ''}📌 ${service.title}\nاسحب الكروت واختر اليوم 📅 أو اضغط زر مساعدة:\nSwipe & pick a date card 📅 or tap a quick button:`;
+    const actionPrompt = `${prefix ? `${prefix}\n` : ''}📌 ${service.title}\nاسحب الكروت واضغط على اليوم 📅:\nSwipe & tap a date card above 📅:`;
     const fallbackText = `${prefix ? `${prefix}\n` : ''}📌 ${service.title}\nاختار اليوم المناسب لك 📅 / Choose a day:`;
     await sendCardsWithActionReplies({
       providerId: provider.$id,
@@ -623,7 +589,6 @@ async function promptCurrentStep(input: {
       actionPrompt,
       actionReplies: buildInstagramActionQuickReplies({
         back: true,
-        faqLocation: true,
         human: true,
         reset: true,
       }),
@@ -665,7 +630,6 @@ async function promptCurrentStep(input: {
         actionPrompt: `مفيش أوقات فاضية يوم ${state.bookingDate}. اسحب الكروت واختر يوم تاني 📅:\nNo open times on ${state.bookingDate}. Pick another day card:`,
         actionReplies: buildInstagramActionQuickReplies({
           back: true,
-          faqLocation: true,
           human: true,
           reset: true,
         }),
@@ -689,7 +653,6 @@ async function promptCurrentStep(input: {
       actionPrompt,
       actionReplies: buildInstagramActionQuickReplies({
         back: true,
-        faqPayment: true,
         human: true,
         reset: true,
       }),
@@ -715,7 +678,6 @@ async function promptCurrentStep(input: {
       actionPrompt,
       actionReplies: buildInstagramActionQuickReplies({
         back: true,
-        faqLocation: true,
         human: true,
         reset: true,
       }),
@@ -774,7 +736,7 @@ async function promptCurrentStep(input: {
       target,
       senderId,
       msg,
-      buildInstagramActionQuickReplies({ faqPayment: true, human: true, reset: true }),
+      buildInstagramActionQuickReplies({ human: true, reset: true }),
     );
   }
 }
@@ -1078,51 +1040,6 @@ async function handleInstagramEvent(
       customerMessageText: text,
       silent: false,
     });
-    return;
-  }
-
-  if (action === 'faq_payment' || action === 'faq_location') {
-    const isPaymentFaq = action === 'faq_payment';
-    const faqText = isPaymentFaq
-      ? (() => {
-          const handles = formatPaymentHandles(provider);
-          const depositLine =
-            provider.depositPercent > 0
-              ? `💰 نسبة العربون لتأكيد الحجز: ${provider.depositPercent}% (باقي المبلغ عند الموعد)\nDeposit to confirm: ${provider.depositPercent}% (balance at appointment)`
-              : '💰 بدون عربون مسبق — الدفع عند الموعد\nNo upfront deposit required — pay at appointment';
-          return (
-            `💳 طرق الدفع في ${provider.name}:\n` +
-            (handles ? `${handles}\n\n` : '• الدفع عند الموعد أو التحويل المباشر\n\n') +
-            `${depositLine}\n\n` +
-            'اختر من الكروت بالأعلى أو اضغط تحت للمتابعة 👇\nPick a card above or tap below to continue:'
-          );
-        })()
-      : `📍 العنوان ومواعيد العمل — ${provider.name}:\n` +
-        `${formatProviderHoursAndAddress(provider)}\n\n` +
-        'اختر من الكروت بالأعلى أو اضغط تحت للمتابعة 👇\nPick a card above or tap below to continue:';
-    const nextStep: InstagramDmStep =
-      session.step === 'idle' || session.step === 'human_handoff' ? 'service' : session.step;
-    const nextState: InstagramDmSessionState = {
-      ...session.state,
-      handoffUntil: undefined,
-      handoffBy: undefined,
-      unrecognizedCount: 0,
-    };
-    await saveSession(provider.$id, event.senderId, nextStep, nextState);
-    const canGoBack = nextStep !== 'service' && nextStep !== 'awaiting_receipt';
-    await sendTrackedQuickReply(
-      provider.$id,
-      token,
-      event.senderId,
-      faqText,
-      buildInstagramActionQuickReplies({
-        back: canGoBack,
-        faqPayment: !isPaymentFaq,
-        faqLocation: isPaymentFaq,
-        human: true,
-        reset: true,
-      }),
-    );
     return;
   }
 
@@ -1558,7 +1475,7 @@ async function handleInstagramEvent(
         (handles ? `\nحوّل العربون على:\n${handles}\n` : '') +
         `\n📸 ابعت صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
         `Slot held! Send ${formatCurrency(configuredQuote.depositRequired, currency)} deposit and reply with your receipt photo here to confirm & receive your QR pass.`,
-      buildInstagramActionQuickReplies({ faqPayment: true, human: true, reset: true }),
+      buildInstagramActionQuickReplies({ human: true, reset: true }),
     );
     return;
   }
@@ -1595,7 +1512,7 @@ async function handleInstagramEvent(
       token,
       event.senderId,
       '📸 بانتظار صورة إيصال التحويل لتأكيد الموعد (أو اضغط تحت للتحدث مع الإدارة أو بدء حجز جديد).\nPlease send your receipt screenshot photo here:',
-      buildInstagramActionQuickReplies({ faqPayment: true, human: true, reset: true }),
+      buildInstagramActionQuickReplies({ human: true, reset: true }),
     );
     return;
   }
