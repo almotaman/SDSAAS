@@ -4,6 +4,7 @@ import type { Booking, Provider, Service } from '@/types/booking';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import { notifyInstagramBookingStatusChange } from '@/lib/instagramBookingConfirmation';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
+import { notifyWhatsAppBookingStatusChange } from '@/lib/whatsappBookingConfirmation';
 
 function isStatusEnumRejection(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
@@ -66,6 +67,7 @@ export async function redeemBookingQr(token: string, providerId: string, userId:
         ]);
         await notifyTelegramBookingStatusChange(provider, latest, checkedIn, service);
         await notifyInstagramBookingStatusChange(provider, latest, checkedIn, service).catch(() => {});
+        await notifyWhatsAppBookingStatusChange(provider, latest, checkedIn, service).catch(() => {});
       } catch (notificationError) {
         console.error('[booking-qr] Check-in saved but Telegram notification failed.', {
           providerId,

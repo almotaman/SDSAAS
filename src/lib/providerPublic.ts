@@ -22,6 +22,10 @@ export function sanitizePublicProvider(provider: Provider): Provider {
     instagramUsername: _instagramUsername,
     instagramAccessToken: _instagramAccessToken,
     instagramTokenExpiresAt: _instagramTokenExpiresAt,
+    whatsappPhoneNumberId: _whatsappPhoneNumberId,
+    whatsappBusinessAccountId: _whatsappBusinessAccountId,
+    whatsappDisplayNumber: _whatsappDisplayNumber,
+    whatsappAccessToken: _whatsappAccessToken,
     ...publicProvider
   } = provider;
   return publicProvider;
@@ -33,6 +37,7 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
   hasOpsOwnerLinked: boolean;
   hasOpsBotConfigured: boolean;
   hasInstagramConnected: boolean;
+  hasWhatsAppConnected: boolean;
 } {
   const {
     telegramBotToken,
@@ -43,6 +48,7 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
     opsOwnerUnlockedUntil: _opsOwnerUnlockedUntil,
     opsOwnerLockState: _opsOwnerLockState,
     instagramAccessToken,
+    whatsappAccessToken,
     ...safeProvider
   } = provider;
   return {
@@ -54,6 +60,7 @@ export function sanitizeAdminProvider(provider: Provider): Provider & {
     hasOpsOwnerLinked: Boolean(provider.opsOwnerTelegramUserId && provider.opsOwnerTelegramChatId),
     hasOpsBotConfigured: Boolean(opsTelegramBotToken && provider.opsTelegramBotUsername),
     hasInstagramConnected: Boolean(provider.instagramAccountId && instagramAccessToken),
+    hasWhatsAppConnected: Boolean(provider.whatsappPhoneNumberId?.trim() && whatsappAccessToken?.trim()),
   };
 }
 
@@ -63,6 +70,7 @@ export function sanitizeSuperadminProvider(provider: Provider): Provider & {
   hasOpsOwnerLinked: boolean;
   hasOpsBotConfigured: boolean;
   hasInstagramConnected: boolean;
+  hasWhatsAppConnected: boolean;
 } {
   const {
     telegramBotToken,
@@ -73,6 +81,7 @@ export function sanitizeSuperadminProvider(provider: Provider): Provider & {
     opsOwnerUnlockedUntil: _opsOwnerUnlockedUntil,
     opsOwnerLockState: _opsOwnerLockState,
     instagramAccessToken,
+    whatsappAccessToken,
     ...safeProvider
   } = provider;
   return {
@@ -84,5 +93,6 @@ export function sanitizeSuperadminProvider(provider: Provider): Provider & {
     hasOpsOwnerLinked: Boolean(provider.opsOwnerTelegramUserId && provider.opsOwnerTelegramChatId),
     hasOpsBotConfigured: Boolean(opsTelegramBotToken && provider.opsTelegramBotUsername),
     hasInstagramConnected: Boolean(provider.instagramAccountId && instagramAccessToken),
+    hasWhatsAppConnected: Boolean(provider.whatsappPhoneNumberId?.trim() && whatsappAccessToken?.trim()),
   };
 }

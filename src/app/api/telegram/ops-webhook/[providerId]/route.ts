@@ -37,6 +37,10 @@ import {
   sendInstagramReceiptRejectedNotice,
 } from '@/lib/instagramBookingConfirmation';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
+import {
+  notifyWhatsAppBookingStatusChange,
+  sendWhatsAppReceiptRejectedNotice,
+} from '@/lib/whatsappBookingConfirmation';
 import type { Booking, Provider, Service } from '@/types/booking';
 
 export const dynamic = 'force-dynamic';
@@ -241,11 +245,11 @@ export async function POST(
       return NextResponse.json({ ok: true });
     }
 
-    const igResumeMatch = /^ig_resume:(igs_[a-f0-9]{16,32})$/.exec(data);
+    const igResumeMatch = /^(?:ig_resume:(igs_[a-f0-9]{16,32})|ch_resume:((?:igs|was)_[a-f0-9]{16,32}))$/.exec(data);
     if (igResumeMatch) {
-      const sessionRowId = igResumeMatch[1];
+      const sessionRowId = igResumeMatch[1] ?? igResumeMatch[2];
       const existingSession = await app.tablesDB
-        .getRow<Models.Row & { providerId?: string; senderId?: string }>(
+        .getRow<Models.Row & { providerId?: string; senderId?: string; channel?: string }>(
           app.databaseId,
           'channel_sessions',
           sessionRowId,
@@ -267,11 +271,14 @@ export async function POST(
       });
       await answerTelegramCallbackQuery(botToken, cq.id, 'تم إعادة تشغيل البوت للعميل ✅ / Bot resumed').catch(() => {});
       if (cq.message) {
+        const isWa = existingSession.channel === 'whatsapp' || sessionRowId.startsWith('was_');
         await editTelegramMessageText(
           botToken,
           cq.message.chat.id,
           cq.message.message_id,
-          '🤖 تم إعادة تفعيل البوت التلقائي لهذا العميل على إنستجرام.\nAuto-booking bot resumed for this Instagram customer.',
+          isWa
+            ? '🤖 تم إعادة تفعيل البوت التلقائي لهذا العميل على واتساب.\nAuto-booking bot resumed for this WhatsApp customer.'
+            : '🤖 تم إعادة تفعيل البوت التلقائي لهذا العميل على إنستجرام.\nAuto-booking bot resumed for this Instagram customer.',
           opsKeyboard(provider.slug),
         ).catch(() => {});
       }
@@ -333,6 +340,12 @@ export async function POST(
         updated,
         { title: summaryTitle },
       ).catch(() => {});
+      await notifyWhatsAppBookingStatusChange(
+        provider,
+        booking,
+        updated,
+        { title: summaryTitle },
+      ).catch(() => {});
       await answerTelegramCallbackQuery(botToken, cq.id, 'تم التأكيد! ✅ / Approved!').catch(() => {});
       if (cq.message) {
         await editTelegramMessageText(
@@ -362,6 +375,7 @@ export async function POST(
         ).catch(() => {});
       }
       await sendInstagramReceiptRejectedNotice(provider, booking, summaryTitle).catch(() => {});
+      await sendWhatsAppReceiptRejectedNotice(provider, booking, summaryTitle).catch(() => {});
       await answerTelegramCallbackQuery(botToken, cq.id, 'تم رفض الإيصال / Receipt rejected').catch(() => {});
       if (cq.message) {
         await editTelegramMessageText(

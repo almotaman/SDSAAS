@@ -1,6 +1,6 @@
 'use client';
 
-import { Bot, Check, Copy, ExternalLink, KeyRound, ShieldCheck, Unlink, X } from 'lucide-react';
+import { Bot, Check, Copy, ExternalLink, KeyRound, MessageCircle, ShieldCheck, Unlink, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AdminRequestError, isAdminSessionExpired } from '@/lib/adminClient';
 import { superadminFetch } from '@/lib/superadminClient';
@@ -11,6 +11,7 @@ export type SuperadminProviderRow = Provider & {
   hasOpsBotConfigured?: boolean;
   hasOpsPasscode?: boolean;
   hasOpsOwnerLinked?: boolean;
+  hasWhatsAppConnected?: boolean;
 };
 
 export default function ProviderBotsDrawer({
@@ -30,6 +31,9 @@ export default function ProviderBotsDrawer({
   const [opsUsername, setOpsUsername] = useState(provider.opsTelegramBotUsername ?? '');
   const [ownerPasscode, setOwnerPasscode] = useState('');
   const [ownerLinkUrl, setOwnerLinkUrl] = useState('');
+  const [waPhoneNumberId, setWaPhoneNumberId] = useState(provider.whatsappPhoneNumberId ?? '');
+  const [waBusinessId, setWaBusinessId] = useState(provider.whatsappBusinessAccountId ?? '');
+  const [waAccessToken, setWaAccessToken] = useState('');
 
   const [busy, setBusy] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
@@ -40,11 +44,15 @@ export default function ProviderBotsDrawer({
     setCustomerUsername(provider.telegramBotUsername ?? '');
     setAutoApprove(provider.autoApproveDeposits ?? false);
     setOpsUsername(provider.opsTelegramBotUsername ?? '');
+    setWaPhoneNumberId(provider.whatsappPhoneNumberId ?? '');
+    setWaBusinessId(provider.whatsappBusinessAccountId ?? '');
   }, [
     provider.$id,
     provider.telegramBotUsername,
     provider.autoApproveDeposits,
     provider.opsTelegramBotUsername,
+    provider.whatsappPhoneNumberId,
+    provider.whatsappBusinessAccountId,
   ]);
 
   function copyText(key: string, value: string) {
@@ -142,6 +150,36 @@ export default function ProviderBotsDrawer({
     if (res) setOwnerLinkUrl('');
   }
 
+  async function saveWhatsAppCloud() {
+    const res = await runAction<{
+      provider?: SuperadminProviderRow;
+      displayPhoneNumber?: string;
+    }>(
+      'whatsapp_cloud',
+      {
+        action: 'save_whatsapp_cloud',
+        whatsappPhoneNumberId: waPhoneNumberId.trim(),
+        whatsappBusinessAccountId: waBusinessId.trim(),
+        whatsappAccessToken: waAccessToken.trim(),
+      },
+      'WhatsApp Cloud API verified and connected.',
+    );
+    if (res) setWaAccessToken('');
+  }
+
+  async function disconnectWhatsAppCloud() {
+    const res = await runAction<{ provider?: SuperadminProviderRow }>(
+      'disconnect_wa',
+      { action: 'disconnect_whatsapp_cloud' },
+      'WhatsApp Cloud API disconnected.',
+    );
+    if (res) {
+      setWaPhoneNumberId('');
+      setWaBusinessId('');
+      setWaAccessToken('');
+    }
+  }
+
   const origin = 'https://www.zahya.tech';
   const storefrontUrl = `${origin}/${encodeURIComponent(provider.slug)}`;
   const customerMiniAppUrl = `${origin}/tg/${encodeURIComponent(provider.slug)}`;
@@ -169,6 +207,8 @@ export default function ProviderBotsDrawer({
   const opsConfigured = Boolean(provider.hasOpsBotConfigured || provider.opsTelegramBotUsername);
   const passcodeReady = Boolean(provider.hasOpsPasscode);
   const ownerLinked = Boolean(provider.hasOpsOwnerLinked);
+  const waConfigured = Boolean(provider.hasWhatsAppConnected && provider.whatsappPhoneNumberId);
+  const waWebhookUrl = `${origin}/api/whatsapp/webhook`;
 
   return (
     <div
@@ -398,6 +438,90 @@ export default function ProviderBotsDrawer({
                 </div>
               </div>
             )}
+          </section>
+
+          {/* 5. WhatsApp Cloud API Bot (Meta Test / Live Number) */}
+          <section className="rounded-2xl bg-white p-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-bold">
+                <MessageCircle size={17} className="text-emerald-700" /> 5. WhatsApp Cloud API Bot
+              </h3>
+              <span className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                waConfigured ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-100 text-stone-600'
+              }`}>
+                {waConfigured
+                  ? provider.whatsappDisplayNumber || `ID: ${provider.whatsappPhoneNumberId}`
+                  : 'Not Connected'}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-stone-500">
+              Works with Meta&apos;s Test WhatsApp Number (temporary 24h token) or a live permanent System User token.
+            </p>
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-xl bg-stone-50 px-3 py-2 text-[11px]">
+              <span className="truncate font-mono text-stone-700">Webhook: {waWebhookUrl}</span>
+              <button
+                type="button"
+                onClick={() => copyText('waWebhook', waWebhookUrl)}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 font-semibold text-stone-800 shadow-sm"
+              >
+                {copiedKey === 'waWebhook' ? <Check size={11} /> : <Copy size={11} />}
+                {copiedKey === 'waWebhook' ? 'Copied' : 'Copy URL'}
+              </button>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <label className="text-xs font-bold text-stone-700">
+                Phone Number ID
+                <input
+                  value={waPhoneNumberId}
+                  onChange={(e) => setWaPhoneNumberId(e.target.value.replace(/[^\d]/g, ''))}
+                  maxLength={64}
+                  placeholder="e.g. 987654321012345"
+                  className="mt-1 w-full rounded-xl border border-stone-300 p-2.5 text-xs"
+                />
+              </label>
+              <label className="text-xs font-bold text-stone-700">
+                WABA ID (optional)
+                <input
+                  value={waBusinessId}
+                  onChange={(e) => setWaBusinessId(e.target.value.replace(/[^\d]/g, ''))}
+                  maxLength={64}
+                  placeholder="WhatsApp Business Account ID"
+                  className="mt-1 w-full rounded-xl border border-stone-300 p-2.5 text-xs"
+                />
+              </label>
+            </div>
+            <label className="mt-3 block text-xs font-bold text-stone-700">
+              Access Token (Temporary Test Token or System User Token)
+              <input
+                type="password"
+                autoComplete="new-password"
+                value={waAccessToken}
+                onChange={(e) => setWaAccessToken(e.target.value)}
+                maxLength={1024}
+                placeholder={waConfigured ? 'Saved (paste refreshed token to update)' : 'EAAG...'}
+                className="mt-1 w-full rounded-xl border border-stone-300 p-2.5 text-xs"
+              />
+            </label>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={Boolean(busy) || !waPhoneNumberId.trim() || !waAccessToken.trim()}
+                onClick={() => void saveWhatsAppCloud()}
+                className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              >
+                {busy === 'whatsapp_cloud' ? 'Verifying…' : 'Verify & Save WhatsApp'}
+              </button>
+              {waConfigured && (
+                <button
+                  type="button"
+                  disabled={Boolean(busy)}
+                  onClick={() => void disconnectWhatsAppCloud()}
+                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-50"
+                >
+                  <Unlink size={12} /> Disconnect
+                </button>
+              )}
+            </div>
           </section>
 
           {/* 4. Launch Handoff Summary */}

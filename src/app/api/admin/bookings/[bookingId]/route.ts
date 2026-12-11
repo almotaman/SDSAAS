@@ -7,6 +7,8 @@ import { extractInstagramSenderIdFromBookingNotes } from '@/lib/instagram';
 import { notifyInstagramBookingStatusChange } from '@/lib/instagramBookingConfirmation';
 import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
+import { extractWhatsAppSenderIdFromBookingNotes } from '@/lib/whatsappCloud';
+import { notifyWhatsAppBookingStatusChange } from '@/lib/whatsappBookingConfirmation';
 
 const DEPOSIT_STATUSES: DepositStatus[] = ['unpaid', 'pending_review', 'verified'];
 const BOOKING_STATUSES: BookingStatus[] = ['pending', 'confirmed', 'checked_in', 'completed', 'cancelled', 'expired'];
@@ -73,8 +75,13 @@ export async function PATCH(
       context.provider.instagramAccessToken?.trim() &&
       extractInstagramSenderIdFromBookingNotes(booking.notes || existing.notes),
     );
+    const notifyWhatsApp = (statusOrScheduleChanged || depositChanged) && Boolean(
+      context.provider.whatsappPhoneNumberId?.trim() &&
+      context.provider.whatsappAccessToken?.trim() &&
+      extractWhatsAppSenderIdFromBookingNotes(booking.notes || existing.notes),
+    );
 
-    if (notifyTelegram || notifyInstagram) {
+    if (notifyTelegram || notifyInstagram || notifyWhatsApp) {
       const publicOrigin =
         process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
         new URL(request.url).origin;
@@ -97,6 +104,15 @@ export async function PATCH(
             publicOrigin,
           );
         }
+        if (notifyWhatsApp) {
+          await notifyWhatsAppBookingStatusChange(
+            context.provider,
+            existing,
+            booking,
+            summaryService,
+            publicOrigin,
+          );
+        }
       } catch (notificationError) {
         console.error('[admin-booking] Status changed but client notification failed.', {
           providerId: context.provider.$id,
@@ -107,7 +123,7 @@ export async function PATCH(
         });
         telegramWarning = notifyTelegram
           ? 'Booking status saved, but client chat notification could not be sent.'
-          : 'Booking status saved, but Instagram DM could not send the client notification.';
+          : 'Booking status saved, but social DM/WhatsApp could not send the client notification.';
       }
     }
     return NextResponse.json({ booking, ...(telegramWarning ? { telegramWarning } : {}) });

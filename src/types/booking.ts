@@ -61,6 +61,10 @@ export interface Provider extends AppwriteRecord {
   instagramUsername?: string;
   instagramAccessToken?: string;
   instagramTokenExpiresAt?: string;
+  whatsappPhoneNumberId?: string;
+  whatsappBusinessAccountId?: string;
+  whatsappDisplayNumber?: string;
+  whatsappAccessToken?: string;
 }
 
 export interface Service extends AppwriteRecord {

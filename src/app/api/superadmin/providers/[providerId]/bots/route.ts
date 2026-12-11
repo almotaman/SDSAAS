@@ -17,6 +17,7 @@ import {
   setTelegramMenuButton,
   setTelegramWebhook,
 } from '@/lib/telegram';
+import { verifyWhatsAppCloudCredentials } from '@/lib/whatsappCloudServer';
 import type { Provider } from '@/types/booking';
 
 export const dynamic = 'force-dynamic';
@@ -245,6 +246,68 @@ export async function POST(
           opsOwnerLockState: '',
         },
       });
+      return noStoreJson({
+        ok: true,
+        provider: sanitizeSuperadminProvider(updated),
+      });
+    }
+
+    if (action === 'save_whatsapp_cloud') {
+      const phoneNumberId =
+        typeof body.whatsappPhoneNumberId === 'string' ? body.whatsappPhoneNumberId.trim() : '';
+      const wabaId =
+        typeof body.whatsappBusinessAccountId === 'string'
+          ? body.whatsappBusinessAccountId.trim()
+          : '';
+      const accessToken =
+        typeof body.whatsappAccessToken === 'string' ? body.whatsappAccessToken.trim() : '';
+
+      let verified: { phoneNumberId: string; displayPhoneNumber: string; verifiedName: string };
+      try {
+        verified = await verifyWhatsAppCloudCredentials({ phoneNumberId, accessToken });
+      } catch (err) {
+        return noStoreJson(
+          { error: err instanceof Error ? err.message : 'Meta rejected WhatsApp Cloud credentials.' },
+          400,
+        );
+      }
+
+      const updated = await services.tablesDB.updateRow<Provider & Models.Row>({
+        databaseId: services.databaseId,
+        tableId: 'providers',
+        rowId: provider.$id,
+        data: {
+          whatsappPhoneNumberId: verified.phoneNumberId,
+          whatsappBusinessAccountId: wabaId.slice(0, 64),
+          whatsappDisplayNumber: verified.displayPhoneNumber.slice(0, 32),
+          whatsappAccessToken: accessToken,
+        },
+      });
+      revalidateProviderPublicCache(provider.slug);
+
+      return noStoreJson({
+        ok: true,
+        provider: sanitizeSuperadminProvider(updated),
+        webhookUrl: `${origin}/api/whatsapp/webhook`,
+        displayPhoneNumber: verified.displayPhoneNumber,
+        verifiedName: verified.verifiedName,
+      });
+    }
+
+    if (action === 'disconnect_whatsapp_cloud') {
+      const updated = await services.tablesDB.updateRow<Provider & Models.Row>({
+        databaseId: services.databaseId,
+        tableId: 'providers',
+        rowId: provider.$id,
+        data: {
+          whatsappPhoneNumberId: '',
+          whatsappBusinessAccountId: '',
+          whatsappDisplayNumber: '',
+          whatsappAccessToken: '',
+        },
+      });
+      revalidateProviderPublicCache(provider.slug);
+
       return noStoreJson({
         ok: true,
         provider: sanitizeSuperadminProvider(updated),

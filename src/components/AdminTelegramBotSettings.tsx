@@ -46,11 +46,18 @@ export default function AdminTelegramBotSettings({
     <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-display text-2xl">AI Deposit Verification</h3>
-        {provider.telegramBotUsername && (
-          <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
-            Customer Bot: @{provider.telegramBotUsername}
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {(provider as Provider & { hasWhatsAppConnected?: boolean }).hasWhatsAppConnected && (
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
+              WhatsApp Bot: {provider.whatsappDisplayNumber || 'Connected'}
+            </span>
+          )}
+          {provider.telegramBotUsername && (
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
+              Customer Bot: @{provider.telegramBotUsername}
+            </span>
+          )}
+        </div>
       </div>
       <p className="mt-1 text-sm text-stone-600">
         Control whether high-confidence deposit receipts are confirmed automatically. Telegram bot setup is managed by platform onboarding.

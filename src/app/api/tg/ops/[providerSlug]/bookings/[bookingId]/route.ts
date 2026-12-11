@@ -12,6 +12,11 @@ import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { sendTelegramMessage } from '@/lib/telegram';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
+import { extractWhatsAppSenderIdFromBookingNotes } from '@/lib/whatsappCloud';
+import {
+  notifyWhatsAppBookingStatusChange,
+  sendWhatsAppReceiptRejectedNotice,
+} from '@/lib/whatsappBookingConfirmation';
 import type { Booking, Service } from '@/types/booking';
 
 export const dynamic = 'force-dynamic';
@@ -86,8 +91,13 @@ export async function PATCH(
       actor.provider.instagramAccessToken?.trim() &&
       extractInstagramSenderIdFromBookingNotes(existing.notes),
     );
+    const hasWhatsAppClient = Boolean(
+      actor.provider.whatsappPhoneNumberId?.trim() &&
+      actor.provider.whatsappAccessToken?.trim() &&
+      extractWhatsAppSenderIdFromBookingNotes(existing.notes),
+    );
 
-    if (hasTelegramClient || hasInstagramClient) {
+    if (hasTelegramClient || hasInstagramClient || hasWhatsAppClient) {
       const service = await app.tablesDB
         .getRow<Service & Models.Row>(app.databaseId, 'services', existing.serviceId)
         .catch(() => null);
@@ -105,6 +115,9 @@ export async function PATCH(
         if (hasInstagramClient) {
           await sendInstagramReceiptRejectedNotice(actor.provider, updated, summaryTitle).catch(() => {});
         }
+        if (hasWhatsAppClient) {
+          await sendWhatsAppReceiptRejectedNotice(actor.provider, updated, summaryTitle).catch(() => {});
+        }
       } else {
         if (hasTelegramClient && service) {
           await notifyTelegramBookingStatusChange(actor.provider, existing, updated, {
@@ -112,11 +125,20 @@ export async function PATCH(
             title: summaryTitle,
           }).catch(() => {});
         }
+        const publicOrigin =
+          process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
+          new URL(request.url).origin;
         if (hasInstagramClient) {
-          const publicOrigin =
-            process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
-            new URL(request.url).origin;
           await notifyInstagramBookingStatusChange(
+            actor.provider,
+            existing,
+            updated,
+            { title: summaryTitle },
+            publicOrigin,
+          ).catch(() => {});
+        }
+        if (hasWhatsAppClient) {
+          await notifyWhatsAppBookingStatusChange(
             actor.provider,
             existing,
             updated,
