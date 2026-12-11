@@ -25,10 +25,12 @@ import {
   makeInstagramBotMidRowId,
   makeInstagramDedupRowId,
   makeInstagramMidHash,
+  makeInstagramOutboxRowId,
   makeInstagramSessionRowId,
   matchInstagramServiceSelection,
   parseInstagramEchoEvents,
   parseInstagramWebhookEvents,
+  shouldIgnoreInstagramEcho,
   stepBackInstagramSession,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
@@ -52,6 +54,7 @@ import {
   formatDurationLabel,
   parseBookingNotes,
 } from '@/lib/multiServiceBooking';
+import { recordInstagramBotOutbox } from '@/lib/instagramBookingConfirmation';
 import { notifyOpsOnBookingEvent } from '@/lib/opsBotNotify';
 import { formatAiVerificationNote, type ReceiptDecision } from '@/lib/receiptDecision';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -282,6 +285,27 @@ async function isRecordedBotMid(mid: string): Promise<boolean> {
   }
 }
 
+async function sendTrackedText(
+  providerId: string,
+  target: InstagramSendTarget,
+  senderId: string,
+  text: string,
+): Promise<void> {
+  await recordInstagramBotOutbox(providerId, senderId, [text], false);
+  await trackBotSend(providerId, sendInstagramTextMessage(target, senderId, text));
+}
+
+async function sendTrackedQuickReply(
+  providerId: string,
+  target: InstagramSendTarget,
+  senderId: string,
+  text: string,
+  quickReplies: ReturnType<typeof appendInstagramNavQuickReplies>,
+): Promise<void> {
+  await recordInstagramBotOutbox(providerId, senderId, [text], false);
+  await trackBotSend(providerId, sendInstagramQuickReplies(target, senderId, text, quickReplies));
+}
+
 async function sendQrConfirmationMessages(input: {
   target: InstagramSendTarget;
   senderId: string;
@@ -294,17 +318,16 @@ async function sendQrConfirmationMessages(input: {
 }): Promise<void> {
   const checkInUrl = `${input.publicOrigin}/check-in/${encodeURIComponent(input.qrToken)}`;
   const qrImageUrl = `${input.publicOrigin}/api/check-in/${encodeURIComponent(input.qrToken)}/qr`;
+  const confirmText =
+    `✅ تم تأكيد حجزك في ${input.provider.name}!\n` +
+    `📌 الخدمة: ${input.serviceTitle}\n` +
+    `📅 الموعد: ${input.bookingDate} الساعة ${input.startTime}\n` +
+    `🎟️ كود الدخول (QR): ${checkInUrl}\n\n` +
+    `Booking confirmed for ${input.serviceTitle} on ${input.bookingDate} at ${input.startTime}. Show this QR pass upon arrival:`;
+  await recordInstagramBotOutbox(input.provider.$id, input.senderId, [confirmText], true);
   await trackBotSend(
     input.provider.$id,
-    sendInstagramTextMessage(
-      input.target,
-      input.senderId,
-      `✅ تم تأكيد حجزك في ${input.provider.name}!\n` +
-        `📌 الخدمة: ${input.serviceTitle}\n` +
-        `📅 الموعد: ${input.bookingDate} الساعة ${input.startTime}\n` +
-        `🎟️ كود الدخول (QR): ${checkInUrl}\n\n` +
-        `Booking confirmed for ${input.serviceTitle} on ${input.bookingDate} at ${input.startTime}. Show this QR pass upon arrival:`,
-    ),
+    sendInstagramTextMessage(input.target, input.senderId, confirmText),
   );
   await trackBotSend(
     input.provider.$id,
@@ -321,24 +344,27 @@ async function sendServicesCarouselOrMenu(
   const target = buildInstagramSendTarget(provider);
   const activeServices = services.filter((s) => s.isActive);
   if (activeServices.length === 0) {
+    const emptyText = `أهلاً بك في ${provider.name}! لا توجد خدمات متاحة للحجز حالياً.\nWelcome to ${provider.name}! No services are open right now.`;
+    await recordInstagramBotOutbox(provider.$id, senderId, [emptyText], false);
     await trackBotSend(
       provider.$id,
-      sendInstagramTextMessage(
-        target,
-        senderId,
-        `أهلاً بك في ${provider.name}! لا توجد خدمات متاحة للحجز حالياً.\nWelcome to ${provider.name}! No services are open right now.`,
-      ),
+      sendInstagramTextMessage(target, senderId, emptyText),
     );
     return;
   }
 
+  const welcomeText = `أهلاً بك في ${provider.name}! 👋\nاختار الخدمة اللي عايز تحجزها 👇\nWelcome to ${provider.name}! Pick a service below:`;
+  const quickPrompt = '👇 اضغط على اسم الخدمة للحجز السريع:\n👇 Tap the service name below to book:';
+  const listText = activeServices
+    .slice(0, 10)
+    .map((svc, idx) => `${idx + 1}. ${svc.title} (${formatDurationLabel(svc.durationMinutes)})`)
+    .join('\n');
+
+  await recordInstagramBotOutbox(provider.$id, senderId, [welcomeText, quickPrompt, listText], true);
+
   await trackBotSend(
     provider.$id,
-    sendInstagramTextMessage(
-      target,
-      senderId,
-      `أهلاً بك في ${provider.name}! 👋\nاختار الخدمة اللي عايز تحجزها 👇\nWelcome to ${provider.name}! Pick a service below:`,
-    ),
+    sendInstagramTextMessage(target, senderId, welcomeText),
   );
 
   const carousel = buildInstagramServiceCarousel(provider, activeServices, publicOrigin);
@@ -357,18 +383,9 @@ async function sendServicesCarouselOrMenu(
   if (carouselSent) {
     await trackBotSend(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        '👇 اضغط على اسم الخدمة للحجز السريع:\n👇 Tap the service name below to book:',
-        quickReplies,
-      ),
+      sendInstagramQuickReplies(target, senderId, quickPrompt, quickReplies),
     ).catch(() => {});
   } else {
-    const listText = activeServices
-      .slice(0, 10)
-      .map((svc, idx) => `${idx + 1}. ${svc.title} (${formatDurationLabel(svc.durationMinutes)})`)
-      .join('\n');
     await trackBotSend(
       provider.$id,
       sendInstagramQuickReplies(target, senderId, listText, quickReplies),
@@ -395,12 +412,15 @@ async function enterHumanHandoff(input: {
 
   if (!silent) {
     const target = buildInstagramSendTarget(provider);
+    const handoffText =
+      `تم تحويل المحادثة لفريق العمل في ${provider.name} ✅ هيردوا عليك هنا قريباً.\nالبوت التلقائي متوقف مؤقتاً — لو حابب ترجع للحجز الآلي اضغط تحت في أي وقت.\n\nConnected you with our team ✅ Auto-booking is paused while we reply. Tap below anytime to return to auto-booking:`;
+    await recordInstagramBotOutbox(provider.$id, senderId, [handoffText], false);
     await trackBotSend(
       provider.$id,
       sendInstagramQuickReplies(
         target,
         senderId,
-        `تم تحويل المحادثة لفريق العمل في ${provider.name} ✅ هيردوا عليك هنا قريباً.\nالبوت التلقائي متوقف مؤقتاً — لو حابب ترجع للحجز الآلي اضغط تحت في أي وقت.\n\nConnected you with our team ✅ Auto-booking is paused while we reply. Tap below anytime to return to auto-booking:`,
+        handoffText,
         [{ content_type: 'text', title: '🤖 الحجز الآلي · Bot', payload: 'IG_RESUME_BOT' }],
       ),
     ).catch(() => {});
@@ -462,30 +482,26 @@ async function promptCurrentStep(input: {
     }
     const openDates = openUpcomingDates(provider);
     if (openDates.length === 0) {
-      await trackBotSend(
+      await sendTrackedText(
         provider.$id,
-        sendInstagramTextMessage(
-          target,
-          senderId,
-          'عذراً، لا توجد أيام عمل متاحة حالياً.\nSorry, no open working days right now.',
-        ),
+        target,
+        senderId,
+        'عذراً، لا توجد أيام عمل متاحة حالياً.\nSorry, no open working days right now.',
       );
       await saveSession(provider.$id, senderId, 'idle', {});
       return;
     }
     const msg = `${prefix ? `${prefix}\n` : ''}📌 ${service.title}\nاختار اليوم المناسب لك 📅 / Choose a day:`;
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        msg,
-        appendInstagramNavQuickReplies(buildInstagramDateQuickReplies(openDates), {
-          back: true,
-          human: true,
-          reset: true,
-        }),
-      ),
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies(buildInstagramDateQuickReplies(openDates), {
+        back: true,
+        human: true,
+        reset: true,
+      }),
     );
     return;
   }
@@ -509,53 +525,47 @@ async function promptCurrentStep(input: {
     if (openTimes.length === 0) {
       const openDates = openUpcomingDates(provider).filter((d) => d.dateStr !== state.bookingDate);
       await saveSession(provider.$id, senderId, 'date', { ...state, bookingDate: undefined });
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          target,
-          senderId,
-          `مفيش أوقات فاضية يوم ${state.bookingDate}. اختار يوم تاني 👇\nNo open times on ${state.bookingDate}. Pick another day:`,
-          appendInstagramNavQuickReplies(buildInstagramDateQuickReplies(openDates), {
-            back: true,
-            human: true,
-            reset: true,
-          }),
-        ),
-      );
-      return;
-    }
-    const msg = `${prefix ? `${prefix}\n` : ''}الأوقات المتاحة ليوم ${state.bookingDate} 🕒 / Pick a time:`;
-    await trackBotSend(
-      provider.$id,
-      sendInstagramQuickReplies(
         target,
         senderId,
-        msg,
-        appendInstagramNavQuickReplies(buildInstagramSlotQuickReplies(openTimes), {
+        `مفيش أوقات فاضية يوم ${state.bookingDate}. اختار يوم تاني 👇\nNo open times on ${state.bookingDate}. Pick another day:`,
+        appendInstagramNavQuickReplies(buildInstagramDateQuickReplies(openDates), {
           back: true,
           human: true,
           reset: true,
         }),
-      ),
+      );
+      return;
+    }
+    const msg = `${prefix ? `${prefix}\n` : ''}الأوقات المتاحة ليوم ${state.bookingDate} 🕒 / Pick a time:`;
+    await sendTrackedQuickReply(
+      provider.$id,
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies(buildInstagramSlotQuickReplies(openTimes), {
+        back: true,
+        human: true,
+        reset: true,
+      }),
     );
     return;
   }
 
   if (step === 'location') {
     const msg = `${prefix ? `${prefix}\n` : ''}تحب الموعد فين؟ 📍\nWhere would you like the appointment?`;
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        msg,
-        appendInstagramNavQuickReplies(
-          [
-            { content_type: 'text', title: 'في الفرع · Studio', payload: 'IG_LOC:studio' },
-            { content_type: 'text', title: 'زيارة لموقعي · Home', payload: 'IG_LOC:home' },
-          ],
-          { back: true, human: true, reset: true },
-        ),
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies(
+        [
+          { content_type: 'text', title: 'في الفرع · Studio', payload: 'IG_LOC:studio' },
+          { content_type: 'text', title: 'زيارة لموقعي · Home', payload: 'IG_LOC:home' },
+        ],
+        { back: true, human: true, reset: true },
       ),
     );
     return;
@@ -563,56 +573,48 @@ async function promptCurrentStep(input: {
 
   if (step === 'address') {
     const msg = `${prefix ? `${prefix}\n` : ''}اكتب عنوان الزيارة بالتفصيل 📍\nPlease reply with your full address:`;
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        msg,
-        appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
-      ),
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
     );
     return;
   }
 
   if (step === 'name') {
     const msg = `${prefix ? `${prefix}\n` : ''}اكتب اسمك الكامل لتسجيل الحجز 👤\nPlease reply with your full name:`;
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        msg,
-        appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
-      ),
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
     );
     return;
   }
 
   if (step === 'phone') {
     const msg = `${prefix ? `${prefix}\n` : ''}اكتب رقم الواتساب / الموبايل للتواصل 📱\nReply with your WhatsApp / phone number:`;
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        msg,
-        appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
-      ),
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
     );
     return;
   }
 
   if (step === 'awaiting_receipt') {
     const msg = `${prefix ? `${prefix}\n` : ''}📸 ابعت صورة إيصال التحويل هنا لتأكيد الحجز.\nPlease send your deposit receipt screenshot here.`;
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        senderId,
-        msg,
-        appendInstagramNavQuickReplies([], { human: true, reset: true }),
-      ),
+      target,
+      senderId,
+      msg,
+      appendInstagramNavQuickReplies([], { human: true, reset: true }),
     );
   }
 }
@@ -684,14 +686,12 @@ async function handleReceiptImageMessage(input: {
       maxBytes: MAX_RECEIPT_BYTES,
     });
     if (!mediaCheck.ok) {
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          target,
-          event.senderId,
-          'من فضلك ابعت صورة واضحة للإيصال (JPG أو PNG أو WEBP).\nPlease send a clear receipt image (JPG, PNG, or WEBP).',
-          appendInstagramNavQuickReplies([], { human: true, reset: true }),
-        ),
+        target,
+        event.senderId,
+        'من فضلك ابعت صورة واضحة للإيصال (JPG أو PNG أو WEBP).\nPlease send a clear receipt image (JPG, PNG, or WEBP).',
+        appendInstagramNavQuickReplies([], { human: true, reset: true }),
       );
       return;
     }
@@ -795,27 +795,23 @@ async function handleReceiptImageMessage(input: {
       });
       await saveSession(provider.$id, event.senderId, 'idle', {});
     } else if (decision === 'rejected' || decision === 'unverified') {
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          target,
-          event.senderId,
-          `⚠️ الإيصال غير واضح أو غير مطابق لمبلغ العربون (${formatCurrency(pendingBooking.depositRequired, currency)}).\nابعت صورة أوضح هنا لتأكيد الحجز.\n\n⚠️ Receipt could not be verified. Please send a clearer transfer screenshot here.`,
-          appendInstagramNavQuickReplies([], { human: true, reset: true }),
-        ),
+        target,
+        event.senderId,
+        `⚠️ الإيصال غير واضح أو غير مطابق لمبلغ العربون (${formatCurrency(pendingBooking.depositRequired, currency)}).\nابعت صورة أوضح هنا لتأكيد الحجز.\n\n⚠️ Receipt could not be verified. Please send a clearer transfer screenshot here.`,
+        appendInstagramNavQuickReplies([], { human: true, reset: true }),
       );
       await saveSession(provider.$id, event.senderId, 'awaiting_receipt', {
         ...session.state,
         bookingId: pendingBooking.$id,
       });
     } else {
-      await trackBotSend(
+      await sendTrackedText(
         provider.$id,
-        sendInstagramTextMessage(
-          target,
-          event.senderId,
-          `📩 استلمنا الإيصال لحجز ${summaryTitle} (${pendingBooking.bookingDate} الساعة ${pendingBooking.startTime})!\nالمتجر هيراجعه ويبعتلك كود الدخول هنا فوراً.\n\n📩 Receipt received! Once reviewed, we will send your QR pass right here.`,
-        ),
+        target,
+        event.senderId,
+        `📩 استلمنا الإيصال لحجز ${summaryTitle} (${pendingBooking.bookingDate} الساعة ${pendingBooking.startTime})!\nالمتجر هيراجعه ويبعتلك كود الدخول هنا فوراً.\n\n📩 Receipt received! Once reviewed, we will send your QR pass right here.`,
       );
       await saveSession(provider.$id, event.senderId, 'idle', {});
     }
@@ -828,14 +824,12 @@ async function handleReceiptImageMessage(input: {
       senderId: event.senderId,
       error: err instanceof Error ? err.message : 'Unknown error',
     });
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        target,
-        event.senderId,
-        'تعذر معالجة الصورة الآن، جرب تبعت صورة الإيصال تاني.\nCould not process the image right now. Please resend the receipt.',
-        appendInstagramNavQuickReplies([], { human: true, reset: true }),
-      ),
+      target,
+      event.senderId,
+      'تعذر معالجة الصورة الآن، جرب تبعت صورة الإيصال تاني.\nCould not process the image right now. Please resend the receipt.',
+      appendInstagramNavQuickReplies([], { human: true, reset: true }),
     ).catch(() => {});
   }
 }
@@ -865,7 +859,8 @@ async function handleInstagramEvent(
   const token = buildInstagramSendTarget(provider);
   const access = getProviderAccessState(provider);
   if (access.isExpired) {
-    await sendInstagramTextMessage(
+    await sendTrackedText(
+      provider.$id,
       token,
       event.senderId,
       `عذراً، الحجز التلقائي متوقف مؤقتاً لدى ${provider.name}.\nOnline booking is temporarily paused for ${provider.name}.`,
@@ -894,7 +889,7 @@ async function handleInstagramEvent(
   const text = event.text.trim();
   const action = classifyInstagramGlobalAction(payload, text, session.step);
 
-  // If conversation is currently handed over to a human owner/staff member, stay silent unless user explicitly resumes or handoff expired.
+  // If conversation is currently handed over to a human owner/staff member, stay silent unless user taps an active bot control/button, explicitly resumes, or handoff expired.
   if (session.step === 'human_handoff') {
     const expired = Boolean(session.state.handoffUntil && Date.now() > session.state.handoffUntil);
     if (action === 'resume_bot' || action === 'reset') {
@@ -902,13 +897,15 @@ async function handleInstagramEvent(
       await saveSession(provider.$id, event.senderId, 'service', {});
       return;
     }
-    if (!expired) {
+    if (!expired && !payload.startsWith('IG_')) {
       return;
     }
-    // Handoff cooldown expired cleanly -> treat next customer message from idle state.
-    await saveSession(provider.$id, event.senderId, 'idle', {});
-    session.step = 'idle';
-    session.state = {};
+    // Either handoff expired or customer explicitly tapped a bot quick-reply/card button -> resume cleanly.
+    const nextResumedState = payload.startsWith('IG_')
+      ? { ...session.state, handoffUntil: undefined, handoffBy: undefined }
+      : {};
+    session.step = payload.startsWith('IG_SVC:') ? 'service' : payload.startsWith('IG_') ? session.step : 'idle';
+    session.state = nextResumedState;
   }
 
   if (action === 'human') {
@@ -971,13 +968,11 @@ async function handleInstagramEvent(
 
     const openDates = openUpcomingDates(provider);
     if (openDates.length === 0) {
-      await trackBotSend(
+      await sendTrackedText(
         provider.$id,
-        sendInstagramTextMessage(
-          token,
-          event.senderId,
-          'عذراً، لا توجد أيام عمل متاحة حالياً. تواصل معنا لاحقاً!\nSorry, no open working days right now.',
-        ),
+        token,
+        event.senderId,
+        'عذراً، لا توجد أيام عمل متاحة حالياً. تواصل معنا لاحقاً!\nSorry, no open working days right now.',
       );
       await saveSession(provider.$id, event.senderId, 'idle', {});
       return;
@@ -1048,18 +1043,16 @@ async function handleInstagramEvent(
       bookedServiceBuffers: Object.fromEntries(services.map((item) => [item.$id, item.bufferMinutes])),
     });
     if (!openSlots.some((s) => s.startTime === pickedTime)) {
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          token,
-          event.senderId,
-          `الوقت ${pickedTime} لم يعد متاحاً. اختار وقت تاني 👇\nSlot ${pickedTime} was taken. Pick another:`,
-          appendInstagramNavQuickReplies(buildInstagramSlotQuickReplies(openSlots.map((s) => s.startTime)), {
-            back: true,
-            human: true,
-            reset: true,
-          }),
-        ),
+        token,
+        event.senderId,
+        `الوقت ${pickedTime} لم يعد متاحاً. اختار وقت تاني 👇\nSlot ${pickedTime} was taken. Pick another:`,
+        appendInstagramNavQuickReplies(buildInstagramSlotQuickReplies(openSlots.map((s) => s.startTime)), {
+          back: true,
+          human: true,
+          reset: true,
+        }),
       );
       return;
     }
@@ -1146,14 +1139,12 @@ async function handleInstagramEvent(
   // Optional Home Address step (don't treat ? / questions as an address!)
   if (session.step === 'address' && !isLikelyInstagramQuestion(text)) {
     if (text.length < 4) {
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          token,
-          event.senderId,
-          'اكتب عنوان أوضح لو سمحت.\nPlease enter a clearer address:',
-          appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
-        ),
+        token,
+        event.senderId,
+        'اكتب عنوان أوضح لو سمحت.\nPlease enter a clearer address:',
+        appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
       );
       return;
     }
@@ -1178,14 +1169,12 @@ async function handleInstagramEvent(
   // Step 4 -> Full Name entered (don't treat ? / questions as a name!)
   if (session.step === 'name' && !isLikelyInstagramQuestion(text)) {
     if (text.length < 2) {
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          token,
-          event.senderId,
-          'اكتب اسمك الكامل لو سمحت (حرفين على الأقل).\nPlease send your full name:',
-          appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
-        ),
+        token,
+        event.senderId,
+        'اكتب اسمك الكامل لو سمحت (حرفين على الأقل).\nPlease send your full name:',
+        appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
       );
       return;
     }
@@ -1231,14 +1220,12 @@ async function handleInstagramEvent(
         ...session.state,
         unrecognizedCount: misses,
       });
-      await trackBotSend(
+      await sendTrackedQuickReply(
         provider.$id,
-        sendInstagramQuickReplies(
-          token,
-          event.senderId,
-          'من فضلك اكتب رقم موبايل أو واتساب صحيح (مثال: 01012345678).\nPlease reply with a valid phone / WhatsApp number:',
-          appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
-        ),
+        token,
+        event.senderId,
+        'من فضلك اكتب رقم موبايل أو واتساب صحيح (مثال: 01012345678).\nPlease reply with a valid phone / WhatsApp number:',
+        appendInstagramNavQuickReplies([], { back: true, human: true, reset: true }),
       );
       return;
     }
@@ -1268,11 +1255,16 @@ async function handleInstagramEvent(
         ...session.state,
         startTime: undefined,
       });
-      await sendInstagramQuickReplies(
+      await sendTrackedQuickReply(
+        provider.$id,
         token,
         event.senderId,
         `الموعد ${startTime} اتاخد لحظياً. اختار وقت تاني متاح 👇\nThat time was just booked. Pick another slot:`,
-        buildInstagramSlotQuickReplies(openSlots.map((s) => s.startTime)),
+        appendInstagramNavQuickReplies(buildInstagramSlotQuickReplies(openSlots.map((s) => s.startTime)), {
+          back: true,
+          human: true,
+          reset: true,
+        }),
       );
       return;
     }
@@ -1353,21 +1345,19 @@ async function handleInstagramEvent(
       unrecognizedCount: 0,
     });
     const handles = formatPaymentHandles(provider);
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        token,
-        event.senderId,
-        `📌 تم حجز موعدك مبدئياً في ${provider.name}!\n` +
-          `الخدمة: ${service.title}\n` +
-          `الموعد: ${bookingDate} الساعة ${matchedSlot.startTime}\n` +
-          `💰 الإجمالي: ${formatCurrency(configuredQuote.totalPrice, currency)}\n` +
-          `💳 العربون المطلوب: ${formatCurrency(configuredQuote.depositRequired, currency)}\n` +
-          (handles ? `\nحوّل العربون على:\n${handles}\n` : '') +
-          `\n📸 ابعت صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
-          `Slot held! Send ${formatCurrency(configuredQuote.depositRequired, currency)} deposit and reply with your receipt photo here to confirm & receive your QR pass.`,
-        appendInstagramNavQuickReplies([], { human: true, reset: true }),
-      ),
+      token,
+      event.senderId,
+      `📌 تم حجز موعدك مبدئياً في ${provider.name}!\n` +
+        `الخدمة: ${service.title}\n` +
+        `الموعد: ${bookingDate} الساعة ${matchedSlot.startTime}\n` +
+        `💰 الإجمالي: ${formatCurrency(configuredQuote.totalPrice, currency)}\n` +
+        `💳 العربون المطلوب: ${formatCurrency(configuredQuote.depositRequired, currency)}\n` +
+        (handles ? `\nحوّل العربون على:\n${handles}\n` : '') +
+        `\n📸 ابعت صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
+        `Slot held! Send ${formatCurrency(configuredQuote.depositRequired, currency)} deposit and reply with your receipt photo here to confirm & receive your QR pass.`,
+      appendInstagramNavQuickReplies([], { human: true, reset: true }),
     );
     return;
   }
@@ -1399,14 +1389,12 @@ async function handleInstagramEvent(
         return;
       }
     }
-    await trackBotSend(
+    await sendTrackedQuickReply(
       provider.$id,
-      sendInstagramQuickReplies(
-        token,
-        event.senderId,
-        '📸 بانتظار صورة إيصال التحويل لتأكيد الموعد (أو اضغط تحت للتحدث مع الإدارة أو بدء حجز جديد).\nPlease send your receipt screenshot photo here:',
-        appendInstagramNavQuickReplies([], { human: true, reset: true }),
-      ),
+      token,
+      event.senderId,
+      '📸 بانتظار صورة إيصال التحويل لتأكيد الموعد (أو اضغط تحت للتحدث مع الإدارة أو بدء حجز جديد).\nPlease send your receipt screenshot photo here:',
+      appendInstagramNavQuickReplies([], { human: true, reset: true }),
     );
     return;
   }
@@ -1458,6 +1446,38 @@ async function handleInstagramEchoEvent(echo: InstagramEchoEvent): Promise<void>
   );
   const provider = providerRes.rows.find((row) => row.isActive && Boolean(row.instagramAccessToken?.trim()));
   if (!provider) return;
+
+  let recentTextHashes: string[] = [];
+  let mediaUntil = 0;
+  try {
+    const outboxRow = await app.tablesDB.getRow<{ stateJson?: string } & Models.Row>(
+      app.databaseId,
+      CHANNEL_SESSIONS_TABLE,
+      makeInstagramOutboxRowId(provider.$id, echo.customerId),
+    );
+    if (outboxRow.stateJson) {
+      const parsed = JSON.parse(outboxRow.stateJson) as { hashes?: string[]; mediaUntil?: number };
+      if (Array.isArray(parsed.hashes)) recentTextHashes = parsed.hashes;
+      if (typeof parsed.mediaUntil === 'number') mediaUntil = parsed.mediaUntil;
+    }
+  } catch {
+    // No outbox row yet.
+  }
+
+  const ignored = shouldIgnoreInstagramEcho({
+    echo,
+    ownAppId,
+    hasBotMid: false,
+    recentTextHashes,
+    mediaUntil,
+  });
+  console.info('[instagram-webhook] echo evaluated', {
+    ignored,
+    hasAppId: Boolean(echo.appId),
+    outboxHashCount: recentTextHashes.length,
+    textLen: echo.text.length,
+  });
+  if (ignored) return;
 
   const isFresh = await claimMidDeduplication(provider.$id, echo.mid);
   if (!isFresh) return;

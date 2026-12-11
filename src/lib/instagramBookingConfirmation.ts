@@ -2,8 +2,10 @@ import 'server-only';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import {
   extractInstagramSenderIdFromBookingNotes,
+  hashInstagramText,
   makeInstagramBotMidRowId,
   makeInstagramMidHash,
+  makeInstagramOutboxRowId,
   makeInstagramSessionRowId,
 } from '@/lib/instagram';
 import {
@@ -17,6 +19,58 @@ import type { Booking, Provider, Service } from '@/types/booking';
 function resolvePublicOrigin(publicOrigin?: string): string {
   const candidate = (publicOrigin || process.env.NEXT_PUBLIC_SITE_URL || 'https://www.zahya.tech').trim();
   return candidate.replace(/\/+$/, '');
+}
+
+export async function recordInstagramBotOutbox(
+  providerId: string,
+  customerId: string,
+  texts: string[],
+  hasMedia = false,
+): Promise<void> {
+  try {
+    const app = getAppwriteServerServices();
+    const rowId = makeInstagramOutboxRowId(providerId, customerId);
+    const now = Date.now();
+    let existingHashes: string[] = [];
+    let existingMediaUntil = 0;
+
+    try {
+      const existing = await app.tablesDB.getRow<{ stateJson?: string } & import('node-appwrite').Models.Row>(
+        app.databaseId,
+        'channel_sessions',
+        rowId,
+      );
+      if (existing.stateJson) {
+        const parsed = JSON.parse(existing.stateJson) as { hashes?: string[]; mediaUntil?: number };
+        if (Array.isArray(parsed.hashes)) existingHashes = parsed.hashes;
+        if (typeof parsed.mediaUntil === 'number') existingMediaUntil = parsed.mediaUntil;
+      }
+    } catch {
+      // No existing outbox row yet.
+    }
+
+    const addedHashes = texts.filter((t) => t.trim().length > 0).map((t) => hashInstagramText(t));
+    const mergedHashes = [...new Set([...addedHashes, ...existingHashes])].slice(0, 20);
+    const nextMediaUntil = hasMedia ? now + 90_000 : existingMediaUntil;
+
+    await app.tablesDB.upsertRow({
+      databaseId: app.databaseId,
+      tableId: 'channel_sessions',
+      rowId,
+      data: {
+        channel: 'ig_outbox',
+        providerId,
+        senderId: customerId.slice(0, 64),
+        step: 'outbox',
+        stateJson: JSON.stringify({ hashes: mergedHashes, mediaUntil: nextMediaUntil }),
+        expiresAt: new Date(now + 24 * 60 * 60 * 1000).toISOString(),
+        updatedAt: new Date(now).toISOString(),
+      },
+      permissions: [],
+    });
+  } catch {
+    // Best-effort suppressor record.
+  }
 }
 
 async function recordBotMid(providerId: string, sendPromise: Promise<string | undefined>): Promise<void> {
@@ -113,6 +167,7 @@ export async function sendInstagramBookingConfirmation(
     `🎟️ رابط التذكرة / Pass: ${passUrl}`,
   ].join('\n');
 
+  await recordInstagramBotOutbox(provider.$id, senderId, [text], true);
   await recordBotMid(provider.$id, sendInstagramTextMessage(target, senderId, text));
   await recordBotMid(provider.$id, sendInstagramImageMessage(target, senderId, qrImageUrl)).catch(() => {});
   await clearInstagramBookingSession(provider.$id, senderId);
@@ -128,18 +183,13 @@ export async function sendInstagramReceiptRejectedNotice(
   if (!provider.instagramAccessToken?.trim() || !senderId) return false;
 
   const target = buildInstagramSendTarget(provider);
-  await recordBotMid(
-    provider.$id,
-    sendInstagramTextMessage(
-      target,
-      senderId,
-      [
-        `⚠️ أهلاً ${booking.clientName}، ${provider.name} راجع الإيصال ومحتاج صورة أوضح أو تحويل صحيح لتأكيد حجز ${serviceTitle}. ابعت صورة الإيصال هنا تاني!`,
-        '',
-        `⚠️ Hi ${booking.clientName}, ${provider.name} reviewed your receipt and needs a clearer transfer screenshot to confirm ${serviceTitle}. Please reply with it here!`,
-      ].join('\n'),
-    ),
-  );
+  const msgText = [
+    `⚠️ أهلاً ${booking.clientName}، ${provider.name} راجع الإيصال ومحتاج صورة أوضح أو تحويل صحيح لتأكيد حجز ${serviceTitle}. ابعت صورة الإيصال هنا تاني!`,
+    '',
+    `⚠️ Hi ${booking.clientName}, ${provider.name} reviewed your receipt and needs a clearer transfer screenshot to confirm ${serviceTitle}. Please reply with it here!`,
+  ].join('\n');
+  await recordInstagramBotOutbox(provider.$id, senderId, [msgText], false);
+  await recordBotMid(provider.$id, sendInstagramTextMessage(target, senderId, msgText));
   return true;
 }
 
@@ -168,35 +218,25 @@ export async function notifyInstagramBookingStatusChange(
 
   if (nextStatus === 'checked_in') {
     if (previousStatus === 'checked_in') return false;
-    await recordBotMid(
-      provider.$id,
-      sendInstagramTextMessage(
-        target,
-        senderId,
-        [
-          `أهلاً بك يا ${after.clientName}! تم تسجيل دخولك في ${provider.name} لـ ${service.title} اليوم الساعة ${after.startTime} ✅`,
-          '',
-          `Welcome ${after.clientName}! You are checked in at ${provider.name} for ${service.title} today at ${after.startTime} ✅`,
-        ].join('\n'),
-      ),
-    );
+    const msgText = [
+      `أهلاً بك يا ${after.clientName}! تم تسجيل دخولك في ${provider.name} لـ ${service.title} اليوم الساعة ${after.startTime} ✅`,
+      '',
+      `Welcome ${after.clientName}! You are checked in at ${provider.name} for ${service.title} today at ${after.startTime} ✅`,
+    ].join('\n');
+    await recordInstagramBotOutbox(provider.$id, senderId, [msgText], false);
+    await recordBotMid(provider.$id, sendInstagramTextMessage(target, senderId, msgText));
     return true;
   }
 
   if (nextStatus === 'cancelled') {
     if (previousStatus === 'cancelled') return false;
-    await recordBotMid(
-      provider.$id,
-      sendInstagramTextMessage(
-        target,
-        senderId,
-        [
-          `تم إلغاء حجز ${service.title} في ${provider.name} يوم ${after.bookingDate} الساعة ${after.startTime}. تقدر تحجز وقت تاني في أي وقت!`,
-          '',
-          `Your ${service.title} booking at ${provider.name} on ${after.bookingDate} at ${after.startTime} was cancelled. You can book a new time anytime!`,
-        ].join('\n'),
-      ),
-    );
+    const msgText = [
+      `تم إلغاء حجز ${service.title} في ${provider.name} يوم ${after.bookingDate} الساعة ${after.startTime}. تقدر تحجز وقت تاني في أي وقت!`,
+      '',
+      `Your ${service.title} booking at ${provider.name} on ${after.bookingDate} at ${after.startTime} was cancelled. You can book a new time anytime!`,
+    ].join('\n');
+    await recordInstagramBotOutbox(provider.$id, senderId, [msgText], false);
+    await recordBotMid(provider.$id, sendInstagramTextMessage(target, senderId, msgText));
     await clearInstagramBookingSession(provider.$id, senderId);
     return true;
   }

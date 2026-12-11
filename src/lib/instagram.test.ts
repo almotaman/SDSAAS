@@ -13,16 +13,19 @@ import {
   createInstagramOAuthStateToken,
   extractInstagramSenderIdFromBookingNotes,
   findProviderByInstagramAccountId,
+  hashInstagramText,
   isAllowedMetaMediaUrl,
   isInstagramHumanOwnerResumeText,
   isLikelyInstagramQuestion,
   makeInstagramBotMidRowId,
   makeInstagramDedupRowId,
   makeInstagramMidHash,
+  makeInstagramOutboxRowId,
   makeInstagramSessionRowId,
   matchInstagramServiceSelection,
   parseInstagramEchoEvents,
   parseInstagramWebhookEvents,
+  shouldIgnoreInstagramEcho,
   stepBackInstagramSession,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
@@ -385,4 +388,44 @@ test('supports Back/Reset/Human navigation, question detection, and human-echo t
   assert.equal(echoes[1].appId, undefined);
   assert.equal(echoes[1].customerId, '2651861668611801');
   assert.ok(makeInstagramBotMidRowId('mid_bot').startsWith('igbot_'));
+  assert.ok(makeInstagramOutboxRowId('prov_1', 'cust_1').startsWith('igout_'));
+
+  // Outbox text & media suppressor catches bot echoes even without app_id and with rewritten mid!
+  const botText = 'أهلاً بك في Melanin!\nاختار الخدمة:';
+  const botHash = hashInstagramText(botText);
+  assert.equal(
+    shouldIgnoreInstagramEcho({
+      echo: { accountId: 'acc', customerId: 'cust', mid: 'rewritten_mid_1', text: botText },
+      recentTextHashes: [botHash],
+    }),
+    true,
+  );
+  // Bot carousel/attachment echo (empty text) within media window is ignored
+  assert.equal(
+    shouldIgnoreInstagramEcho({
+      echo: { accountId: 'acc', customerId: 'cust', mid: 'rewritten_mid_2', text: '' },
+      mediaUntil: 200_000,
+      nowMs: 150_000,
+    }),
+    true,
+  );
+  // Real human owner message inside Instagram app triggers handoff (NOT ignored)
+  assert.equal(
+    shouldIgnoreInstagramEcho({
+      echo: { accountId: 'acc', customerId: 'cust', mid: 'human_mid_1', text: 'أهلاً حبيبتي منورة' },
+      recentTextHashes: [botHash],
+      mediaUntil: 200_000,
+      nowMs: 150_000,
+    }),
+    false,
+  );
+  // Human attachment after media window expires also triggers handoff
+  assert.equal(
+    shouldIgnoreInstagramEcho({
+      echo: { accountId: 'acc', customerId: 'cust', mid: 'human_mid_2', text: '' },
+      mediaUntil: 100_000,
+      nowMs: 150_000,
+    }),
+    false,
+  );
 });

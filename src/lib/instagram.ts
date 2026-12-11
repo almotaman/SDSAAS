@@ -215,6 +215,38 @@ export function makeInstagramBotMidRowId(mid: string): string {
   return `igbot_${hash}`;
 }
 
+export function makeInstagramOutboxRowId(providerId: string, customerId: string): string {
+  const hash = createHash('sha256').update(`outbox:${providerId}:${customerId}`).digest('hex').slice(0, 29);
+  return `igout_${hash}`;
+}
+
+export function hashInstagramText(text: string): string {
+  return createHash('sha256')
+    .update(text.replace(/\s+/g, ' ').trim())
+    .digest('hex')
+    .slice(0, 24);
+}
+
+export function shouldIgnoreInstagramEcho(input: {
+  echo: InstagramEchoEvent;
+  ownAppId?: string;
+  hasBotMid?: boolean;
+  recentTextHashes?: string[];
+  mediaUntil?: number;
+  nowMs?: number;
+}): boolean {
+  const { echo, ownAppId, hasBotMid, recentTextHashes, mediaUntil, nowMs = Date.now() } = input;
+  if (echo.appId && ownAppId && echo.appId === ownAppId.trim()) return true;
+  if (hasBotMid) return true;
+  if (echo.text && Array.isArray(recentTextHashes) && recentTextHashes.includes(hashInstagramText(echo.text))) {
+    return true;
+  }
+  if (!echo.text && typeof mediaUntil === 'number' && nowMs <= mediaUntil) {
+    return true;
+  }
+  return false;
+}
+
 export function makeInstagramSessionRowId(providerId: string, senderId: string): string {
   const hash = createHash('sha256').update(`${providerId}:${senderId}`).digest('hex').slice(0, 30);
   return `igs_${hash}`;
