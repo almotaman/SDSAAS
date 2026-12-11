@@ -1,6 +1,11 @@
 import { NextResponse } from 'next/server';
 import type { Models } from 'node-appwrite';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { extractInstagramSenderIdFromBookingNotes } from '@/lib/instagram';
+import {
+  notifyInstagramBookingStatusChange,
+  sendInstagramReceiptRejectedNotice,
+} from '@/lib/instagramBookingConfirmation';
 import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import { opsNoStoreErrorResponse, requireOpsMiniAppActor } from '@/lib/opsAuth';
 import { isValidAppwriteId } from '@/lib/providerSlug';
@@ -76,7 +81,13 @@ export async function PATCH(
       data: patch,
     });
 
-    if (existing.telegramChatId && actor.provider.telegramBotToken) {
+    const hasTelegramClient = Boolean(existing.telegramChatId && actor.provider.telegramBotToken);
+    const hasInstagramClient = Boolean(
+      actor.provider.instagramAccessToken?.trim() &&
+      extractInstagramSenderIdFromBookingNotes(existing.notes),
+    );
+
+    if (hasTelegramClient || hasInstagramClient) {
       const service = await app.tablesDB
         .getRow<Service & Models.Row>(app.databaseId, 'services', existing.serviceId)
         .catch(() => null);
@@ -84,16 +95,35 @@ export async function PATCH(
       const summaryTitle = parsed.serviceNames.join(' + ') || service?.title || 'Appointment';
 
       if (action === 'reject') {
-        await sendTelegramMessage(
-          actor.provider.telegramBotToken,
-          existing.telegramChatId,
-          `أهلاً ${existing.clientName}، الصالون راجع الإيصال ومحتاج صورة أوضح لتأكيد حجز ${summaryTitle}.\nHi ${existing.clientName}, please send a clearer receipt photo to confirm ${summaryTitle}.`,
-        ).catch(() => {});
-      } else if (service) {
-        await notifyTelegramBookingStatusChange(actor.provider, existing, updated, {
-          ...service,
-          title: summaryTitle,
-        }).catch(() => {});
+        if (hasTelegramClient) {
+          await sendTelegramMessage(
+            actor.provider.telegramBotToken!,
+            existing.telegramChatId!,
+            `أهلاً ${existing.clientName}، الصالون راجع الإيصال ومحتاج صورة أوضح لتأكيد حجز ${summaryTitle}.\nHi ${existing.clientName}, please send a clearer receipt photo to confirm ${summaryTitle}.`,
+          ).catch(() => {});
+        }
+        if (hasInstagramClient) {
+          await sendInstagramReceiptRejectedNotice(actor.provider, updated, summaryTitle).catch(() => {});
+        }
+      } else {
+        if (hasTelegramClient && service) {
+          await notifyTelegramBookingStatusChange(actor.provider, existing, updated, {
+            ...service,
+            title: summaryTitle,
+          }).catch(() => {});
+        }
+        if (hasInstagramClient) {
+          const publicOrigin =
+            process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
+            new URL(request.url).origin;
+          await notifyInstagramBookingStatusChange(
+            actor.provider,
+            existing,
+            updated,
+            { title: summaryTitle },
+            publicOrigin,
+          ).catch(() => {});
+        }
       }
     }
 

@@ -32,6 +32,10 @@ import {
   editTelegramMessageText,
   sendTelegramMessage,
 } from '@/lib/telegram';
+import {
+  notifyInstagramBookingStatusChange,
+  sendInstagramReceiptRejectedNotice,
+} from '@/lib/instagramBookingConfirmation';
 import { notifyTelegramBookingStatusChange } from '@/lib/telegramBookingConfirmation';
 import type { Booking, Provider, Service } from '@/types/booking';
 
@@ -286,6 +290,12 @@ export async function POST(
           { ...service, title: summaryTitle },
         ).catch(() => {});
       }
+      await notifyInstagramBookingStatusChange(
+        provider,
+        booking,
+        updated,
+        { title: summaryTitle },
+      ).catch(() => {});
       await answerTelegramCallbackQuery(botToken, cq.id, 'تم التأكيد! ✅ / Approved!').catch(() => {});
       if (cq.message) {
         await editTelegramMessageText(
@@ -314,6 +324,7 @@ export async function POST(
           `أهلاً ${booking.clientName}، المتجر راجع الإيصال ومحتاج صورة أوضح أو تحويل صحيح لتأكيد حجز ${summaryTitle}.\nHi ${booking.clientName}, please send a clearer receipt photo to confirm your ${summaryTitle} booking.`,
         ).catch(() => {});
       }
+      await sendInstagramReceiptRejectedNotice(provider, booking, summaryTitle).catch(() => {});
       await answerTelegramCallbackQuery(botToken, cq.id, 'تم رفض الإيصال / Receipt rejected').catch(() => {});
       if (cq.message) {
         await editTelegramMessageText(

@@ -437,6 +437,12 @@ export function getInstagramSigningSecret(): string {
   return process.env.INSTAGRAM_APP_SECRET || process.env.SUPERADMIN_SESSION_SECRET || process.env.APPWRITE_API_KEY || '';
 }
 
+export function extractInstagramSenderIdFromBookingNotes(notes?: string): string | null {
+  if (!notes) return null;
+  const match = /Instagram DM:\s*([A-Za-z0-9._-]{3,64})/i.exec(notes);
+  return match?.[1]?.trim() || null;
+}
+
 export function findProviderByInstagramAccountId(
   providers: Provider[],
   accountId: string,

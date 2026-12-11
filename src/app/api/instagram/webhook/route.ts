@@ -928,6 +928,31 @@ async function handleInstagramEvent(
 
   // Fallback for awaiting_receipt without image or unexpected state
   if (session.step === 'awaiting_receipt') {
+    if (session.state.bookingId) {
+      const latest = await app.tablesDB
+        .getRow<Booking & Models.Row>(app.databaseId, 'bookings', session.state.bookingId)
+        .catch(() => null);
+      if (latest && (latest.bookingStatus === 'confirmed' || latest.bookingStatus === 'checked_in') && latest.qrToken) {
+        const parsed = parseBookingNotes(latest.notes, services, latest.serviceId);
+        await sendQrConfirmationMessages({
+          target: token,
+          senderId: event.senderId,
+          provider,
+          serviceTitle: parsed.serviceNames.join(' + ') || 'Booking',
+          bookingDate: latest.bookingDate,
+          startTime: latest.startTime,
+          qrToken: latest.qrToken,
+          publicOrigin,
+        });
+        await saveSession(provider.$id, event.senderId, 'idle', {});
+        return;
+      }
+      if (!latest || ['cancelled', 'expired', 'completed'].includes(latest.bookingStatus)) {
+        await sendServicesCarouselOrMenu(provider, event.senderId, services, publicOrigin);
+        await saveSession(provider.$id, event.senderId, 'service', {});
+        return;
+      }
+    }
     await sendInstagramTextMessage(
       token,
       event.senderId,

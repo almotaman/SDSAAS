@@ -9,6 +9,7 @@ import {
   buildInstagramServiceQuickReplies,
   buildInstagramSlotQuickReplies,
   createInstagramOAuthStateToken,
+  extractInstagramSenderIdFromBookingNotes,
   findProviderByInstagramAccountId,
   isAllowedMetaMediaUrl,
   makeInstagramDedupRowId,
@@ -285,4 +286,11 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
 
   const slots = buildInstagramSlotQuickReplies(Array.from({ length: 16 }, (_, i) => `${10 + i}:00`));
   assert.equal(slots.length, 13);
+
+  assert.equal(
+    extractInstagramSenderIdFromBookingNotes('Services: Hair\nTotal Duration: 1h\nNotes: Instagram DM: 2651861668611801'),
+    '2651861668611801',
+  );
+  assert.equal(extractInstagramSenderIdFromBookingNotes('Services: Hair\nNotes: Walk-in'), null);
+  assert.equal(extractInstagramSenderIdFromBookingNotes(undefined), null);
 });
