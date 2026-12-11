@@ -57,8 +57,13 @@ export default async function HomePage() {
         <ProviderDirectory initialProviders={initialProviders} />
       </div>
 
-      <footer className="mx-auto max-w-6xl border-t border-stone-200 px-5 py-7 text-xs text-stone-500 sm:px-8">
-        Zahya · Smart bookings, appointments &amp; rentals for every service business
+      <footer className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-stone-200 px-5 py-7 text-xs text-stone-500 sm:px-8">
+        <span>Zahya · Smart bookings, appointments &amp; rentals for every service business</span>
+        <nav className="flex flex-wrap items-center gap-4 font-semibold">
+          <a href="/privacy" className="hover:text-ink hover:underline">Privacy Policy</a>
+          <a href="/terms" className="hover:text-ink hover:underline">Terms of Service</a>
+          <a href="/admin/login" className="hover:text-ink hover:underline">Business Login</a>
+        </nav>
       </footer>
     </main>
   );

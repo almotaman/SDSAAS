@@ -97,7 +97,7 @@ export default function AdminLoginPage() {
   return (
     <main className="grid min-h-screen place-items-center bg-paper px-5 py-10 text-ink">
       <section className="w-full max-w-md rounded-3xl bg-white p-7 shadow-sm sm:p-9">
-        <p className="eyebrow">Saha Studio · Provider admin</p>
+        <p className="eyebrow">Zahya · Business admin</p>
         <h1 className="mt-3 font-display text-4xl">Business sign in</h1>
         <p className="mt-3 text-sm leading-6 text-stone-600">
           Sign in with the email and password for your Appwrite account. Business access is granted only when your account is linked to a provider profile.
@@ -143,7 +143,8 @@ export default function AdminLoginPage() {
         <p className="mt-5 text-xs leading-5 text-stone-500">
           Need access? Ask the administrator to create your Appwrite account and link its email to your provider profile.
         </p>
-        <a href="/signup" className="mt-6 block text-sm font-semibold text-ink underline underline-offset-4">New to Zahya? Start Your 14-Day Free Trial ?</a>`n        <a href="/" className="mt-3 inline-block text-xs font-semibold underline underline-offset-4">Back to Saha Studio</a>
+        <a href="/signup" className="mt-6 block text-sm font-semibold text-ink underline underline-offset-4">New to Zahya? Start Your 14-Day Free Trial →</a>
+        <a href="/" className="mt-3 inline-block text-xs font-semibold underline underline-offset-4">Back to Zahya</a>
       </section>
     </main>
   );
