@@ -10,7 +10,7 @@ import {
   parseServiceConfig,
   type ServiceItemSelectionInput,
 } from '@/lib/storefrontConfig';
-import type { StorefrontCopy } from '@/lib/storefrontI18n';
+import { getStorefrontCopy, type StorefrontCopy, type UiLang } from '@/lib/storefrontI18n';
 import type { Service } from '@/types/booking';
 
 export function ServiceCustomizers({
@@ -221,16 +221,19 @@ export function ServiceNoticesPanel({
   storeConfigRaw,
   currency,
   t,
+  lang = 'ar',
   showDescriptions = true,
   includePaymentNote = false,
 }: {
   services: Service[];
   storeConfigRaw?: string;
   currency: string;
-  t: StorefrontCopy;
+  t?: StorefrontCopy;
+  lang?: UiLang;
   showDescriptions?: boolean;
   includePaymentNote?: boolean;
 }) {
+  const copy = useMemo(() => t ?? getStorefrontCopy(lang, storeConfigRaw), [t, lang, storeConfigRaw]);
   const notices = useMemo(
     () => extractServiceNotices(services, storeConfigRaw),
     [services, storeConfigRaw],
@@ -252,12 +255,12 @@ export function ServiceNoticesPanel({
 
   return (
     <section
-      aria-label={t.infoAndNoticesTitle}
+      aria-label={copy.infoAndNoticesTitle}
       className="space-y-2 rounded-2xl border border-amber-200/80 bg-amber-50/75 p-3.5 text-xs text-stone-800"
     >
       <p className="flex items-center gap-1.5 font-bold text-amber-950">
         <Bell size={14} className="shrink-0 text-amber-700" />
-        <span>{t.infoAndNoticesTitle}</span>
+        <span>{copy.infoAndNoticesTitle}</span>
       </p>
 
       {visibleDescriptions.map((item) => (
@@ -283,7 +286,7 @@ export function ServiceNoticesPanel({
           <span aria-hidden="true" className="shrink-0">⏱️</span>
           <span>
             {services.length > 1 ? `${item.serviceTitle}: ` : ''}
-            {t.rentalReturnLabel} {item.note}
+            {copy.rentalReturnLabel} {item.note}
           </span>
         </div>
       ))}
@@ -291,7 +294,7 @@ export function ServiceNoticesPanel({
       {notices.collateralServices.length > 0 && (
         <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 font-semibold text-rose-900">
           <ShieldAlert size={14} className="mt-0.5 shrink-0" />
-          <span>{t.collateralRequiredLabel}</span>
+          <span>{copy.collateralRequiredLabel}</span>
         </div>
       )}
 
@@ -300,8 +303,8 @@ export function ServiceNoticesPanel({
           <Truck size={14} className="mt-0.5 shrink-0 text-stone-500" />
           <span>
             {notices.onSiteFeeMode === 'flat' && notices.onSiteFeeAmount > 0
-              ? `${t.onSiteFeeLabel}: ${formatCurrency(notices.onSiteFeeAmount, currency)}`
-              : t.onSiteFeeTbdNote}
+              ? `${copy.onSiteFeeLabel}: ${formatCurrency(notices.onSiteFeeAmount, currency)}`
+              : copy.onSiteFeeTbdNote}
           </span>
         </div>
       )}
@@ -319,11 +322,16 @@ export function ServiceAddonsOverview({
   service,
   currency,
   t,
+  lang = 'ar',
+  storeConfigRaw,
 }: {
   service: Service;
   currency: string;
-  t: StorefrontCopy;
+  t?: StorefrontCopy;
+  lang?: UiLang;
+  storeConfigRaw?: string;
 }) {
+  const copy = useMemo(() => t ?? getStorefrontCopy(lang, storeConfigRaw), [t, lang, storeConfigRaw]);
   const cfg = parseServiceConfig(service.serviceConfig);
   if (cfg.variants.length === 0 && cfg.addons.length === 0 && !cfg.unitLabel) {
     return null;
@@ -331,15 +339,15 @@ export function ServiceAddonsOverview({
 
   return (
     <div className="space-y-2.5 rounded-2xl border border-stone-200/80 bg-stone-50/75 p-3.5 text-xs">
-      <p className="font-bold text-stone-900">{t.includedAddonsInfoTitle}</p>
+      <p className="font-bold text-stone-900">{copy.includedAddonsInfoTitle}</p>
       {cfg.unitLabel && (
         <p className="text-[11px] font-medium text-stone-600">
-          • {t.quantityLabel}: {cfg.minQty}–{cfg.maxQty} ({cfg.unitLabel})
+          • {copy.quantityLabel}: {cfg.minQty}–{cfg.maxQty} ({cfg.unitLabel})
         </p>
       )}
       {cfg.variants.length > 0 && (
         <div>
-          <p className="mb-1 text-[11px] font-semibold text-stone-500">{t.chooseOptionLabel}</p>
+          <p className="mb-1 text-[11px] font-semibold text-stone-500">{copy.chooseOptionLabel}</p>
           <div className="flex flex-wrap gap-1.5">
             {cfg.variants.map((variant) => (
               <span
@@ -355,7 +363,7 @@ export function ServiceAddonsOverview({
       )}
       {cfg.addons.length > 0 && (
         <div>
-          <p className="mb-1 text-[11px] font-semibold text-stone-500">{t.optionalAddonsLabel}</p>
+          <p className="mb-1 text-[11px] font-semibold text-stone-500">{copy.optionalAddonsLabel}</p>
           <div className="flex flex-wrap gap-1.5">
             {cfg.addons.map((addon) => (
               <span

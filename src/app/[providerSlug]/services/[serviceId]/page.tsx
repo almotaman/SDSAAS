@@ -90,7 +90,7 @@ export default async function ServiceDetailPage({
 
   return (
     <main className="min-h-screen bg-paper text-ink" style={{ '--accent': provider.accentColor || '#8b5e68' } as React.CSSProperties}>
-      <header className="sticky top-0 z-40 border-b border-stone-200 bg-[#FAF8F5]/90 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-stone-200 bg-paper/90 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:min-h-[76px] sm:gap-4 sm:px-8 sm:py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
             <Link href={`/${encodeURIComponent(provider.slug)}/`} className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full px-2 text-sm font-bold text-ink transition hover:bg-white/70 sm:gap-3 sm:px-3">
@@ -174,13 +174,14 @@ export default async function ServiceDetailPage({
             <ServiceAddonsOverview
               service={service}
               currency={detailCurrency}
-              t={tAr}
+              lang="ar"
+              storeConfigRaw={provider.storeConfig}
             />
             <ServiceNoticesPanel
               services={[service]}
               storeConfigRaw={provider.storeConfig}
               currency={detailCurrency}
-              t={tAr}
+              lang="ar"
               showDescriptions={false}
               includePaymentNote
             />
