@@ -60,6 +60,24 @@ export async function verifyWhatsAppCloudCredentials(input: {
   };
 }
 
+export async function subscribeWhatsAppWabaWebhooks(
+  wabaId: string,
+  accessToken: string,
+): Promise<boolean> {
+  const cleanWaba = wabaId.trim();
+  if (!/^\d{6,32}$/.test(cleanWaba)) return false;
+  const url = `https://graph.facebook.com/${WHATSAPP_GRAPH_VERSION}/${encodeURIComponent(cleanWaba)}/subscribed_apps`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'User-Agent': USER_AGENT,
+    },
+    signal: AbortSignal.timeout(WA_TIMEOUT_MS),
+  });
+  return res.ok;
+}
+
 async function postWhatsAppMessage(
   target: WhatsAppSendTarget,
   recipientWaId: string,

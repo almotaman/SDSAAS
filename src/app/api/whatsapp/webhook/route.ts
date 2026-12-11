@@ -1349,6 +1349,9 @@ export async function POST(request: Request) {
   const rawBody = Buffer.from(await request.arrayBuffer());
   const sigHeader = request.headers.get('x-hub-signature-256');
   if (!verifyWhatsAppWebhookSignature(rawBody, sigHeader)) {
+    console.warn('[whatsapp-webhook] invalid signature rejected', {
+      hasHeader: Boolean(sigHeader),
+    });
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
@@ -1363,6 +1366,10 @@ export async function POST(request: Request) {
     process.env.NEXT_PUBLIC_SITE_URL?.trim().replace(/\/+$/, '') ||
     new URL(request.url).origin;
   const events = parseWhatsAppWebhookEvents(parsedBody);
+  console.info('[whatsapp-webhook] received', {
+    parsedCount: events.length,
+    phoneNumberIds: [...new Set(events.map((e) => e.phoneNumberId))],
+  });
 
   for (const event of events) {
     await handleWhatsAppEvent(event, publicOrigin).catch((error) => {

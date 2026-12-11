@@ -17,7 +17,10 @@ import {
   setTelegramMenuButton,
   setTelegramWebhook,
 } from '@/lib/telegram';
-import { verifyWhatsAppCloudCredentials } from '@/lib/whatsappCloudServer';
+import {
+  subscribeWhatsAppWabaWebhooks,
+  verifyWhatsAppCloudCredentials,
+} from '@/lib/whatsappCloudServer';
 import type { Provider } from '@/types/booking';
 
 export const dynamic = 'force-dynamic';
@@ -283,6 +286,9 @@ export async function POST(
           whatsappAccessToken: accessToken,
         },
       });
+      const wabaSubscribed = wabaId
+        ? await subscribeWhatsAppWabaWebhooks(wabaId, accessToken).catch(() => false)
+        : false;
       revalidateProviderPublicCache(provider.slug);
 
       return noStoreJson({
@@ -291,6 +297,7 @@ export async function POST(
         webhookUrl: `${origin}/api/whatsapp/webhook`,
         displayPhoneNumber: verified.displayPhoneNumber,
         verifiedName: verified.verifiedName,
+        wabaSubscribed,
       });
     }
 
