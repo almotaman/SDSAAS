@@ -19,6 +19,7 @@ import {
   buildInstagramServiceQuickReplies,
   buildInstagramSlotQuickReplies,
   makeInstagramDedupRowId,
+  makeInstagramMidHash,
   makeInstagramSessionRowId,
   matchInstagramServiceSelection,
   parseInstagramWebhookEvents,
@@ -158,7 +159,7 @@ async function claimMidDeduplication(
       data: {
         channel: 'ig_mid',
         providerId,
-        senderId: mid.slice(0, 64),
+        senderId: makeInstagramMidHash(mid),
         step: 'dedup',
         stateJson: '{}',
         expiresAt,
@@ -527,10 +528,16 @@ async function handleInstagramEvent(
     [Query.equal('instagramAccountId', event.accountId), Query.limit(2)],
   );
   const provider = providerRes.rows.find((row) => row.isActive && Boolean(row.instagramAccessToken?.trim()));
-  if (!provider || !provider.instagramAccessToken?.trim()) return;
+  if (!provider || !provider.instagramAccessToken?.trim()) {
+    console.warn('[instagram-webhook] no matching active provider', { accountId: event.accountId });
+    return;
+  }
 
   const isFresh = await claimMidDeduplication(provider.$id, event.mid);
-  if (!isFresh) return;
+  if (!isFresh) {
+    console.info('[instagram-webhook] duplicate mid skipped', { providerId: provider.$id });
+    return;
+  }
 
   const token = buildInstagramSendTarget(provider);
   const access = getProviderAccessState(provider);
@@ -565,7 +572,7 @@ async function handleInstagramEvent(
 
   const isGreetingOrReset =
     payload === 'IG_RESET' ||
-    /^(?:\/?(?:start|menu|book|hi|hello|hey|reset|cancel|services)|احجز|حجز|مرحبا|أهلا|اهلا|سلام|السلام عليكم|القائمة|الخدمات|بدء|ابدأ|الغاء|إلغاء)$/i.test(
+    /^(?:\/?(?:start|menu|book|hi|hello|hey|reset|cancel|services)|احجز|حجز|مرحبا|أهلا|اهلا|سلام|السلام|السلام عليكم|القائمة|الخدمات|بدء|ابدأ|الغاء|إلغاء)$/i.test(
       text,
     );
 

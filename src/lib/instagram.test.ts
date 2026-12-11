@@ -12,6 +12,7 @@ import {
   findProviderByInstagramAccountId,
   isAllowedMetaMediaUrl,
   makeInstagramDedupRowId,
+  makeInstagramMidHash,
   makeInstagramSessionRowId,
   matchInstagramServiceSelection,
   parseInstagramWebhookEvents,
@@ -146,6 +147,13 @@ test('parses DM events, drops echoes, checks CDN URLs, and builds deterministic 
   assert.notEqual(makeInstagramDedupRowId('m_real_001'), makeInstagramDedupRowId('m_post_002'));
   assert.ok(makeInstagramDedupRowId('m_real_001').length <= 36);
   assert.ok(makeInstagramSessionRowId('prov_ig_1', 'cust_123').length <= 36);
+
+  const sharedPrefix = 'aWdfZAG1faXRlbToxOklHTWVzc2FnZAUlEOjE3ODQxNDY5NDQwMzE2NDkwOjM0MD'.repeat(2);
+  const longMidA = `${sharedPrefix}_MSG_1`;
+  const longMidB = `${sharedPrefix}_MSG_2`;
+  assert.equal(makeInstagramMidHash(longMidA).length, 64);
+  assert.notEqual(makeInstagramMidHash(longMidA), makeInstagramMidHash(longMidB));
+  assert.notEqual(makeInstagramDedupRowId(longMidA), makeInstagramDedupRowId(longMidB));
 
   assert.equal(isAllowedMetaMediaUrl('https://scontent.cdninstagram.com/v/t51.png'), true);
   assert.equal(isAllowedMetaMediaUrl('https://evil.example.com/ssrf.png'), false);

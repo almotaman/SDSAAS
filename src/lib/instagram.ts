@@ -189,8 +189,12 @@ export function buildInstagramAuthorizeUrl(input: {
   return url.toString();
 }
 
+export function makeInstagramMidHash(mid: string): string {
+  return createHash('sha256').update(mid).digest('hex');
+}
+
 export function makeInstagramDedupRowId(mid: string): string {
-  const hash = createHash('sha256').update(mid).digest('hex').slice(0, 28);
+  const hash = makeInstagramMidHash(mid).slice(0, 28);
   return `igmid_${hash}`;
 }
 
