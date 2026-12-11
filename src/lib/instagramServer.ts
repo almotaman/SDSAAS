@@ -292,7 +292,7 @@ async function postInstagramMessage(
   target: InstagramSendTarget,
   recipientId: string,
   message: Record<string, unknown>,
-): Promise<void> {
+): Promise<string | undefined> {
   const resolved = typeof target === 'string' ? { accessToken: target } : target;
   const url =
     resolved.useFacebookGraph && resolved.accountId
@@ -316,14 +316,19 @@ async function postInstagramMessage(
     const errText = await res.text().catch(() => '');
     throw new Error(`Instagram Graph API send failed (${res.status}): ${errText.slice(0, 200)}`);
   }
+
+  const json = (await res.json().catch(() => ({}))) as { message_id?: string };
+  return typeof json.message_id === 'string' && json.message_id.trim()
+    ? json.message_id.trim()
+    : undefined;
 }
 
 export async function sendInstagramTextMessage(
   target: InstagramSendTarget,
   recipientId: string,
   text: string,
-): Promise<void> {
-  await postInstagramMessage(target, recipientId, { text: text.slice(0, 1000) });
+): Promise<string | undefined> {
+  return postInstagramMessage(target, recipientId, { text: text.slice(0, 1000) });
 }
 
 export async function sendInstagramQuickReplies(
@@ -331,8 +336,8 @@ export async function sendInstagramQuickReplies(
   recipientId: string,
   text: string,
   quickReplies: InstagramQuickReply[],
-): Promise<void> {
-  await postInstagramMessage(target, recipientId, {
+): Promise<string | undefined> {
+  return postInstagramMessage(target, recipientId, {
     text: text.slice(0, 1000),
     quick_replies: quickReplies.slice(0, 13),
   });
@@ -342,9 +347,9 @@ export async function sendInstagramGenericCarousel(
   target: InstagramSendTarget,
   recipientId: string,
   elements: InstagramGenericElement[],
-): Promise<void> {
-  if (elements.length === 0) return;
-  await postInstagramMessage(target, recipientId, {
+): Promise<string | undefined> {
+  if (elements.length === 0) return undefined;
+  return postInstagramMessage(target, recipientId, {
     attachment: {
       type: 'template',
       payload: {
@@ -359,8 +364,8 @@ export async function sendInstagramImageMessage(
   target: InstagramSendTarget,
   recipientId: string,
   imageUrl: string,
-): Promise<void> {
-  await postInstagramMessage(target, recipientId, {
+): Promise<string | undefined> {
+  return postInstagramMessage(target, recipientId, {
     attachment: {
       type: 'image',
       payload: { url: imageUrl },

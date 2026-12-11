@@ -3,20 +3,27 @@ import { createHmac } from 'node:crypto';
 import test from 'node:test';
 import type { Provider, Service } from '../types/booking';
 import {
+  appendInstagramNavQuickReplies,
   buildInstagramAuthorizeUrl,
   buildInstagramDateQuickReplies,
   buildInstagramServiceCarousel,
   buildInstagramServiceQuickReplies,
   buildInstagramSlotQuickReplies,
+  classifyInstagramGlobalAction,
   createInstagramOAuthStateToken,
   extractInstagramSenderIdFromBookingNotes,
   findProviderByInstagramAccountId,
   isAllowedMetaMediaUrl,
+  isInstagramHumanOwnerResumeText,
+  isLikelyInstagramQuestion,
+  makeInstagramBotMidRowId,
   makeInstagramDedupRowId,
   makeInstagramMidHash,
   makeInstagramSessionRowId,
   matchInstagramServiceSelection,
+  parseInstagramEchoEvents,
   parseInstagramWebhookEvents,
+  stepBackInstagramSession,
   verifyInstagramWebhookChallenge,
   verifyInstagramWebhookSignature,
   verifyInstagramOAuthStateToken,
@@ -293,4 +300,89 @@ test('creates and verifies HMAC-signed Instagram OAuth state and enforces Meta D
   );
   assert.equal(extractInstagramSenderIdFromBookingNotes('Services: Hair\nNotes: Walk-in'), null);
   assert.equal(extractInstagramSenderIdFromBookingNotes(undefined), null);
+});
+
+test('supports Back/Reset/Human navigation, question detection, and human-echo takeover parsing', () => {
+  assert.equal(classifyInstagramGlobalAction('', 'رجوع', 'slot'), 'back');
+  assert.equal(classifyInstagramGlobalAction('IG_BACK', '', 'name'), 'back');
+  assert.equal(classifyInstagramGlobalAction('', 'ابدأ من جديد', 'slot'), 'reset');
+  assert.equal(classifyInstagramGlobalAction('', 'موظف', 'date'), 'human');
+  // Random letter or normal greeting inside an active step must NOT force reset!
+  assert.equal(classifyInstagramGlobalAction('', 'ا', 'slot'), null);
+  assert.equal(classifyInstagramGlobalAction('', 'السلام عليكم', 'slot'), null);
+  assert.equal(classifyInstagramGlobalAction('', 'احجز', 'human_handoff'), 'resume_bot');
+  assert.equal(classifyInstagramGlobalAction('', 'احجز', 'phone'), null);
+
+  assert.equal(isLikelyInstagramQuestion('بكام؟'), true);
+  assert.equal(isLikelyInstagramQuestion('ممكن اجيب صاحبتي'), true);
+  assert.equal(isLikelyInstagramQuestion('سارة محمد'), false);
+  assert.equal(isInstagramHumanOwnerResumeText('#bot'), true);
+
+  // Back stack preserves earlier selections without restarting!
+  const stepPhoneBack = stepBackInstagramSession(
+    'phone',
+    { selectedServiceId: 'svc_1', bookingDate: '2026-12-13', startTime: '14:00', locationMode: 'studio', clientName: 'Sara' },
+    true,
+  );
+  assert.equal(stepPhoneBack.step, 'name');
+  assert.equal(stepPhoneBack.state.selectedServiceId, 'svc_1');
+  assert.equal(stepPhoneBack.state.bookingDate, '2026-12-13');
+  assert.equal(stepPhoneBack.state.startTime, '14:00');
+  assert.equal(stepPhoneBack.state.clientName, undefined);
+
+  const stepNameBackHome = stepBackInstagramSession(
+    'name',
+    { selectedServiceId: 'svc_1', bookingDate: '2026-12-13', startTime: '14:00', locationMode: 'home', clientAddress: 'Maadi' },
+    true,
+  );
+  assert.equal(stepNameBackHome.step, 'address');
+
+  const stepSlotBack = stepBackInstagramSession(
+    'slot',
+    { selectedServiceId: 'svc_1', bookingDate: '2026-12-13' },
+    false,
+  );
+  assert.equal(stepSlotBack.step, 'date');
+  assert.equal(stepSlotBack.state.selectedServiceId, 'svc_1');
+
+  const navReplies = appendInstagramNavQuickReplies(
+    Array.from({ length: 13 }, (_, i) => ({ content_type: 'text' as const, title: `${10 + i}:00`, payload: `IG_SLOT:${10 + i}:00` })),
+    { back: true, human: true, reset: true },
+  );
+  assert.equal(navReplies.length, 13);
+  assert.equal(navReplies[10].payload, 'IG_BACK');
+  assert.equal(navReplies[11].payload, 'IG_HUMAN');
+  assert.equal(navReplies[12].payload, 'IG_RESET');
+
+  // Parse echoes cleanly, distinguishing bot echo (with app_id) from native human IG reply (no app_id)
+  const echoes = parseInstagramEchoEvents({
+    object: 'instagram',
+    entry: [
+      {
+        id: '17841469440316490',
+        messaging: [
+          {
+            sender: { id: '17841469440316490' },
+            recipient: { id: '2651861668611801' },
+            message: { is_echo: true, app_id: '1734830488209943', mid: 'mid_bot', text: 'Bot reply' },
+          },
+          {
+            sender: { id: '17841469440316490' },
+            recipient: { id: '2651861668611801' },
+            message: { is_echo: true, mid: 'mid_human', text: 'اهلا حبيبتي تحت امرك' },
+          },
+          {
+            sender: { id: '2651861668611801' },
+            recipient: { id: '17841469440316490' },
+            message: { mid: 'mid_cust', text: 'Hello' },
+          },
+        ],
+      },
+    ],
+  });
+  assert.equal(echoes.length, 2);
+  assert.equal(echoes[0].appId, '1734830488209943');
+  assert.equal(echoes[1].appId, undefined);
+  assert.equal(echoes[1].customerId, '2651861668611801');
+  assert.ok(makeInstagramBotMidRowId('mid_bot').startsWith('igbot_'));
 });

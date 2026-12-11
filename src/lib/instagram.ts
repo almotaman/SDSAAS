@@ -43,6 +43,14 @@ export interface InstagramQuickReply {
   payload: string;
 }
 
+export interface InstagramEchoEvent {
+  accountId: string;
+  customerId: string;
+  mid: string;
+  appId?: string;
+  text: string;
+}
+
 export type InstagramDmStep =
   | 'idle'
   | 'service'
@@ -52,7 +60,8 @@ export type InstagramDmStep =
   | 'address'
   | 'name'
   | 'phone'
-  | 'awaiting_receipt';
+  | 'awaiting_receipt'
+  | 'human_handoff';
 
 export interface InstagramDmSessionState {
   selectedServiceId?: string;
@@ -62,6 +71,9 @@ export interface InstagramDmSessionState {
   clientAddress?: string;
   clientName?: string;
   bookingId?: string;
+  handoffUntil?: number;
+  handoffBy?: 'human_echo' | 'client_request' | 'unrecognized_limit';
+  unrecognizedCount?: number;
 }
 
 export function timingSafeEqualStrings(a: string, b: string): boolean {
@@ -198,6 +210,11 @@ export function makeInstagramDedupRowId(mid: string): string {
   return `igmid_${hash}`;
 }
 
+export function makeInstagramBotMidRowId(mid: string): string {
+  const hash = makeInstagramMidHash(mid).slice(0, 28);
+  return `igbot_${hash}`;
+}
+
 export function makeInstagramSessionRowId(providerId: string, senderId: string): string {
   const hash = createHash('sha256').update(`${providerId}:${senderId}`).digest('hex').slice(0, 30);
   return `igs_${hash}`;
@@ -312,6 +329,74 @@ export function parseInstagramWebhookEvents(body: unknown): InstagramWebhookMess
     }
   }
 
+  return events;
+}
+
+function pushNormalizedEchoEvent(
+  events: InstagramEchoEvent[],
+  accountId: string,
+  rawMsg: unknown,
+): void {
+  if (!rawMsg || typeof rawMsg !== 'object') return;
+  const msg = rawMsg as {
+    sender?: { id?: string | number };
+    recipient?: { id?: string | number };
+    message?: {
+      mid?: string;
+      is_echo?: boolean;
+      app_id?: string | number;
+      text?: string;
+    };
+  };
+  if (!msg.message?.is_echo) return;
+
+  const customerId = msg.recipient?.id ? String(msg.recipient.id).trim() : '';
+  if (!customerId || customerId === accountId) return;
+
+  const mid =
+    (typeof msg.message.mid === 'string' && msg.message.mid.trim()) ||
+    createHash('sha256')
+      .update(JSON.stringify({ accountId, customerId, text: msg.message.text, app_id: msg.message.app_id }))
+      .digest('hex');
+
+  events.push({
+    accountId,
+    customerId,
+    mid,
+    ...(msg.message.app_id !== undefined && msg.message.app_id !== null
+      ? { appId: String(msg.message.app_id).trim() }
+      : {}),
+    text: typeof msg.message.text === 'string' ? msg.message.text.trim() : '',
+  });
+}
+
+export function parseInstagramEchoEvents(body: unknown): InstagramEchoEvent[] {
+  if (!body || typeof body !== 'object') return [];
+  const root = body as { object?: unknown; entry?: unknown };
+  if (root.object !== 'instagram' || !Array.isArray(root.entry)) return [];
+
+  const events: InstagramEchoEvent[] = [];
+  for (const rawEntry of root.entry) {
+    if (!rawEntry || typeof rawEntry !== 'object') continue;
+    const entry = rawEntry as { id?: unknown; messaging?: unknown; changes?: unknown };
+    const accountId =
+      typeof entry.id === 'string' || typeof entry.id === 'number' ? String(entry.id).trim() : '';
+    if (!accountId) continue;
+
+    if (Array.isArray(entry.messaging)) {
+      for (const rawMsg of entry.messaging) {
+        pushNormalizedEchoEvent(events, accountId, rawMsg);
+      }
+    }
+    if (Array.isArray(entry.changes)) {
+      for (const rawChange of entry.changes) {
+        if (!rawChange || typeof rawChange !== 'object') continue;
+        const change = rawChange as { field?: unknown; value?: unknown };
+        if (change.field !== 'messages') continue;
+        pushNormalizedEchoEvent(events, accountId, change.value);
+      }
+    }
+  }
   return events;
 }
 
@@ -431,6 +516,100 @@ export function buildInstagramSlotQuickReplies(slots: string[]): InstagramQuickR
     title: clampText(startTime, 20),
     payload: `IG_SLOT:${startTime}`,
   }));
+}
+
+export type InstagramGlobalAction = 'back' | 'reset' | 'human' | 'resume_bot';
+
+export function classifyInstagramGlobalAction(
+  payload: string,
+  text: string,
+  currentStep: InstagramDmStep,
+): InstagramGlobalAction | null {
+  if (payload === 'IG_BACK') return 'back';
+  if (payload === 'IG_RESET') return 'reset';
+  if (payload === 'IG_HUMAN') return 'human';
+  if (payload === 'IG_RESUME_BOT') return 'resume_bot';
+
+  const clean = text.trim();
+  if (!clean) return null;
+
+  if (/^(?:رجوع|رجوع خطوة|ارجع|السابق|الخطوة السابقة|back|go back|prev|previous)$/i.test(clean)) {
+    return 'back';
+  }
+  if (/^(?:\/?(?:start|menu|reset|restart|cancel)|ابدأ من جديد|ابدا من جديد|من الأول|من الاول|حجز جديد|إعادة|اعادة|القائمة|الغاء|إلغاء|start over)$/i.test(clean)) {
+    return 'reset';
+  }
+  if (/^(?:موظف|تحدث مع موظف|كلمني|خدمة العملاء|مساعدة|استفسار|ادارة|الإدارة|الدعم|اكلم حد|عايز اكلم حد|human|agent|staff|support|help|representative|person|owner)$/i.test(clean)) {
+    return 'human';
+  }
+  if (
+    currentStep === 'human_handoff' &&
+    /^(?:#?bot|#?بوت|رجوع للبوت|الحجز التلقائي|الحجز الآلي|احجز|حجز|resume|book)$/i.test(clean)
+  ) {
+    return 'resume_bot';
+  }
+  return null;
+}
+
+export function isInstagramHumanOwnerResumeText(text: string): boolean {
+  return /^(?:#bot|#بوت|!bot|#رجوع|رجوع للبوت)$/i.test(text.trim());
+}
+
+export function isLikelyInstagramQuestion(text: string): boolean {
+  const clean = text.trim();
+  if (!clean) return false;
+  if (clean.includes('?') || clean.includes('؟')) return true;
+  return /^(?:بكام|بكم|كم|فين|وين|ازاي|كيف|متى|امتى|هل|ينفع|ممكن|ليه|ايه|عندكم|ما هو|ما هي|price|how much|where|when|can i|do you)(?:$|\s|[؟?!.,])/i.test(
+    clean,
+  );
+}
+
+export function appendInstagramNavQuickReplies(
+  choices: InstagramQuickReply[],
+  options: { back?: boolean; reset?: boolean; human?: boolean } = {},
+): InstagramQuickReply[] {
+  const nav: InstagramQuickReply[] = [];
+  if (options.back) {
+    nav.push({ content_type: 'text', title: '⬅️ رجوع · Back', payload: 'IG_BACK' });
+  }
+  if (options.human) {
+    nav.push({ content_type: 'text', title: '💬 موظف · Staff', payload: 'IG_HUMAN' });
+  }
+  if (options.reset) {
+    nav.push({ content_type: 'text', title: '🔄 من الأول · Reset', payload: 'IG_RESET' });
+  }
+  const maxChoices = Math.max(0, 13 - nav.length);
+  return [...choices.slice(0, maxChoices), ...nav].slice(0, 13);
+}
+
+export function stepBackInstagramSession(
+  currentStep: InstagramDmStep,
+  state: InstagramDmSessionState,
+  offersHomeService: boolean,
+): { step: InstagramDmStep; state: InstagramDmSessionState } {
+  const base: InstagramDmSessionState = { ...state, unrecognizedCount: 0 };
+  if (currentStep === 'phone') {
+    return { step: 'name', state: { ...base, clientName: undefined } };
+  }
+  if (currentStep === 'name') {
+    if (offersHomeService && base.locationMode === 'home') {
+      return { step: 'address', state: { ...base, clientAddress: undefined } };
+    }
+    if (offersHomeService) {
+      return { step: 'location', state: { ...base, locationMode: undefined, clientAddress: undefined } };
+    }
+    return { step: 'slot', state: { ...base, startTime: undefined } };
+  }
+  if (currentStep === 'address') {
+    return { step: 'location', state: { ...base, locationMode: undefined, clientAddress: undefined } };
+  }
+  if (currentStep === 'location') {
+    return { step: 'slot', state: { ...base, startTime: undefined, locationMode: undefined } };
+  }
+  if (currentStep === 'slot') {
+    return { step: 'date', state: { ...base, bookingDate: undefined, startTime: undefined } };
+  }
+  return { step: 'service', state: { unrecognizedCount: 0 } };
 }
 
 export function getInstagramSigningSecret(): string {

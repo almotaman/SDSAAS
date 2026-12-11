@@ -241,6 +241,43 @@ export async function POST(
       return NextResponse.json({ ok: true });
     }
 
+    const igResumeMatch = /^ig_resume:(igs_[a-f0-9]{16,32})$/.exec(data);
+    if (igResumeMatch) {
+      const sessionRowId = igResumeMatch[1];
+      const existingSession = await app.tablesDB
+        .getRow<Models.Row & { providerId?: string; senderId?: string }>(
+          app.databaseId,
+          'channel_sessions',
+          sessionRowId,
+        )
+        .catch(() => null);
+      if (!existingSession || existingSession.providerId !== provider.$id) {
+        await answerTelegramCallbackQuery(botToken, cq.id, 'Unauthorized.', true).catch(() => {});
+        return NextResponse.json({ ok: true });
+      }
+      await app.tablesDB.updateRow({
+        databaseId: app.databaseId,
+        tableId: 'channel_sessions',
+        rowId: sessionRowId,
+        data: {
+          step: 'idle',
+          stateJson: '{}',
+          updatedAt: new Date().toISOString(),
+        },
+      });
+      await answerTelegramCallbackQuery(botToken, cq.id, 'تم إعادة تشغيل البوت للعميل ✅ / Bot resumed').catch(() => {});
+      if (cq.message) {
+        await editTelegramMessageText(
+          botToken,
+          cq.message.chat.id,
+          cq.message.message_id,
+          '🤖 تم إعادة تفعيل البوت التلقائي لهذا العميل على إنستجرام.\nAuto-booking bot resumed for this Instagram customer.',
+          opsKeyboard(provider.slug),
+        ).catch(() => {});
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     const approveMatch = /^approve_booking:([A-Za-z0-9._-]{1,36})$/.exec(data);
     const rejectMatch = /^reject_booking:([A-Za-z0-9._-]{1,36})$/.exec(data);
     const bookingId = approveMatch?.[1] ?? rejectMatch?.[1];
