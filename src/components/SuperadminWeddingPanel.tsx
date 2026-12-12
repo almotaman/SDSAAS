@@ -3,6 +3,7 @@
 import { ExternalLink, Heart, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { superadminFetch } from '@/lib/superadminClient';
+import { notifyZahyaLiveSync } from '@/lib/liveSync';
 import { WEDDING_STAGES, type WeddingRecommendation, type WeddingStageKey } from '@/lib/wedding';
 
 interface WorkspaceRow {
@@ -97,7 +98,8 @@ export default function SuperadminWeddingPanel() {
       setTitleEn('');
       setDescriptionAr('');
       setServiceId('');
-      setMessage('Wedding recommendation saved and published to wedding.zahya.tech.');
+      notifyZahyaLiveSync(['wedding_recommendations', 'providers']);
+      setMessage('Wedding recommendation saved and published live to wedding.zahya.tech.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save recommendation.');
     } finally {
@@ -114,6 +116,7 @@ export default function SuperadminWeddingPanel() {
       setRecommendations((cur) =>
         cur.map((r) => (r.$id === rec.$id ? { ...r, isActive: !rec.isActive } : r)),
       );
+      notifyZahyaLiveSync(['wedding_recommendations', 'providers']);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Update failed.');
     }
@@ -125,6 +128,7 @@ export default function SuperadminWeddingPanel() {
         method: 'DELETE',
       });
       setRecommendations((cur) => cur.filter((r) => r.$id !== id));
+      notifyZahyaLiveSync(['wedding_recommendations', 'providers']);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Delete failed.');
     }
@@ -142,6 +146,7 @@ export default function SuperadminWeddingPanel() {
       setWorkspaces((cur) =>
         cur.map((row) => (row.$id === ws.$id ? { ...row, ...patch } : row)),
       );
+      notifyZahyaLiveSync(['wedding_workspaces']);
       setMessage(`Updated E-Invite settings for ${ws.brideName} & ${ws.groomName}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not update invite settings.');

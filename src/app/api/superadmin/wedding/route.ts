@@ -1,3 +1,4 @@
+import { revalidatePath } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { Query, type Models } from 'node-appwrite';
 import { getAppwriteServerServices, ID, listAllRows } from '@/lib/appwriteServer';
@@ -108,6 +109,8 @@ export async function POST(request: Request) {
       },
     });
 
+    revalidatePath('/wedding');
+    revalidatePath('/tg/wedding');
     return NextResponse.json({ recommendation: created });
   } catch (error) {
     return adminErrorResponse(error);
@@ -136,6 +139,8 @@ export async function PATCH(request: Request) {
           ...(typeof body.isActive === 'boolean' ? { isActive: body.isActive } : {}),
         },
       });
+      revalidatePath('/wedding');
+      revalidatePath('/tg/wedding');
       return NextResponse.json({ recommendation: updated });
     }
 
@@ -154,12 +159,14 @@ export async function PATCH(request: Request) {
       ) {
         patch.invitePlanStatus = body.invitePlanStatus;
       }
-      const updated = await tablesDB.updateRow({
+      const updated = await tablesDB.updateRow<WeddingWorkspace & Models.Row>({
         databaseId,
         tableId: 'wedding_workspaces',
         rowId: body.workspaceId.trim(),
         data: patch,
       });
+      revalidatePath('/wedding');
+      revalidatePath(`/wedding/i/${encodeURIComponent(updated.workspaceSlug)}`);
       return NextResponse.json({ workspace: updated });
     }
 
@@ -178,6 +185,8 @@ export async function DELETE(request: Request) {
     }
     const { tablesDB, databaseId } = getAppwriteServerServices();
     await tablesDB.deleteRow(databaseId, 'wedding_recommendations', recommendationId);
+    revalidatePath('/wedding');
+    revalidatePath('/tg/wedding');
     return NextResponse.json({ ok: true });
   } catch (error) {
     return adminErrorResponse(error);

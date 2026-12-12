@@ -11,7 +11,8 @@ import {
   Sparkles,
   Users,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import {
   WEDDING_STAGES,
   type WeddingCalendarEvent,
@@ -141,6 +142,30 @@ export default function AnimatedWeddingInvite({ initial }: { initial: PublicInvi
     }, 1000);
     return () => window.clearInterval(id);
   }, [data.weddingDate]);
+
+  const refreshInviteLive = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/wedding/invites/${encodeURIComponent(data.slug)}/rsvp`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) return;
+      const fresh = (await response.json()) as Partial<PublicInviteData>;
+      setData((prev) => ({
+        ...prev,
+        ...fresh,
+        slug: prev.slug,
+      }));
+    } catch {
+      // Keep current invite data if offline
+    }
+  }, [data.slug]);
+
+  useZahyaLiveSync({
+    tables: ['wedding_workspaces', 'wedding_rsvps'],
+    onSync: () => {
+      void refreshInviteLive();
+    },
+  });
 
   function toggleLang() {
     const next: UiLang = isAr ? 'en' : 'ar';

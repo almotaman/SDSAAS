@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { AlertCircle, CheckCircle2, Clock3, Heart, LoaderCircle, Upload } from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { getProviderAccessState } from '@/lib/subscription';
 import { WEDDING_STAGES, isProviderActiveOnWedding, parseWeddingCategories, type WeddingStageKey } from '@/lib/wedding';
 import type { Provider } from '@/types/booking';
@@ -122,20 +123,27 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
       .then((value: PlatformSettings) => setSettings(value))
       .catch(() => setSettings(null));
     void refreshPayments();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refreshPayments();
-    }, 15000);
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void refreshPayments();
-    };
-    window.addEventListener('focus', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-    };
   }, [refreshPayments]);
+
+  const refreshLiveBilling = useCallback(() => {
+    void fetch('/api/platform-settings', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((value: PlatformSettings | null) => {
+        if (value) setSettings(value);
+      })
+      .catch(() => {});
+    void adminFetch<{ provider: Provider }>('/api/admin/provider')
+      .then((res) => {
+        if (res.provider) onUpdated(res.provider);
+      })
+      .catch(() => {});
+    void refreshPayments();
+  }, [onUpdated, refreshPayments]);
+
+  useZahyaLiveSync({
+    tables: ['platform_settings', 'providers', 'subscription_payments'],
+    onSync: refreshLiveBilling,
+  });
 
   useEffect(() => {
     void refreshPayments();
@@ -227,7 +235,12 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
   }
 
   const latestPayment = payments[0];
-  const priceText = plan === 'monthly' ? settings?.monthlyPriceText : settings?.annualPriceText;
+  const priceText =
+    plan === 'wedding'
+      ? settings?.weddingPlanPriceText || '299 EGP / شهر'
+      : plan === 'monthly'
+        ? settings?.monthlyPriceText
+        : settings?.annualPriceText;
   const providerUpdatedMs = provider.$updatedAt ? Date.parse(provider.$updatedAt) : Number.NaN;
   const latestPaymentMs = latestPayment?.submittedAt ? Date.parse(latestPayment.submittedAt) : Number.NaN;
   const supersededByPlanGrant = Boolean(
@@ -267,7 +280,14 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
               <div>
                 <h3 className="font-bold">{style.label}</h3>
                 <p className="mt-1 text-sm leading-6">{highlightedPayment.rejectionReason || highlightedPayment.userMessage}</p>
-                <p className="mt-2 text-xs opacity-80">{highlightedPayment.plan === 'monthly' ? 'Monthly' : 'Yearly'} plan · {new Date(highlightedPayment.submittedAt).toLocaleString()}</p>
+                <p className="mt-2 text-xs opacity-80">
+                  {highlightedPayment.plan === 'wedding'
+                    ? 'Wedding Plan'
+                    : highlightedPayment.plan === 'monthly'
+                      ? 'Monthly'
+                      : 'Yearly'}{' '}
+                  plan · {new Date(highlightedPayment.submittedAt).toLocaleString()}
+                </p>
                 {(highlightedPayment.status === 'rejected' || highlightedPayment.aiDecision === 'rejected') && (
                   <button
                     type="button"
@@ -283,20 +303,52 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
         );
       })()}
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        {(['monthly', 'yearly'] as const).map((value) => {
-          const label = value === 'monthly' ? 'Monthly plan' : 'Yearly plan';
-          const detail = value === 'monthly' ? settings?.monthlyPriceText : settings?.annualPriceText;
+      <div className="grid gap-3 sm:grid-cols-3">
+        {([
+          {
+            value: 'monthly' as const,
+            label: 'Monthly plan',
+            detail: settings?.monthlyPriceText || 'Monthly subscription',
+          },
+          {
+            value: 'yearly' as const,
+            label: 'Yearly plan',
+            detail: settings?.annualPriceText || 'Annual subscription',
+          },
+          {
+            value: 'wedding' as const,
+            label: '💍 Wedding Marketplace',
+            detail: settings?.weddingPlanPriceText || '299 EGP / شهر',
+          },
+        ]).map((item) => {
+          const isSelected = plan === item.value;
           return (
             <button
-              key={value}
+              key={item.value}
               type="button"
-              onClick={() => setPlan(value)}
-              aria-pressed={plan === value}
-              className={`rounded-2xl border p-4 text-left transition ${plan === value ? 'border-ink bg-stone-100 ring-2 ring-ink' : 'border-stone-200 hover:border-stone-400'}`}
+              onClick={() => {
+                if (item.value === 'wedding' && plan === 'wedding') {
+                  setPlan('monthly');
+                } else {
+                  setPlan(item.value);
+                }
+              }}
+              aria-pressed={isSelected}
+              className={`rounded-2xl border p-4 text-left transition ${
+                isSelected
+                  ? item.value === 'wedding'
+                    ? 'border-rose-700 bg-rose-50 ring-2 ring-rose-700'
+                    : 'border-ink bg-stone-100 ring-2 ring-ink'
+                  : 'border-stone-200 hover:border-stone-400'
+              }`}
             >
-              <span className="block font-bold text-stone-950">{label}</span>
-              <span className="mt-1 block text-sm text-stone-600">{detail || (value === 'monthly' ? 'Monthly subscription' : 'Annual subscription')}</span>
+              <span className="block font-bold text-stone-950">{item.label}</span>
+              <span className="mt-1 block text-sm text-stone-600">{item.detail}</span>
+              {isSelected && item.value === 'wedding' && (
+                <span className="mt-1.5 inline-block text-[11px] font-bold text-rose-800">
+                  ✓ Selected (click to deselect)
+                </span>
+              )}
             </button>
           );
         })}
@@ -324,7 +376,24 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
           className="block w-full rounded-xl border border-stone-300 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:font-semibold"
         />
         {file && <p className="text-xs text-stone-600">Selected: {file.name}</p>}
-        {priceText && <p className="text-xs text-stone-500">Selected plan price: {priceText}</p>}
+        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
+          <span>
+            Paying for:{' '}
+            <strong className="text-stone-900">
+              {plan === 'wedding' ? '💍 Wedding Marketplace' : plan === 'monthly' ? 'Monthly Plan' : 'Yearly Plan'}
+            </strong>
+            {priceText ? ` (${priceText})` : ''}
+          </span>
+          {plan === 'wedding' && (
+            <button
+              type="button"
+              onClick={() => setPlan('monthly')}
+              className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
+            >
+              × Deselect Wedding Plan
+            </button>
+          )}
+        </div>
 
         {busy && (
           <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-950" role="status" aria-live="polite">
@@ -400,16 +469,21 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
             <button
               type="button"
               onClick={() => {
-                setPlan('wedding');
-                fileInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (plan === 'wedding') {
+                  setPlan('monthly');
+                } else {
+                  setPlan('wedding');
+                  fileInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
               }}
+              aria-pressed={plan === 'wedding'}
               className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
                 plan === 'wedding'
                   ? 'bg-rose-700 text-white ring-2 ring-rose-300'
                   : 'border border-rose-300 bg-white text-rose-900 hover:bg-rose-100'
               }`}
             >
-              {plan === 'wedding' ? '✓ Selected Wedding Plan Above' : 'Select Wedding Plan to Pay'}
+              {plan === 'wedding' ? '✓ Selected — Click to Deselect' : 'Select Wedding Plan to Pay'}
             </button>
           </div>
         </div>

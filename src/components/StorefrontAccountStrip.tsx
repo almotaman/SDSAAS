@@ -1,13 +1,25 @@
 'use client';
 
 import { Heart, Sparkles } from 'lucide-react';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useCallback, useState } from 'react';
 import CustomerAuthBar from '@/components/CustomerAuthBar';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { readSavedUiLang, type UiLang } from '@/lib/storefrontI18n';
 
 export default function StorefrontAccountStrip() {
+  const router = useRouter();
   const [lang] = useState<UiLang>(() => (typeof window !== 'undefined' ? readSavedUiLang() : 'ar'));
   const isAr = lang === 'ar';
+
+  const syncPage = useCallback(() => {
+    router.refresh();
+  }, [router]);
+
+  useZahyaLiveSync({
+    tables: ['providers', 'platform_settings'],
+    onSync: syncPage,
+  });
 
   return (
     <div

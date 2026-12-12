@@ -1,7 +1,8 @@
 ﻿'use client';
 import { Check } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { Account } from 'appwrite';
 import {
   LivePhoneFeedback,
@@ -20,9 +21,18 @@ export default function SignupPage() {
   const [password, setPassword] = useState('');
   const [whatsappNumber, setWhatsappNumber] = useState('');
   const [pricing, setPricing] = useState<{ monthlyPriceText?: string; annualPriceText?: string; annualBadgeText?: string } | null>(null);
-  useEffect(() => {
+  const loadPricing = useCallback(() => {
     void fetch('/api/platform-settings', { cache: 'no-store' }).then((r) => r.json()).then(setPricing).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    loadPricing();
+  }, [loadPricing]);
+
+  useZahyaLiveSync({
+    tables: ['platform_settings'],
+    onSync: loadPricing,
+  });
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);

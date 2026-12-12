@@ -23,6 +23,7 @@ import CustomerAuthBar from '@/components/CustomerAuthBar';
 import { EmptyStateTransition, HoldToConfirmButton } from '@/components/MotionPrimitives';
 import WeddingQuickBookModal, { type WeddingQuickBookResult } from '@/components/WeddingQuickBookModal';
 import { formatCurrency, formatConfiguredServiceAllPrices } from '@/lib/currencyPricing';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { buildPaymentShareWhatsappUrl } from '@/lib/paymentShare';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
@@ -227,6 +228,40 @@ export default function WeddingPlatformApp({
       active = false;
     };
   }, [loadWorkspaceByRef]);
+
+  const refreshWeddingLive = useCallback(async () => {
+    try {
+      const res = await fetch('/api/wedding/catalog', { cache: 'no-store' });
+      if (res.ok) {
+        const cat = (await res.json()) as {
+          providers?: CatalogProvider[];
+          servicesByProvider?: Record<string, Service[]>;
+          recommendations?: CatalogRecommendation[];
+        };
+        setProviders(cat.providers ?? []);
+        setServicesByProvider(cat.servicesByProvider ?? {});
+        setRecommendations(cat.recommendations ?? []);
+      }
+      if (workspace?.workspaceSlug && workspace?.accessToken) {
+        await loadWorkspaceByRef(workspace.workspaceSlug, workspace.accessToken);
+      }
+    } catch {
+      // Keep visible state if offline
+    }
+  }, [loadWorkspaceByRef, workspace?.accessToken, workspace?.workspaceSlug]);
+
+  useZahyaLiveSync({
+    tables: [
+      'wedding_recommendations',
+      'providers',
+      'wedding_workspaces',
+      'wedding_rsvps',
+      'bookings',
+    ],
+    onSync: () => {
+      void refreshWeddingLive();
+    },
+  });
 
   function toggleLang() {
     const next: UiLang = isAr ? 'en' : 'ar';

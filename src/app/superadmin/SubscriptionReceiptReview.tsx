@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Clock3, Eye, LoaderCircle, X } from 'lucide-react';
 import { AdminRequestError, isAdminSessionExpired } from '@/lib/adminClient';
+import { notifyZahyaLiveSync } from '@/lib/liveSync';
 import { superadminFetch, superadminFetchResponse } from '@/lib/superadminClient';
 import {
   canOverrideSubscriptionPayment,
@@ -176,6 +177,7 @@ export default function SubscriptionReceiptReview({
         ? `Receipt rejected for ${payment.providerName}. The decision has been saved.`
         : `Subscription approved for ${payment.providerName}. The plan is active.`);
       onProviderChange?.();
+      notifyZahyaLiveSync(['providers', 'subscription_payments']);
       await refresh();
     } catch (requestError) {
       if ((requestError instanceof AdminRequestError && requestError.status === 401) || isAdminSessionExpired(requestError)) {

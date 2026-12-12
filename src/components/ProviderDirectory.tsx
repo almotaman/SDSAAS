@@ -1,9 +1,10 @@
 'use client';
 
 import { ArrowUpRight, Heart, Store } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import CustomerAuthBar from '@/components/CustomerAuthBar';
 import { CrossfadeContent, EmptyStateTransition, SkeletonBlock } from '@/components/MotionPrimitives';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { BUSINESS_VERTICALS, parseStoreConfig } from '@/lib/storefrontConfig';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import type { Provider } from '@/types/booking';
@@ -17,29 +18,33 @@ export default function ProviderDirectory({
   const [loading, setLoading] = useState(initialProviders === null);
   const [error, setError] = useState('');
 
+  const loadProviders = useCallback(async () => {
+    try {
+      const response = await fetch('/api/providers/', { cache: 'no-store' });
+      const result = (await response.json()) as { providers?: Provider[]; error?: string };
+      if (!response.ok) throw new Error(result.error ?? 'Could not load providers.');
+      setProviders(result.providers ?? []);
+      setError('');
+    } catch (loadError) {
+      if (providers.length === 0) {
+        setError(loadError instanceof Error ? loadError.message : 'Could not load providers.');
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [providers.length]);
+
   useEffect(() => {
     if (initialProviders !== null) return;
-    let cancelled = false;
-    async function loadProviders() {
-      try {
-        const response = await fetch('/api/providers/');
-        const result = (await response.json()) as { providers?: Provider[]; error?: string };
-        if (!response.ok) throw new Error(result.error ?? 'Could not load providers.');
-        if (!cancelled) setProviders(result.providers ?? []);
-      } catch (loadError) {
-        if (!cancelled) {
-          setError(loadError instanceof Error ? loadError.message : 'Could not load providers.');
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
     void loadProviders();
-    return () => {
-      cancelled = true;
-    };
-  }, [initialProviders]);
+  }, [initialProviders, loadProviders]);
+
+  useZahyaLiveSync({
+    tables: ['providers'],
+    onSync: () => {
+      void loadProviders();
+    },
+  });
 
   return (
     <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">

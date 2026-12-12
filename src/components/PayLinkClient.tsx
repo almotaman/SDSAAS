@@ -15,11 +15,12 @@ import {
   Sparkles,
   Upload,
 } from 'lucide-react';
-import { useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
+import { useCallback, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
 import type { BookingProgressStep } from '@/lib/bookingProgress';
 import { postBookingWithProgress, validateClientReceiptFile } from '@/lib/bookingStreamClient';
 import { formatCurrency } from '@/lib/currencyPricing';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
@@ -82,6 +83,34 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
 
   const isAr = lang === 'ar';
   const accentStyle = { '--accent': data.provider.accentColor || '#8b5e68' } as CSSProperties;
+
+  const refreshPayLinkLive = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/pay/${encodeURIComponent(data.shareToken)}`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) return;
+      const latest = (await response.json()) as Partial<PayLinkSnapshot>;
+      setData((prev) => ({
+        ...prev,
+        ...latest,
+        shareToken: prev.shareToken,
+      }));
+      if (latest.depositStatus === 'verified') {
+        setCelebrate(true);
+      }
+    } catch {
+      // Keep current snapshot if offline
+    }
+  }, [data.shareToken]);
+
+  useZahyaLiveSync({
+    tables: ['bookings', 'providers'],
+    onSync: () => {
+      void refreshPayLinkLive();
+    },
+    pollMs: data.depositStatus === 'verified' ? 0 : 10_000,
+  });
 
   function toggleLang() {
     const next: UiLang = isAr ? 'en' : 'ar';

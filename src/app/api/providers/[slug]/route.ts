@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { isValidProviderSlug } from '@/lib/providerSlug';
-import { buildPublicCacheControl, getCachedProviderCatalog } from '@/lib/publicCache';
+import { getCachedProviderCatalog } from '@/lib/publicCache';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET(
   _request: Request,
@@ -17,7 +19,7 @@ export async function GET(
     }
 
     return NextResponse.json(catalog, {
-      headers: { 'Cache-Control': buildPublicCacheControl(60, 300) },
+      headers: { 'Cache-Control': 'no-store, max-age=0' },
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not load this provider.';

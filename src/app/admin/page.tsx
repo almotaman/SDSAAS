@@ -338,6 +338,8 @@ export default function AdminDashboardPage() {
     let active = true;
     let unsubscribe = () => {};
     let unsubscribeProvider = () => {};
+    let unsubscribePayments = () => {};
+    let bc: BroadcastChannel | null = null;
     try {
       const { client, databaseId } = getAppwriteServices();
       unsubscribe = client.subscribe(
@@ -358,8 +360,27 @@ export default function AdminDashboardPage() {
           if (active) void refreshSubscriptionSilently();
         },
       );
+      unsubscribePayments = client.subscribe(
+        Channel.tablesdb(databaseId).table('subscription_payments').row(),
+        () => {
+          if (active) void refreshSubscriptionSilently();
+        },
+      );
     } catch (realtimeError) {
       console.warn('Provider Realtime subscription could not be opened; using subscription polling.', realtimeError);
+    }
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        bc = new BroadcastChannel('zahya-live-sync');
+        bc.onmessage = (event: MessageEvent<{ topics?: unknown }>) => {
+          const topics = Array.isArray(event.data?.topics) ? event.data.topics : [];
+          if (active && (topics.includes('providers') || topics.includes('subscription_payments') || topics.includes('platform_settings'))) {
+            void refreshSubscriptionSilently();
+          }
+        };
+      } catch {
+        bc = null;
+      }
     }
     const intervalId = window.setInterval(() => {
       if (!document.hidden) {
@@ -379,6 +400,8 @@ export default function AdminDashboardPage() {
       active = false;
       unsubscribe();
       unsubscribeProvider();
+      unsubscribePayments();
+      bc?.close();
       window.clearInterval(intervalId);
       window.removeEventListener('focus', refreshWhenVisible);
       document.removeEventListener('visibilitychange', refreshWhenVisible);

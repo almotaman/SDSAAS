@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import { Channel } from 'appwrite';
 import { Bot, CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
 import { AdminRequestError, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
+import { notifyZahyaLiveSync } from '@/lib/liveSync';
 import { superadminFetch } from '@/lib/superadminClient';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { getProviderAccessState } from '@/lib/subscription';
@@ -154,6 +155,7 @@ export default function SuperadminDashboardV2() {
       if (!result.provider) throw new Error('Could not update subscription.');
       setRows((current) => current.map((row) => row.$id === provider.$id ? result.provider! : row));
       setReceiptRefreshSignal((current) => current + 1);
+      notifyZahyaLiveSync(['providers', 'subscription_payments']);
       setToast(`${provider.name}: ${label}`);
       setUpdated(new Date());
       window.setTimeout(() => setToast(''), 3500);

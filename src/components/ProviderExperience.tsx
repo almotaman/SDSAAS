@@ -3,8 +3,9 @@
 import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Globe, Instagram, MessageCircle, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { KeyboardEvent } from 'react';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import {
   EmptyStateTransition,
   ParticleBurstLayer,
@@ -79,6 +80,51 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   useEffect(() => {
     setLang(readSavedUiLang());
   }, []);
+
+  useEffect(() => {
+    if (!initialCatalog) return;
+    setProvider(initialCatalog.provider);
+    setServices(initialCatalog.services ?? []);
+    setSpecialists(initialCatalog.specialists ?? []);
+    setPortfolio(
+      (initialCatalog.portfolio ?? [])
+        .filter((item) => item.imageUrl)
+        .sort((left, right) => Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder),
+    );
+  }, [initialCatalog]);
+
+  const refreshStorefrontSilently = useCallback(async () => {
+    try {
+      const response = await fetch(`/api/providers/${encodeURIComponent(providerSlug)}/`, {
+        cache: 'no-store',
+      });
+      if (!response.ok) return;
+      const result = (await response.json()) as {
+        provider?: Provider;
+        services?: Service[];
+        portfolio?: PortfolioItem[];
+        specialists?: PublicSpecialist[];
+      };
+      if (!result.provider) return;
+      setProvider(result.provider);
+      setServices(result.services ?? []);
+      setSpecialists(result.specialists ?? []);
+      setPortfolio(
+        (result.portfolio ?? [])
+          .filter((item) => item.imageUrl)
+          .sort((left, right) => Number(right.featured) - Number(left.featured) || left.sortOrder - right.sortOrder),
+      );
+    } catch {
+      // Keep last known storefront catalog if offline
+    }
+  }, [providerSlug]);
+
+  useZahyaLiveSync({
+    tables: ['providers', 'platform_settings'],
+    onSync: () => {
+      void refreshStorefrontSilently();
+    },
+  });
 
   function toggleLang() {
     const next: UiLang = lang === 'ar' ? 'en' : 'ar';

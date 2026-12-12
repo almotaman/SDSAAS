@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AdminRequestError, isAdminSessionExpired } from '@/lib/adminClient';
+import { notifyZahyaLiveSync } from '@/lib/liveSync';
 import { superadminFetch } from '@/lib/superadminClient';
 
 type Settings = {
@@ -77,7 +78,8 @@ export default function PlatformSettingsPanel() {
       const saved = await request('PUT', value);
       setValue(saved);
       setInitial(saved);
-      setMessage('Platform settings saved and live across the app.');
+      notifyZahyaLiveSync(['platform_settings', 'providers']);
+      setMessage('Platform settings saved and live across Zahya immediately.');
     } catch (error) {
       if ((error instanceof AdminRequestError && error.status === 401) || isAdminSessionExpired(error)) {
         location.replace('/superadmin/login');

@@ -1,4 +1,4 @@
-import { revalidateTag, unstable_cache } from 'next/cache';
+import { revalidatePath, revalidateTag, unstable_cache } from 'next/cache';
 import {
   findProviderBySlug,
   getProviderCatalog,
@@ -50,6 +50,9 @@ export function revalidateProviderPublicCache(slug?: string): void {
   try {
     revalidateTag(PUBLIC_PROVIDERS_TAG);
     if (slug) revalidateTag(providerSlugTag(slug));
+    revalidatePath('/');
+    revalidatePath('/wedding');
+    if (slug) revalidatePath(`/${slug}`);
   } catch {
     // Revalidation is a no-op outside a Next.js request/server runtime (e.g., unit tests).
   }
@@ -58,6 +61,9 @@ export function revalidateProviderPublicCache(slug?: string): void {
 export function revalidatePlatformSettingsCache(): void {
   try {
     revalidateTag(PLATFORM_SETTINGS_TAG);
+    revalidatePath('/signup');
+    revalidatePath('/admin');
+    revalidatePath('/wedding');
   } catch {
     // Revalidation is a no-op outside a Next.js request/server runtime.
   }
