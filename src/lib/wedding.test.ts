@@ -9,6 +9,8 @@ import {
   isWeddingSubdomainHost,
   normalizeInviteConfig,
   parseWeddingCategories,
+  providerMatchesWeddingStage,
+  resolveProviderWeddingStages,
   sanitizeWorkspaceSlug,
   summarizeWeddingProgress,
 // @ts-expect-error Node strip-types runs TS test imports directly.
@@ -106,4 +108,32 @@ test('summarizes wedding progress, budget paid, and parses categories cleanly', 
   assert.equal(buildPaymentShareUrl('pay_abc123', 'https://wedding.zahya.tech'), 'https://wedding.zahya.tech/pay/pay_abc123');
   assert.equal(buildWeddingInviteUrl('sara-ahmed', 'https://wedding.zahya.tech'), 'https://wedding.zahya.tech/i/sara-ahmed');
   assert.equal(buildWeddingInviteUrl('sara-ahmed', 'https://www.zahya.tech'), 'https://www.zahya.tech/wedding/i/sara-ahmed');
+});
+
+test('resolves and filters provider wedding stages strictly without leaking unrelated categories', () => {
+  const explicitSalon = {
+    weddingCategories: 'beauty,henna',
+    storeConfig: JSON.stringify({ businessType: 'beauty' }),
+  };
+  assert.deepEqual(resolveProviderWeddingStages(explicitSalon), ['beauty', 'henna']);
+  assert.equal(providerMatchesWeddingStage(explicitSalon, 'beauty'), true);
+  assert.equal(providerMatchesWeddingStage(explicitSalon, 'catering'), false);
+  assert.equal(providerMatchesWeddingStage(explicitSalon, 'venue'), false);
+
+  const untaggedBeauty = {
+    weddingCategories: '',
+    storeConfig: JSON.stringify({ businessType: 'beauty' }),
+  };
+  assert.deepEqual(resolveProviderWeddingStages(untaggedBeauty), ['beauty', 'henna', 'attire']);
+  assert.equal(providerMatchesWeddingStage(untaggedBeauty, 'photo'), false);
+  assert.equal(providerMatchesWeddingStage(untaggedBeauty, 'catering'), false);
+  assert.equal(providerMatchesWeddingStage(untaggedBeauty, 'all'), true);
+
+  const untaggedPhoto = {
+    weddingCategories: '',
+    storeConfig: JSON.stringify({ businessType: 'photo' }),
+  };
+  assert.deepEqual(resolveProviderWeddingStages(untaggedPhoto), ['photo']);
+  assert.equal(providerMatchesWeddingStage(untaggedPhoto, 'photo'), true);
+  assert.equal(providerMatchesWeddingStage(untaggedPhoto, 'beauty'), false);
 });

@@ -8,13 +8,17 @@ export type BusinessVertical =
   | 'photo'
   | 'consulting'
   | 'rental'
-  | 'repair';
+  | 'repair'
+  | 'venue'
+  | 'decor'
+  | 'catering';
 
 export type OnSiteFeeMode = 'none' | 'flat' | 'distance_tbd';
 export type ServicePricingMode = 'fixed' | 'starting_from' | 'range';
 
 export interface StoreConfig {
   businessType: BusinessVertical;
+  customCategory?: string;
   onSiteFeeMode: OnSiteFeeMode;
   onSiteFeeAmount: number;
   paymentNote: string;
@@ -183,10 +187,56 @@ export const BUSINESS_VERTICALS: Record<BusinessVertical, VerticalPreset> = {
     starterServiceTitle: 'Standard Service Slot',
     starterServiceDesc: 'Add duration, starting price or range, and vehicle/item questions.',
   },
+  venue: {
+    id: 'venue',
+    emoji: '🏛️',
+    labelAr: 'قاعات ومناسبات',
+    labelEn: 'Venues & Event Spaces',
+    verifiedBadgeAr: 'قاعة موثّقة',
+    verifiedBadgeEn: 'Verified Venue',
+    placeAtAr: 'في القاعة',
+    placeAtEn: 'At Venue',
+    specialistAr: 'منسق القاعة',
+    specialistEn: 'Event Coordinator',
+    categories: ['Full Hall Booking', 'Katb El-Kitab', 'Packages'],
+    starterServiceTitle: 'Full Event Hall Booking',
+    starterServiceDesc: 'Add hall capacity, included tables/lighting, and deposit details.',
+  },
+  decor: {
+    id: 'decor',
+    emoji: '💐',
+    labelAr: 'كوشة وديكور وورد',
+    labelEn: 'Decor, Flowers & Events',
+    verifiedBadgeAr: 'استوديو ديكور موثّق',
+    verifiedBadgeEn: 'Verified Decor Studio',
+    placeAtAr: 'في المعرض',
+    placeAtEn: 'At Showroom',
+    specialistAr: 'مصمم الديكور',
+    specialistEn: 'Event Designer',
+    categories: ['Stage & Kosha', 'Bouquets & Floral', 'Zaffa & Lighting'],
+    starterServiceTitle: 'Bridal Stage & Floral Package',
+    starterServiceDesc: 'Set stage/flower package options, setup hours, and deposit.',
+  },
+  catering: {
+    id: 'catering',
+    emoji: '🎂',
+    labelAr: 'ضيافة وحلويات وتورتة',
+    labelEn: 'Catering & Wedding Cakes',
+    verifiedBadgeAr: 'ضيافة موثّقة',
+    verifiedBadgeEn: 'Verified Caterer',
+    placeAtAr: 'في الفرع',
+    placeAtEn: 'At Location',
+    specialistAr: 'منسق الضيافة',
+    specialistEn: 'Catering Lead',
+    categories: ['Wedding Cakes', 'Buffet Packages', 'Hospitality'],
+    starterServiceTitle: 'Custom Wedding Cake / Buffet',
+    starterServiceDesc: 'Set per-guest or per-tier options, flavors, and delivery note.',
+  },
 };
 
 const DEFAULT_STORE_CONFIG: StoreConfig = {
   businessType: 'general',
+  customCategory: '',
   onSiteFeeMode: 'none',
   onSiteFeeAmount: 0,
   paymentNote: '',
@@ -240,8 +290,10 @@ export function parseStoreConfig(raw: string | undefined | null): StoreConfig {
     const onSiteFeeAmount =
       onSiteFeeMode === 'flat' ? safeNonNegNumber(parsed.onSiteFeeAmount) : 0;
     const paymentNote = sanitizeMultilineText(parsed.paymentNote, 400);
+    const customCategory = sanitizeShortText(parsed.customCategory, 48);
     return {
       businessType,
+      customCategory,
       onSiteFeeMode,
       onSiteFeeAmount,
       paymentNote,
@@ -259,13 +311,96 @@ export function serializeStoreConfig(input: Partial<StoreConfig>): string {
     input.onSiteFeeMode === 'flat' || input.onSiteFeeMode === 'distance_tbd'
       ? input.onSiteFeeMode
       : 'none';
+  const customCategory = sanitizeShortText(input.customCategory, 48);
   const normalized: StoreConfig = {
     businessType,
+    ...(customCategory ? { customCategory } : {}),
     onSiteFeeMode,
     onSiteFeeAmount: onSiteFeeMode === 'flat' ? safeNonNegNumber(input.onSiteFeeAmount) : 0,
     paymentNote: sanitizeMultilineText(input.paymentNote, 400),
   };
   return JSON.stringify(normalized);
+}
+
+export function collectProviderSearchCategories(provider: {
+  storeConfig?: string;
+  serviceCategories?: string | string[];
+}): {
+  vertical: VerticalPreset;
+  customCategory: string;
+  serviceCategoryTags: string[];
+  allCategoryLabels: string[];
+} {
+  const cfg = parseStoreConfig(provider.storeConfig);
+  const vertical = BUSINESS_VERTICALS[cfg.businessType];
+  const customCategory = sanitizeShortText(cfg.customCategory, 48);
+
+  let rawSvcCats: unknown = provider.serviceCategories;
+  if (typeof rawSvcCats === 'string') {
+    try {
+      rawSvcCats = JSON.parse(rawSvcCats);
+    } catch {
+      rawSvcCats = [];
+    }
+  }
+  const serviceCategoryTags = Array.isArray(rawSvcCats)
+    ? rawSvcCats
+        .map((c) => sanitizeShortText(c, 48))
+        .filter(Boolean)
+    : [];
+
+  const allCategoryLabels = Array.from(
+    new Set([
+      ...(customCategory ? [customCategory] : []),
+      ...serviceCategoryTags,
+    ]),
+  );
+
+  return { vertical, customCategory, serviceCategoryTags, allCategoryLabels };
+}
+
+export function matchesDirectoryQuery(
+  provider: Pick<
+    Provider,
+    'name' | 'tagline' | 'studioAddress' | 'storeConfig' | 'serviceCategories' | 'weddingCategories'
+  >,
+  options: {
+    verticalFilter?: BusinessVertical | 'all';
+    customCategoryFilter?: string;
+    query?: string;
+  },
+): boolean {
+  const { vertical, customCategory, allCategoryLabels } = collectProviderSearchCategories(provider);
+
+  if (options.verticalFilter && options.verticalFilter !== 'all') {
+    if (vertical.id !== options.verticalFilter) return false;
+  }
+
+  if (options.customCategoryFilter && options.customCategoryFilter !== 'all') {
+    const target = options.customCategoryFilter.trim().toLowerCase();
+    const matchesTag =
+      customCategory.toLowerCase() === target ||
+      allCategoryLabels.some((tag) => tag.toLowerCase() === target);
+    if (!matchesTag) return false;
+  }
+
+  const q = (options.query ?? '').trim().toLowerCase();
+  if (!q) return true;
+
+  const haystack = [
+    provider.name,
+    provider.tagline,
+    provider.studioAddress,
+    vertical.labelEn,
+    vertical.labelAr,
+    customCategory,
+    ...allCategoryLabels,
+    provider.weddingCategories ?? '',
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  return haystack.includes(q);
 }
 
 export function parseServiceConfig(raw: string | undefined | null): ServiceConfig {

@@ -24,6 +24,7 @@ import { classifyReceiptOutcome } from '@/lib/adminReceipts';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { formatConfiguredDepositPrice, formatConfiguredServiceAllPrices, formatCurrency } from '@/lib/currencyPricing';
+import { notifyZahyaLiveSync } from '@/lib/liveSync';
 import { formatDurationLabel, parseBookingNotes } from '@/lib/multiServiceBooking';
 import {
   BUSINESS_VERTICALS,
@@ -35,6 +36,12 @@ import {
 } from '@/lib/storefrontConfig';
 import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
+import {
+  WEDDING_STAGES,
+  isProviderActiveOnWedding,
+  parseWeddingCategories,
+  type WeddingStageKey,
+} from '@/lib/wedding';
 import type { Booking, BookingStatus, PortfolioItem, Provider, Service } from '@/types/booking';
 import { getProviderAccessState } from '@/lib/subscription';
 
@@ -188,6 +195,10 @@ export default function AdminDashboardPage() {
   const [editingPortfolioId, setEditingPortfolioId] = useState<string | null>(null);
   const [businessName, setBusinessName] = useState('');
   const [storeType, setStoreType] = useState<BusinessVertical>('general');
+  const [customCategory, setCustomCategory] = useState('');
+  const [settingsWeddingTags, setSettingsWeddingTags] = useState<WeddingStageKey[]>([]);
+  const [savingSettingsWedding, setSavingSettingsWedding] = useState(false);
+  const [quickServiceCategoryInput, setQuickServiceCategoryInput] = useState('');
   const [offersHome, setOffersHome] = useState(false);
   const [onSiteFeeMode, setOnSiteFeeMode] = useState<OnSiteFeeMode>('none');
   const [onSiteFeeAmount, setOnSiteFeeAmount] = useState<number>(0);
@@ -418,6 +429,8 @@ export default function AdminDashboardPage() {
     setOffersHome(Boolean(data.provider.offersHomeService));
     const parsedStore = parseStoreConfig(data.provider.storeConfig);
     setStoreType(parsedStore.businessType);
+    setCustomCategory(parsedStore.customCategory ?? '');
+    setSettingsWeddingTags(parseWeddingCategories(data.provider.weddingCategories));
     setOnSiteFeeMode(parsedStore.onSiteFeeMode);
     setOnSiteFeeAmount(parsedStore.onSiteFeeAmount);
     setPaymentNote(parsedStore.paymentNote);
@@ -429,6 +442,7 @@ export default function AdminDashboardPage() {
     data?.provider.is24Hours,
     data?.provider.offersHomeService,
     data?.provider.storeConfig,
+    data?.provider.weddingCategories,
   ]);
 
   useEffect(() => {
@@ -561,8 +575,30 @@ export default function AdminDashboardPage() {
       body: JSON.stringify({ categories, ...change }),
     });
     setData((current) => current ? { ...current, provider: result.provider } : current);
+    notifyZahyaLiveSync('providers');
     setNotice('Saved!');
     await refresh();
+  }
+
+  async function toggleSettingsWeddingStage(tag: WeddingStageKey) {
+    const next = settingsWeddingTags.includes(tag)
+      ? settingsWeddingTags.filter((item) => item !== tag)
+      : [...settingsWeddingTags, tag];
+    setSettingsWeddingTags(next);
+    setSavingSettingsWedding(true);
+    try {
+      const result = await adminFetch<{ provider: Provider }>('/api/admin/provider/', {
+        method: 'PATCH',
+        body: JSON.stringify({ weddingCategories: next.join(',') }),
+      });
+      setData((current) => (current ? { ...current, provider: result.provider } : current));
+      notifyZahyaLiveSync('providers');
+      setNotice(isAr ? 'تم حفظ أقسام الزفاف ✓' : 'Wedding categories saved ✓');
+    } catch (err) {
+      setError(messageOf(err));
+    } finally {
+      setSavingSettingsWedding(false);
+    }
   }
 
   async function addServiceCategory(name: string): Promise<string> {
@@ -735,6 +771,7 @@ export default function AdminDashboardPage() {
       currencyMode: String(formData.get('currencyMode') ?? 'SDG'),
       storeConfig: serializeStoreConfig({
         businessType: storeType,
+        customCategory: customCategory.trim(),
         onSiteFeeMode: offersHome ? onSiteFeeMode : 'none',
         onSiteFeeAmount: offersHome && onSiteFeeMode === 'flat' ? onSiteFeeAmount : 0,
         paymentNote,
@@ -745,6 +782,7 @@ export default function AdminDashboardPage() {
     try {
       const result = await adminFetch<{ provider: Provider }>('/api/admin/provider/', { method: 'PATCH', body: JSON.stringify(body) });
       setData((current) => current ? { ...current, provider: result.provider } : current);
+      notifyZahyaLiveSync('providers');
       setNotice('Saved!');
       setSettingsSaveState('saved');
       settingsSavedTimeout.current = window.setTimeout(() => setSettingsSaveState('idle'), 3000);
@@ -1285,6 +1323,111 @@ export default function AdminDashboardPage() {
                       ? `تطبيق الأقسام المقترحة لـ "${BUSINESS_VERTICALS[storeType].labelAr}"`
                       : `Apply starter categories for "${BUSINESS_VERTICALS[storeType].labelEn}"`}
                   </button>
+
+                  <div className="mt-4 grid gap-4 rounded-2xl border border-stone-200 bg-stone-50/70 p-4 sm:grid-cols-2">
+                    <div>
+                      <label className="block text-xs font-bold text-stone-800">
+                        {isAr ? 'تصنيف مخصص لمتجرك في دليل زاهية (اختياري)' : 'Custom Storefront Category Label (optional)'}
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={48}
+                        value={customCategory}
+                        onChange={(e) => setCustomCategory(e.target.value)}
+                        placeholder={isAr ? 'مثلاً: رسم حنة، كوشة، عبايات، ميكب عروس…' : 'e.g. Henna Artist, Bridal Boutique, Bakery…'}
+                        className="field-input mt-1.5 bg-white"
+                      />
+                      <p className="mt-1 text-[11px] text-stone-500">
+                        {isAr
+                          ? 'يظهر كتصنيف إضافي لمتجرك ويقدر العملاء يبحثوا عنه في سوق زاهية.'
+                          : 'Appears on your marketplace card and lets customers find you by category search.'}
+                      </p>
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-bold text-stone-800">
+                        {isAr ? 'أقسام خدماتك الحالية (+ إضافة قسم سريع)' : 'Service Categories (+ Quick Add)'}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {serviceCategories.map((cat) => (
+                          <span key={cat} className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-stone-700">
+                            {categoryLabel(cat)}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="mt-2 flex gap-2">
+                        <input
+                          type="text"
+                          maxLength={64}
+                          value={quickServiceCategoryInput}
+                          onChange={(e) => setQuickServiceCategoryInput(e.target.value)}
+                          placeholder={isAr ? 'أضف قسم خدمة جديد…' : 'New service category…'}
+                          className="field-input min-w-0 flex-1 bg-white py-2 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const val = quickServiceCategoryInput.trim();
+                            if (!val) return;
+                            void addServiceCategory(val)
+                              .then(() => setQuickServiceCategoryInput(''))
+                              .catch((err) => setError(messageOf(err)));
+                          }}
+                          className="rounded-xl bg-ink px-3.5 py-2 text-xs font-bold text-white"
+                        >
+                          {isAr ? '+ إضافة' : '+ Add'}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 rounded-2xl border border-rose-200/80 bg-rose-50/50 p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-bold text-stone-900">
+                          {isAr ? '💍 أقسام منصة الزفاف (Wedding Categories)' : '💍 Wedding Marketplace Categories'}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-stone-600">
+                          {isProviderActiveOnWedding(data.provider)
+                            ? isAr
+                              ? 'اختر الأقسام التي يظهر فيها متجرك في منصة الزفاف — الحفظ فوري!'
+                              : 'Choose which Wedding sections showcase your business — saves immediately!'
+                            : isAr
+                              ? 'احفظ أقسامك المفضلة الآن، ثم فعّل إضافة الزفاف من تبويب (Plan & Billing) للظهور للجمهور.'
+                              : 'Pre-select your categories now, then enable the Wedding Add-on in Plan & Billing to go live.'}
+                        </p>
+                      </div>
+                      {!isProviderActiveOnWedding(data.provider) && (
+                        <button
+                          type="button"
+                          onClick={() => setTab('billing')}
+                          className="rounded-full bg-rose-700 px-3 py-1.5 text-[11px] font-bold text-white"
+                        >
+                          {isAr ? 'تفعيل باقة الزفاف' : 'Activate Wedding Add-on'}
+                        </button>
+                      )}
+                    </div>
+                    <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      {WEDDING_STAGES.filter((s) => s.key !== 'invites').map((st) => {
+                        const selected = settingsWeddingTags.includes(st.key);
+                        return (
+                          <button
+                            key={st.key}
+                            type="button"
+                            disabled={savingSettingsWedding}
+                            onClick={() => void toggleSettingsWeddingStage(st.key)}
+                            className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                              selected
+                                ? 'bg-[#271d1a] text-white shadow-sm'
+                                : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                            }`}
+                          >
+                            {st.emoji} {isAr ? st.labelAr : st.labelEn}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                 </div>
                 <div className="mt-4 grid gap-4 sm:grid-cols-2">
                   <label className="text-sm font-bold text-stone-700">Shop currency<select name="currencyMode" defaultValue={data.provider.currencyMode ?? 'BOTH'} className="field-input mt-2"><option value="SDG">SDG</option><option value="EGP">EGP</option><option value="BOTH">Both EGP and SDG</option></select></label>

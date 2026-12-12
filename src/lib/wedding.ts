@@ -126,7 +126,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Venue & Contract',
     tipAr: 'احجز قاعة الفرح وموعد عقد القران بدري لتضمن اليوم المناسب',
     tipEn: 'Reserve your hall and Nikah date early to lock your preferred day',
-    matchingVerticals: ['venue', 'general'],
+    matchingVerticals: ['venue'],
   },
   {
     key: 'beauty',
@@ -135,7 +135,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Bridal Glam & Hair',
     tipAr: 'احجزي بروفة الميكب وتسريحة العروس ومصفف شعر العريس',
     tipEn: 'Book bridal makeup trial, hair styling, and groom grooming',
-    matchingVerticals: ['beauty_salon', 'barber'],
+    matchingVerticals: ['beauty', 'barber'],
   },
   {
     key: 'henna',
@@ -144,7 +144,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Henna, Jirtig & Dukhhan',
     tipAr: 'رتّبي جلسات الدخان ورسم الحنة وتجهيزات يوم الجرتق',
     tipEn: 'Schedule henna artist, traditional Jirtig setup & bridal prep',
-    matchingVerticals: ['beauty_salon', 'general', 'rental'],
+    matchingVerticals: ['beauty', 'rental'],
   },
   {
     key: 'photo',
@@ -153,7 +153,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Photo & Video',
     tipAr: 'اختار مصور الفوتوسيشن وتغطية يوم الزفاف والحنة',
     tipEn: 'Book photography & highlight film for ceremony and henna night',
-    matchingVerticals: ['photography'],
+    matchingVerticals: ['photo'],
   },
   {
     key: 'attire',
@@ -162,7 +162,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Dress & Groom Suit',
     tipAr: 'اختيار وتجهيز فستان الزفاف والطرحة وبدلة العريس والبروفة',
     tipEn: 'Choose bridal gown, veil, groom suit & final alterations',
-    matchingVerticals: ['rental', 'beauty_salon'],
+    matchingVerticals: ['rental', 'beauty'],
   },
   {
     key: 'decor',
@@ -171,7 +171,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Decor, Flowers & Zaffa',
     tipAr: 'تنسيق الكوشة، بوكيه العروس، الإضاءة، وفرقة الزفة',
     tipEn: 'Coordinate stage floral styling, bouquet, lighting & Zaffa band',
-    matchingVerticals: ['general', 'rental'],
+    matchingVerticals: ['decor', 'rental'],
   },
   {
     key: 'catering',
@@ -180,7 +180,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Cake & Catering',
     tipAr: 'تأكيد تورتة الزفاف وبوفيه الضيافة والمشروبات',
     tipEn: 'Confirm tiered wedding cake, buffet catering & refreshments',
-    matchingVerticals: ['general'],
+    matchingVerticals: ['catering'],
   },
   {
     key: 'invites',
@@ -189,7 +189,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Animated E-Invite',
     tipAr: 'صمّم دعوة زفافك المتحركة برابط خاص وشاركها مع الضيوف مع RSVP مباشر',
     tipEn: 'Customize your animated digital invite link with live guest RSVP',
-    matchingVerticals: ['general'],
+    matchingVerticals: [],
   },
   {
     key: 'honeymoon',
@@ -198,7 +198,7 @@ export const WEDDING_STAGES: WeddingStageMeta[] = [
     labelEn: 'Honeymoon & Final Check',
     tipAr: 'ترتيب الحجوزات والشنط وتأكيد كل دفعات العربون قبل الفرح',
     tipEn: 'Confirm bookings, packing, and remaining deposit payments',
-    matchingVerticals: ['general', 'clinic'],
+    matchingVerticals: ['clinic', 'consulting'],
   },
 ];
 
@@ -274,6 +274,46 @@ export function parseWeddingCategories(raw?: string): WeddingStageKey[] {
     .split(',')
     .map((v) => v.trim() as WeddingStageKey)
     .filter((v) => WEDDING_STAGES.some((stage) => stage.key === v));
+}
+
+function extractBusinessTypeFromStoreConfig(raw?: string | null): string {
+  if (!raw?.trim()) return 'general';
+  try {
+    const parsed = JSON.parse(raw) as { businessType?: unknown };
+    return typeof parsed.businessType === 'string' && parsed.businessType.trim()
+      ? parsed.businessType.trim()
+      : 'general';
+  } catch {
+    return 'general';
+  }
+}
+
+export function resolveProviderWeddingStages(
+  provider: Pick<Provider, 'weddingCategories' | 'storeConfig'> & {
+    weddingStageTags?: WeddingStageKey[];
+  },
+): WeddingStageKey[] {
+  const explicit =
+    provider.weddingStageTags && provider.weddingStageTags.length > 0
+      ? provider.weddingStageTags
+      : parseWeddingCategories(provider.weddingCategories);
+  if (explicit.length > 0) return explicit;
+
+  const businessType = extractBusinessTypeFromStoreConfig(provider.storeConfig);
+  const matched = WEDDING_STAGES.filter((stage) =>
+    stage.matchingVerticals.includes(businessType),
+  ).map((stage) => stage.key);
+  return matched.length > 0 ? matched : ['general'];
+}
+
+export function providerMatchesWeddingStage(
+  provider: Pick<Provider, 'weddingCategories' | 'storeConfig'> & {
+    weddingStageTags?: WeddingStageKey[];
+  },
+  stageFilter: WeddingStageKey | 'all',
+): boolean {
+  if (stageFilter === 'all') return true;
+  return resolveProviderWeddingStages(provider).includes(stageFilter);
 }
 
 export function shiftIsoDate(baseDate: string, deltaDays: number): string {

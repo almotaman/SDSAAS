@@ -14,7 +14,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
-import { useZahyaLiveSync } from '@/lib/liveSync';
+import { notifyZahyaLiveSync, useZahyaLiveSync } from '@/lib/liveSync';
 import { getProviderAccessState } from '@/lib/subscription';
 import {
   composeSubscriptionPlan,
@@ -288,6 +288,7 @@ export default function AdminBillingV2({
         body: JSON.stringify({ weddingCategories: next.join(',') }),
       });
       onUpdated(res.provider);
+      notifyZahyaLiveSync('providers');
       setTagMsg('تم حفظ أقسام الزفاف · Wedding categories saved');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not update wedding categories.');

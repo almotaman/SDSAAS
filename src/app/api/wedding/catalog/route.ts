@@ -10,6 +10,7 @@ import { sanitizePublicProvider } from '@/lib/providerPublic';
 import {
   isProviderActiveOnWedding,
   parseWeddingCategories,
+  resolveProviderWeddingStages,
   type WeddingRecommendation,
 } from '@/lib/wedding';
 import type { Provider, Service } from '@/types/booking';
@@ -53,9 +54,11 @@ export async function GET() {
 
     const enrichedProviders = weddingProviders.map((provider) => {
       const safe = sanitizePublicProvider(provider);
+      const explicitTags = parseWeddingCategories(provider.weddingCategories);
       return {
         ...safe,
-        weddingStageTags: parseWeddingCategories(provider.weddingCategories),
+        weddingStageTags: resolveProviderWeddingStages(provider),
+        hasExplicitWeddingTags: explicitTags.length > 0,
         servicesCount: (servicesByProvider[provider.$id] ?? []).length,
       };
     });

@@ -205,6 +205,7 @@ export async function listActiveProviders(): Promise<Provider[]> {
         'offersHomeService',
         'isActive',
         'storeConfig',
+        'serviceCategories',
         'weddingListed',
         'weddingPlanExpiresAt',
         'weddingPlanStatus',

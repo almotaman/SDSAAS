@@ -1,6 +1,8 @@
 'use client';
 
 import {
+  ArrowLeft,
+  ArrowRight,
   Calendar,
   Check,
   Clock3,
@@ -8,14 +10,17 @@ import {
   ExternalLink,
   Heart,
   Link2,
+  MapPin,
   MessageCircle,
   Plus,
+  Search,
   Share2,
   Sparkles,
   Store,
   Trash2,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
@@ -23,12 +28,13 @@ import CustomerAuthBar from '@/components/CustomerAuthBar';
 import type { CustomerAccountProfile } from '@/lib/customerClient';
 import { EmptyStateTransition, HoldToConfirmButton } from '@/components/MotionPrimitives';
 import type { BookingApiResponse } from '@/lib/bookingStreamClient';
+import { resolveProviderCategories } from '@/lib/categories';
 import { formatConfiguredDepositPrice, formatConfiguredServicePrice, formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
 import { useZahyaLiveSync } from '@/lib/liveSync';
 import { formatDurationLabel, type PublicSpecialist } from '@/lib/multiServiceBooking';
 import { buildPaymentShareWhatsappUrl } from '@/lib/paymentShare';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
-import { parseServiceConfig } from '@/lib/storefrontConfig';
+import { BUSINESS_VERTICALS, parseServiceConfig, parseStoreConfig } from '@/lib/storefrontConfig';
 import { getStorefrontCopy, localizedCategory, readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
 
 const BookingDrawer = dynamic(() => import('@/components/BookingDrawer'), { ssr: false });
@@ -37,7 +43,8 @@ import {
   WEDDING_TEMPLATE_META,
   buildWeddingInviteUrl,
   normalizeInviteConfig,
-  parseWeddingCategories,
+  providerMatchesWeddingStage,
+  resolveProviderWeddingStages,
   summarizeWeddingProgress,
   type WeddingCalendarEvent,
   type WeddingInviteConfig,
@@ -122,6 +129,9 @@ export default function WeddingPlatformApp({
   // UI Navigation & Filters
   const [tab, setTab] = useState<ActiveTab>('journey');
   const [stageFilter, setStageFilter] = useState<WeddingStageKey | 'all'>('all');
+  const [providerSearchQuery, setProviderSearchQuery] = useState('');
+  const [selectedStudioId, setSelectedStudioId] = useState<string | null>(null);
+  const [studioCategoryFilter, setStudioCategoryFilter] = useState<string>('__all__');
   const [saving, setSaving] = useState(false);
   const [saveToast, setSaveToast] = useState('');
   const [copiedId, setCopiedId] = useState('');
@@ -555,18 +565,51 @@ export default function WeddingPlatformApp({
     [stageFilter, tasks],
   );
 
+  const stageProviderCounts = useMemo(() => {
+    const counts = new Map<WeddingStageKey, number>();
+    for (const st of WEDDING_STAGES) {
+      counts.set(st.key, providers.filter((p) => providerMatchesWeddingStage(p, st.key)).length);
+    }
+    return counts;
+  }, [providers]);
+
   const visibleProviders = useMemo(() => {
-    if (stageFilter === 'all') return providers;
+    const q = providerSearchQuery.trim().toLowerCase();
     return providers.filter((p) => {
-      const tags = p.weddingStageTags ?? parseWeddingCategories(p.weddingCategories);
-      return tags.length === 0 || tags.includes(stageFilter);
+      if (!providerMatchesWeddingStage(p, stageFilter)) return false;
+      if (!q) return true;
+      const provServices = servicesByProvider[p.$id] ?? [];
+      const cfg = parseStoreConfig(p.storeConfig);
+      const vertical = BUSINESS_VERTICALS[cfg.businessType];
+      const haystack = [
+        p.name,
+        p.tagline,
+        p.studioAddress,
+        cfg.customCategory ?? '',
+        vertical.labelAr,
+        vertical.labelEn,
+        ...provServices.map((s) => `${s.title} ${s.category} ${s.description ?? ''}`),
+      ]
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
     });
-  }, [providers, stageFilter]);
+  }, [providers, providerSearchQuery, servicesByProvider, stageFilter]);
+
+  const activeStudio = useMemo(
+    () => (selectedStudioId ? providers.find((p) => p.$id === selectedStudioId) ?? null : null),
+    [providers, selectedStudioId],
+  );
 
   const visibleRecommendations = useMemo(() => {
-    if (stageFilter === 'all') return recommendations;
-    return recommendations.filter((r) => r.stageKey === stageFilter);
-  }, [recommendations, stageFilter]);
+    const q = providerSearchQuery.trim().toLowerCase();
+    return recommendations.filter((r) => {
+      if (stageFilter !== 'all' && r.stageKey !== stageFilter) return false;
+      if (!q) return true;
+      const text = `${r.titleAr} ${r.titleEn} ${r.descriptionAr} ${r.descriptionEn} ${r.providerName ?? ''} ${r.serviceTitle ?? ''}`.toLowerCase();
+      return text.includes(q);
+    });
+  }, [providerSearchQuery, recommendations, stageFilter]);
 
   const origin =
     typeof window !== 'undefined' ? window.location.origin : 'https://wedding.zahya.tech';
@@ -881,29 +924,51 @@ export default function WeddingPlatformApp({
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setStageFilter('all')}
+                  onClick={() => {
+                    setStageFilter('all');
+                    setSelectedStudioId(null);
+                  }}
                   className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
                     stageFilter === 'all'
-                      ? 'bg-rose-700 text-white'
+                      ? 'bg-rose-700 text-white shadow-sm'
                       : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
                   {isAr ? 'كل المراحل' : 'All Stages'}
+                  {tab === 'services' ? ` (${providers.length})` : ''}
                 </button>
-                {WEDDING_STAGES.map((stage) => (
-                  <button
-                    key={stage.key}
-                    type="button"
-                    onClick={() => setStageFilter(stage.key)}
-                    className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
-                      stageFilter === stage.key
-                        ? 'bg-rose-700 text-white'
-                        : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
-                    }`}
-                  >
-                    {stage.emoji} {isAr ? stage.labelAr : stage.labelEn}
-                  </button>
-                ))}
+                {WEDDING_STAGES.map((stage) => {
+                  const stageCount = stageProviderCounts.get(stage.key) ?? 0;
+                  return (
+                    <button
+                      key={stage.key}
+                      type="button"
+                      onClick={() => {
+                        setStageFilter(stage.key);
+                        setSelectedStudioId(null);
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                        stageFilter === stage.key
+                          ? 'bg-rose-700 text-white shadow-sm'
+                          : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                      }`}
+                    >
+                      <span>{stage.emoji}</span>
+                      <span>{isAr ? stage.labelAr : stage.labelEn}</span>
+                      {tab === 'services' && stageCount > 0 && (
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                            stageFilter === stage.key
+                              ? 'bg-white/25 text-white'
+                              : 'bg-rose-100 text-rose-800'
+                          }`}
+                        >
+                          {stageCount}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
               </div>
             )}
 
@@ -1165,42 +1230,73 @@ export default function WeddingPlatformApp({
                       {isAr ? '🌟 ترشيحات زاهية المختارة لفرحك' : '🌟 Curated Zahya Wedding Picks'}
                     </h3>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                      {visibleRecommendations.map((rec) => (
-                        <article
-                          key={rec.$id}
-                          className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-sm"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-950">
-                              {rec.badge || (isAr ? 'ترشيح مميز' : 'Featured Pick')}
-                            </span>
-                            {rec.providerName && (
-                              <span className="text-xs font-bold text-stone-600">{rec.providerName}</span>
-                            )}
-                          </div>
-                          <h4 className="mt-2 font-display text-lg font-bold text-stone-900">
-                            {isAr ? rec.titleAr : rec.titleEn || rec.titleAr}
-                          </h4>
-                          <p className="mt-1 text-xs leading-5 text-stone-600">
-                            {isAr ? rec.descriptionAr : rec.descriptionEn || rec.descriptionAr}
-                          </p>
-                          {rec.providerSlug && (
-                            <a
-                              href={`/${encodeURIComponent(rec.providerSlug)}/${rec.serviceId ? `services/${encodeURIComponent(rec.serviceId)}` : ''}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="mt-3 inline-flex items-center gap-1 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-bold text-white"
-                            >
-                              {isAr ? 'عرض والحجز الآن' : 'Explore & Book'} <ExternalLink size={11} />
-                            </a>
-                          )}
-                        </article>
-                      ))}
+                      {visibleRecommendations.map((rec) => {
+                        const recProv = rec.providerId
+                          ? providers.find((p) => p.$id === rec.providerId)
+                          : undefined;
+                        const recSvc =
+                          recProv && rec.serviceId
+                            ? (servicesByProvider[recProv.$id] ?? []).find(
+                                (s) => s.$id === rec.serviceId,
+                              )
+                            : undefined;
+
+                        return (
+                          <article
+                            key={rec.$id}
+                            className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-sm"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-950">
+                                {rec.badge || (isAr ? 'ترشيح مميز' : 'Featured Pick')}
+                              </span>
+                              {rec.providerName && (
+                                <span className="text-xs font-bold text-stone-600">{rec.providerName}</span>
+                              )}
+                            </div>
+                            <h4 className="mt-2 font-display text-lg font-bold text-stone-900">
+                              {isAr ? rec.titleAr : rec.titleEn || rec.titleAr}
+                            </h4>
+                            <p className="mt-1 text-xs leading-5 text-stone-600">
+                              {isAr ? rec.descriptionAr : rec.descriptionEn || rec.descriptionAr}
+                            </p>
+                            {recProv && recSvc ? (
+                              <button
+                                type="button"
+                                onClick={() => openZahyaBookingDrawer(recProv, [recSvc])}
+                                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#271d1a] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-800"
+                              >
+                                {isAr ? 'احجز الآن' : 'Book Pick'}
+                              </button>
+                            ) : recProv ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedStudioId(recProv.$id);
+                                  setStudioCategoryFilter('__all__');
+                                }}
+                                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#271d1a] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-800"
+                              >
+                                {isAr ? 'عرض الخدمات والحجز' : 'View Studio Services'}
+                              </button>
+                            ) : rec.providerSlug ? (
+                              <a
+                                href={`/${encodeURIComponent(rec.providerSlug)}/${rec.serviceId ? `services/${encodeURIComponent(rec.serviceId)}` : ''}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="mt-3 inline-flex items-center gap-1 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-bold text-white"
+                              >
+                                {isAr ? 'عرض والحجز الآن' : 'Explore & Book'} <ExternalLink size={11} />
+                              </a>
+                            ) : null}
+                          </article>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-display text-2xl font-bold text-stone-900">
                       {isAr ? '💍 مقدمي خدمات الزفاف المعتمدين' : '💍 Approved Wedding Providers'}
@@ -1212,227 +1308,481 @@ export default function WeddingPlatformApp({
                     </span>
                   </div>
 
-                  <EmptyStateTransition
-                    isEmpty={visibleProviders.length === 0}
-                    emptyContent={
-                      <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center">
-                        <p className="font-display text-xl font-bold text-stone-800">
-                          {isAr
-                            ? 'لا يوجد مزودو خدمات مفعلون لهذه المرحلة حالياً'
-                            : 'No providers listed in this wedding category yet'}
+                  {/* Search bar across Wedding Studios & Services */}
+                  <div className="flex flex-wrap items-center gap-2 rounded-3xl border border-stone-200/80 bg-white p-3 shadow-sm">
+                    <div className="relative min-w-[200px] flex-1">
+                      <Search
+                        size={15}
+                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-stone-400 ${
+                          isAr ? 'right-3.5' : 'left-3.5'
+                        }`}
+                      />
+                      <input
+                        type="search"
+                        value={providerSearchQuery}
+                        onChange={(e) => setProviderSearchQuery(e.target.value)}
+                        placeholder={
+                          isAr
+                            ? 'ابحثي باسم الاستوديو أو الخدمة أو المدينة…'
+                            : 'Search studios, services, or city…'
+                        }
+                        className={`w-full rounded-full border border-stone-200 bg-stone-50 py-2 text-sm outline-none focus:border-rose-700 focus:bg-white ${
+                          isAr ? 'pl-9 pr-10' : 'pl-10 pr-9'
+                        }`}
+                      />
+                      {providerSearchQuery && (
+                        <button
+                          type="button"
+                          onClick={() => setProviderSearchQuery('')}
+                          aria-label="Clear search"
+                          className={`absolute top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 ${
+                            isAr ? 'left-3' : 'right-3'
+                          }`}
+                        >
+                          <X size={15} />
+                        </button>
+                      )}
+                    </div>
+                    {stageFilter !== 'all' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStageFilter('all');
+                          setSelectedStudioId(null);
+                        }}
+                        className="rounded-full bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100"
+                      >
+                        {isAr ? 'عرض كل الأقسام' : 'Show All Categories'}
+                      </button>
+                    )}
+                  </div>
+
+                  {stageFilter === 'invites' && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-200 bg-gradient-to-r from-rose-50 to-amber-50 p-5">
+                      <div>
+                        <p className="font-display text-xl font-bold text-stone-900">
+                          {isAr ? '💌 صمّم دعوتك الإلكترونية المتحركة مجاناً الآن' : '💌 Design Your Animated E-Invite Now'}
                         </p>
-                        <p className="mt-1 text-xs text-stone-500">
+                        <p className="mt-0.5 text-xs text-stone-600">
                           {isAr
-                            ? 'أصحاب الصالونات والقاعات والمصورين يقدروا يفعلوا إضافة الزفاف من لوحة التحكم ليظهروا هنا!'
-                            : 'Businesses can enable the Wedding Add-on from /admin -> Plan to appear here!'}
+                            ? 'أداة الدعوة الإلكترونية جاهزة ومضمنة داخل منصتك مع تأكيد حضور الضيوف RSVP.'
+                            : 'Your animated invitation builder & guest RSVP tracker is ready inside the E-Invite tab.'}
                         </p>
                       </div>
-                    }
-                  >
-                    <div className="space-y-6">
-                      {visibleProviders.map((prov) => {
-                        const provServices = servicesByProvider[prov.$id] ?? [];
-                        const provT = getStorefrontCopy(lang, prov.storeConfig);
-                        const selectedForProv = selectedServiceIdsByProvider[prov.$id] ?? [];
-                        const selectedServiceObjects = provServices.filter((s) =>
-                          selectedForProv.includes(s.$id),
-                        );
+                      <button
+                        type="button"
+                        onClick={() => setTab('invite')}
+                        className="rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-800"
+                      >
+                        {isAr ? 'افتح محرر الدعوة ←' : 'Open E-Invite Studio →'}
+                      </button>
+                    </div>
+                  )}
 
-                        return (
-                          <article
-                            key={prov.$id}
-                            className="rounded-[2.2rem] border border-stone-200 bg-white p-5 shadow-sm sm:p-6"
-                          >
-                            {/* Studio Header */}
-                            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 pb-4">
-                              <div className="flex items-center gap-3.5">
-                                <span
-                                  className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full text-xl font-bold text-white shadow-sm"
-                                  style={{ backgroundColor: prov.accentColor || '#8b5e68' }}
+                  {activeStudio ? (
+                    (() => {
+                      const prov = activeStudio;
+                      const allStudioServices = servicesByProvider[prov.$id] ?? [];
+                      const studioCategories = resolveProviderCategories(prov, allStudioServices);
+                      const provT = getStorefrontCopy(lang, prov.storeConfig);
+                      const selectedForProv = selectedServiceIdsByProvider[prov.$id] ?? [];
+                      const selectedServiceObjects = allStudioServices.filter((s) =>
+                        selectedForProv.includes(s.$id),
+                      );
+                      const studioQuery = providerSearchQuery.trim().toLowerCase();
+                      const filteredStudioServices = allStudioServices.filter((svc) => {
+                        if (studioCategoryFilter !== '__all__' && svc.category !== studioCategoryFilter) {
+                          return false;
+                        }
+                        if (
+                          studioQuery &&
+                          !`${svc.title} ${svc.category} ${svc.description ?? ''}`
+                            .toLowerCase()
+                            .includes(studioQuery) &&
+                          !prov.name.toLowerCase().includes(studioQuery)
+                        ) {
+                          return false;
+                        }
+                        return true;
+                      });
+                      const BackIcon = isAr ? ArrowRight : ArrowLeft;
+
+                      return (
+                        <article className="rounded-[2.2rem] border border-stone-200 bg-white p-5 shadow-md sm:p-6">
+                          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedStudioId(null);
+                                setStudioCategoryFilter('__all__');
+                              }}
+                              className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3.5 py-1.5 text-xs font-bold text-stone-800 hover:bg-stone-100"
+                            >
+                              <BackIcon size={14} />
+                              {isAr ? 'العودة لكل المتاجر' : 'All Wedding Studios'}
+                            </button>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {selectedServiceObjects.length > 0 && (
+                                <button
+                                  type="button"
+                                  onClick={() => openZahyaBookingDrawer(prov, selectedServiceObjects)}
+                                  className="inline-flex items-center gap-1.5 rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-800"
                                 >
-                                  {prov.logoUrl ? (
-                                    <img
-                                      src={getOptimizedStorageImageUrl(prov.logoUrl, { width: 256 })}
-                                      alt={prov.name}
-                                      className="h-full w-full object-cover"
-                                    />
-                                  ) : (
-                                    prov.name.slice(0, 1)
-                                  )}
-                                </span>
-                                <div>
-                                  <h4 className="font-display text-2xl font-bold text-stone-900">
-                                    {prov.name}
-                                  </h4>
-                                  <p className="text-xs text-stone-600">{prov.tagline || prov.studioAddress}</p>
+                                  {isAr
+                                    ? `احجز المحدد (${selectedServiceObjects.length})`
+                                    : `Book Selected (${selectedServiceObjects.length})`}
+                                </button>
+                              )}
+                              <a
+                                href={`/${encodeURIComponent(prov.slug)}/`}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                              >
+                                {isAr ? 'زيارة صفحة المتجر الكاملة' : 'Full Studio Store'}
+                                <ExternalLink size={12} />
+                              </a>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-3.5">
+                            <span
+                              className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full text-xl font-bold text-white shadow-sm"
+                              style={{ backgroundColor: prov.accentColor || '#8b5e68' }}
+                            >
+                              {prov.logoUrl ? (
+                                <img
+                                  src={getOptimizedStorageImageUrl(prov.logoUrl, { width: 256 })}
+                                  alt={prov.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                prov.name.slice(0, 1)
+                              )}
+                            </span>
+                            <div>
+                              <h4 className="font-display text-2xl font-bold text-stone-900">
+                                {prov.name}
+                              </h4>
+                              <p className="text-xs text-stone-600">{prov.tagline || prov.studioAddress}</p>
+                              {prov.studioAddress && (
+                                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-stone-500">
+                                  <MapPin size={11} /> {prov.studioAddress}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          {studioCategories.length > 0 && allStudioServices.length > 0 && (
+                            <div className="mt-4 flex flex-wrap gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setStudioCategoryFilter('__all__')}
+                                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                                  studioCategoryFilter === '__all__'
+                                    ? 'bg-[#271d1a] text-white'
+                                    : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                                }`}
+                              >
+                                {isAr ? 'كل خدمات المتجر' : 'All Services'} ({allStudioServices.length})
+                              </button>
+                              {studioCategories.map((cat) => (
+                                <button
+                                  key={cat}
+                                  type="button"
+                                  onClick={() => setStudioCategoryFilter(cat)}
+                                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                                    studioCategoryFilter === cat
+                                      ? 'bg-[#271d1a] text-white'
+                                      : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
+                                  }`}
+                                >
+                                  {localizedCategory(cat, lang)}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {filteredStudioServices.length === 0 ? (
+                            <div className="mt-5 rounded-2xl bg-stone-50 p-6 text-center text-xs text-stone-500">
+                              {isAr ? 'لا توجد خدمات مطابقة في هذا القسم.' : 'No services match this category filter.'}
+                            </div>
+                          ) : (
+                            <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                              {filteredStudioServices.map((svc) => {
+                                const isSelected = selectedForProv.includes(svc.$id);
+                                const svcCfg = parseServiceConfig(svc.serviceConfig);
+                                const priceLabel =
+                                  formatConfiguredServicePrice(prov, svc, undefined, provT.startingFromWord) ||
+                                  servicePriceLines(prov, svc)
+                                    .map((x) => formatCurrency(x.amount, x.currency))
+                                    .join(' / ');
+
+                                return (
+                                  <article
+                                    key={svc.$id}
+                                    onClick={() => toggleWeddingServiceSelection(prov.$id, svc.$id)}
+                                    className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none ${
+                                      isSelected
+                                        ? 'border-rose-700 bg-rose-50/15 ring-2 ring-rose-700 shadow-md'
+                                        : 'border-stone-200/80 hover:border-stone-300'
+                                    }`}
+                                  >
+                                    <div className="relative aspect-[1.2/1] bg-stone-100">
+                                      {svc.imageUrl ? (
+                                        <img
+                                          src={getOptimizedStorageImageUrl(svc.imageUrl, { width: 700 })}
+                                          alt={svc.title}
+                                          loading="lazy"
+                                          decoding="async"
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        <div className="grid h-full place-items-center text-xs font-bold text-stone-500">
+                                          {localizedCategory(svc.category, lang)}
+                                        </div>
+                                      )}
+                                      <span
+                                        aria-hidden="true"
+                                        className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
+                                          isSelected
+                                            ? 'border-rose-700 bg-rose-700 text-white'
+                                            : 'border-white/80 bg-white/90 text-transparent'
+                                        }`}
+                                      >
+                                        <Check size={15} />
+                                      </span>
+                                    </div>
+
+                                    <div className="px-4 pt-4">
+                                      <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">
+                                        {localizedCategory(svc.category, lang)}
+                                      </p>
+                                      <h5 className="mt-1.5 font-display text-xl font-bold text-stone-900">
+                                        {svc.title}
+                                      </h5>
+                                      {svc.description && (
+                                        <p className="mt-1.5 line-clamp-2 min-h-10 whitespace-pre-line text-xs leading-5 text-stone-600">
+                                          {svc.description}
+                                        </p>
+                                      )}
+                                      {(svcCfg.variants.length > 0 ||
+                                        svcCfg.addons.length > 0 ||
+                                        svcCfg.rentalReturnNote ||
+                                        svcCfg.collateralRequired ||
+                                        svcCfg.prepChecklist ||
+                                        svcCfg.intakeQuestions.length > 0) && (
+                                        <div className="mt-2 flex flex-wrap gap-1 text-[10px] font-semibold">
+                                          {svcCfg.variants.length + svcCfg.addons.length > 0 && (
+                                            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                              🎛️ {svcCfg.variants.length + svcCfg.addons.length}{' '}
+                                              {provT.optionsAvailableBadge}
+                                            </span>
+                                          )}
+                                          {svcCfg.unitLabel && (
+                                            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                              / {svcCfg.unitLabel}
+                                            </span>
+                                          )}
+                                          {(svcCfg.prepChecklist ||
+                                            svcCfg.rentalReturnNote ||
+                                            svcCfg.collateralRequired ||
+                                            svcCfg.intakeQuestions.length > 0) && (
+                                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
+                                              🔔 {provT.hasNoticesBadge}
+                                            </span>
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <div className="px-4 pb-4">
+                                      <div className="mt-3 space-y-1 text-xs text-stone-600">
+                                        <p className="flex items-center gap-1.5">
+                                          <Clock3 size={13} /> {formatDurationLabel(svc.durationMinutes)}{' '}
+                                          {provT.slotDurationSuffix}
+                                        </p>
+                                        <p>
+                                          {provT.depositLabel}:{' '}
+                                          <span className="font-semibold text-stone-900">
+                                            {formatConfiguredDepositPrice(prov, svc)}
+                                          </span>
+                                        </p>
+                                      </div>
+
+                                      <div
+                                        className="mt-4 flex items-center justify-between gap-2 border-t border-stone-100 pt-3"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <span className="text-xs font-bold text-stone-900">{priceLabel}</span>
+                                        <div className="flex items-center gap-1.5">
+                                          <a
+                                            href={`/${encodeURIComponent(prov.slug)}/services/${encodeURIComponent(svc.$id)}/`}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                                          >
+                                            {provT.details}
+                                          </a>
+                                          <button
+                                            type="button"
+                                            onClick={() => openZahyaBookingDrawer(prov, [svc])}
+                                            className="rounded-full bg-[#271d1a] px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-800"
+                                          >
+                                            {isAr ? 'احجز الآن' : 'Book'}
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </article>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </article>
+                      );
+                    })()
+                  ) : (
+                    <EmptyStateTransition
+                      isEmpty={visibleProviders.length === 0}
+                      emptyContent={
+                        <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center">
+                          <p className="font-display text-xl font-bold text-stone-800">
+                            {isAr
+                              ? 'لا يوجد مزودو خدمات مطابقون لهذا القسم أو البحث حالياً'
+                              : 'No wedding providers match this category or search yet'}
+                          </p>
+                          <p className="mt-1 text-xs text-stone-500">
+                            {isAr
+                              ? 'يمكن لأصحاب الصالونات والقاعات والمصورين اختيار أقسامهم وتفعيل إضافة الزفاف من لوحة التحكم.'
+                              : 'Businesses can choose their wedding categories and enable the Wedding Add-on in Admin -> Settings / Billing.'}
+                          </p>
+                        </div>
+                      }
+                    >
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                        {visibleProviders.map((prov) => {
+                          const provServices = servicesByProvider[prov.$id] ?? [];
+                          const cfg = parseStoreConfig(prov.storeConfig);
+                          const vertical = BUSINESS_VERTICALS[cfg.businessType];
+                          const stageKeys = resolveProviderWeddingStages(prov);
+                          const stageLabels = stageKeys
+                            .map((k) => WEDDING_STAGES.find((s) => s.key === k))
+                            .filter(Boolean)
+                            .slice(0, 3);
+                          const samplePrices = provServices
+                            .flatMap((s) => servicePriceLines(prov, s))
+                            .filter((x) => x.amount > 0);
+                          const minPrice =
+                            samplePrices.length > 0
+                              ? samplePrices.reduce((min, cur) => (cur.amount < min.amount ? cur : min))
+                              : null;
+
+                          return (
+                            <article
+                              key={prov.$id}
+                              onClick={() => {
+                                setSelectedStudioId(prov.$id);
+                                setStudioCategoryFilter('__all__');
+                              }}
+                              className="group flex cursor-pointer flex-col justify-between rounded-[2rem] border border-stone-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-lg"
+                            >
+                              <div>
+                                <div className="flex items-start justify-between gap-3">
+                                  <div className="flex min-w-0 items-center gap-3.5">
+                                    <span
+                                      className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full text-lg font-bold text-white shadow-sm"
+                                      style={{ backgroundColor: prov.accentColor || '#8b5e68' }}
+                                    >
+                                      {prov.logoUrl ? (
+                                        <img
+                                          src={getOptimizedStorageImageUrl(prov.logoUrl, { width: 256 })}
+                                          alt={prov.name}
+                                          className="h-full w-full object-cover"
+                                        />
+                                      ) : (
+                                        prov.name.slice(0, 1)
+                                      )}
+                                    </span>
+                                    <div className="min-w-0">
+                                      <p className="truncate text-[10px] font-bold uppercase tracking-wider text-rose-700">
+                                        {vertical.emoji}{' '}
+                                        {cfg.customCategory || (isAr ? vertical.labelAr : vertical.labelEn)}
+                                      </p>
+                                      <h4 className="truncate font-display text-xl font-bold text-stone-900">
+                                        {prov.name}
+                                      </h4>
+                                    </div>
+                                  </div>
+                                  <span className="shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700">
+                                    {provServices.length} {isAr ? 'خدمات' : 'svc'}
+                                  </span>
+                                </div>
+
+                                <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-xs leading-5 text-stone-600">
+                                  {prov.tagline || prov.studioAddress || (isAr ? 'خدمات احترافية للعروسين' : 'Curated wedding services')}
+                                </p>
+
+                                {stageLabels.length > 0 && (
+                                  <div className="mt-3 flex flex-wrap gap-1">
+                                    {stageLabels.map((st) => (
+                                      <span
+                                        key={st!.key}
+                                        className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-800"
+                                      >
+                                        {st!.emoji} {isAr ? st!.labelAr : st!.labelEn}
+                                      </span>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+
+                              <div className="mt-4 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
+                                <div className="text-[11px] text-stone-500">
                                   {prov.studioAddress && (
-                                    <p className="mt-0.5 text-[11px] text-stone-500">{prov.studioAddress}</p>
+                                    <p className="flex items-center gap-1 truncate max-w-[140px]">
+                                      <MapPin size={11} /> {prov.studioAddress}
+                                    </p>
+                                  )}
+                                  {minPrice && (
+                                    <p className="font-bold text-stone-800">
+                                      {isAr ? 'تبدأ من' : 'From'} {formatCurrency(minPrice.amount, minPrice.currency)}
+                                    </p>
                                   )}
                                 </div>
-                              </div>
 
-                              <div className="flex flex-wrap items-center gap-2">
-                                {selectedServiceObjects.length > 0 && (
+                                <div
+                                  className="flex items-center gap-1.5"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  <a
+                                    href={`/${encodeURIComponent(prov.slug)}/`}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    title={isAr ? 'صفحة المتجر الكاملة' : 'Full Store'}
+                                    className="grid h-9 w-9 place-items-center rounded-full border border-stone-200 text-stone-600 hover:bg-stone-50"
+                                  >
+                                    <ExternalLink size={13} />
+                                  </a>
                                   <button
                                     type="button"
-                                    onClick={() => openZahyaBookingDrawer(prov, selectedServiceObjects)}
-                                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-800"
+                                    onClick={() => {
+                                      setSelectedStudioId(prov.$id);
+                                      setStudioCategoryFilter('__all__');
+                                    }}
+                                    className="rounded-full bg-[#271d1a] px-4 py-2 text-xs font-bold text-white transition group-hover:bg-rose-700"
                                   >
-                                    {isAr
-                                      ? `احجز المحدد (${selectedServiceObjects.length})`
-                                      : `Book Selected (${selectedServiceObjects.length})`}
+                                    {isAr ? 'عرض الخدمات والحجز' : 'View & Book'}
                                   </button>
-                                )}
-                                <a
-                                  href={`/${encodeURIComponent(prov.slug)}/`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
-                                >
-                                  {isAr ? 'زيارة صفحة المتجر الكاملة' : 'Full Studio Store'}
-                                  <ExternalLink size={12} />
-                                </a>
+                                </div>
                               </div>
-                            </div>
-
-                            {/* Exact Regular Zahya Service Cards (with Photos, Options, Notices, Deposits) */}
-                            {provServices.length > 0 && (
-                              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                                {provServices.map((svc) => {
-                                  const isSelected = selectedForProv.includes(svc.$id);
-                                  const svcCfg = parseServiceConfig(svc.serviceConfig);
-                                  const priceLabel =
-                                    formatConfiguredServicePrice(prov, svc, undefined, provT.startingFromWord) ||
-                                    servicePriceLines(prov, svc)
-                                      .map((x) => formatCurrency(x.amount, x.currency))
-                                      .join(' / ');
-
-                                  return (
-                                    <article
-                                      key={svc.$id}
-                                      onClick={() => toggleWeddingServiceSelection(prov.$id, svc.$id)}
-                                      className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none ${
-                                        isSelected
-                                          ? 'border-rose-700 bg-rose-50/15 ring-2 ring-rose-700 shadow-md'
-                                          : 'border-stone-200/80 hover:border-stone-300'
-                                      }`}
-                                    >
-                                      <div className="relative aspect-[1.2/1] bg-stone-100">
-                                        {svc.imageUrl ? (
-                                          <img
-                                            src={getOptimizedStorageImageUrl(svc.imageUrl, { width: 700 })}
-                                            alt={svc.title}
-                                            loading="lazy"
-                                            decoding="async"
-                                            className="h-full w-full object-cover"
-                                          />
-                                        ) : (
-                                          <div className="grid h-full place-items-center text-xs font-bold text-stone-500">
-                                            {localizedCategory(svc.category, lang)}
-                                          </div>
-                                        )}
-                                        <span
-                                          aria-hidden="true"
-                                          className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
-                                            isSelected
-                                              ? 'border-rose-700 bg-rose-700 text-white'
-                                              : 'border-white/80 bg-white/90 text-transparent'
-                                          }`}
-                                        >
-                                          <Check size={15} />
-                                        </span>
-                                      </div>
-
-                                      <div className="px-4 pt-4">
-                                        <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">
-                                          {localizedCategory(svc.category, lang)}
-                                        </p>
-                                        <h5 className="mt-1.5 font-display text-xl font-bold text-stone-900">
-                                          {svc.title}
-                                        </h5>
-                                        {svc.description && (
-                                          <p className="mt-1.5 line-clamp-2 min-h-10 whitespace-pre-line text-xs leading-5 text-stone-600">
-                                            {svc.description}
-                                          </p>
-                                        )}
-                                        {(svcCfg.variants.length > 0 ||
-                                          svcCfg.addons.length > 0 ||
-                                          svcCfg.rentalReturnNote ||
-                                          svcCfg.collateralRequired ||
-                                          svcCfg.prepChecklist ||
-                                          svcCfg.intakeQuestions.length > 0) && (
-                                          <div className="mt-2 flex flex-wrap gap-1 text-[10px] font-semibold">
-                                            {svcCfg.variants.length + svcCfg.addons.length > 0 && (
-                                              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
-                                                🎛️ {svcCfg.variants.length + svcCfg.addons.length}{' '}
-                                                {provT.optionsAvailableBadge}
-                                              </span>
-                                            )}
-                                            {svcCfg.unitLabel && (
-                                              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
-                                                / {svcCfg.unitLabel}
-                                              </span>
-                                            )}
-                                            {(svcCfg.prepChecklist ||
-                                              svcCfg.rentalReturnNote ||
-                                              svcCfg.collateralRequired ||
-                                              svcCfg.intakeQuestions.length > 0) && (
-                                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
-                                                🔔 {provT.hasNoticesBadge}
-                                              </span>
-                                            )}
-                                          </div>
-                                        )}
-                                      </div>
-
-                                      <div className="px-4 pb-4">
-                                        <div className="mt-3 space-y-1 text-xs text-stone-600">
-                                          <p className="flex items-center gap-1.5">
-                                            <Clock3 size={13} /> {formatDurationLabel(svc.durationMinutes)}{' '}
-                                            {provT.slotDurationSuffix}
-                                          </p>
-                                          <p>
-                                            {provT.depositLabel}:{' '}
-                                            <span className="font-semibold text-stone-900">
-                                              {formatConfiguredDepositPrice(prov, svc)}
-                                            </span>
-                                          </p>
-                                        </div>
-
-                                        <div
-                                          className="mt-4 flex items-center justify-between gap-2 border-t border-stone-100 pt-3"
-                                          onClick={(e) => e.stopPropagation()}
-                                        >
-                                          <span className="text-xs font-bold text-stone-900">{priceLabel}</span>
-                                          <div className="flex items-center gap-1.5">
-                                            <a
-                                              href={`/${encodeURIComponent(prov.slug)}/services/${encodeURIComponent(svc.$id)}/`}
-                                              target="_blank"
-                                              rel="noreferrer"
-                                              className="rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
-                                            >
-                                              {provT.details}
-                                            </a>
-                                            <button
-                                              type="button"
-                                              onClick={() => openZahyaBookingDrawer(prov, [svc])}
-                                              className="rounded-full bg-[#271d1a] px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-800"
-                                            >
-                                              {isAr ? 'احجز الآن' : 'Book'}
-                                            </button>
-                                          </div>
-                                        </div>
-                                      </div>
-                                    </article>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </EmptyStateTransition>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    </EmptyStateTransition>
+                  )}
                 </div>
               </section>
             )}
