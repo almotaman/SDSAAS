@@ -68,6 +68,13 @@ interface BookingDrawerProps {
   open: boolean;
   onClose: () => void;
   onRemoveService?: (serviceId: string) => void;
+  weddingWorkspace?: {
+    workspaceId: string;
+    workspaceSlug: string;
+    accessToken: string;
+    defaultClientName?: string;
+  };
+  onBookingSuccess?: (result: BookingApiResponse) => void;
 }
 
 interface BookingConfirmation extends Omit<BookingApiResponse, 'bookingDate'> {
@@ -95,6 +102,8 @@ export default function BookingDrawer({
   open,
   onClose,
   onRemoveService,
+  weddingWorkspace,
+  onBookingSuccess,
 }: BookingDrawerProps) {
   const t = getStorefrontCopy(lang, provider.storeConfig);
   const storeCfg = useMemo(() => parseStoreConfig(provider.storeConfig), [provider.storeConfig]);
@@ -130,7 +139,8 @@ export default function BookingDrawer({
   const [bookingHasReceipt, setBookingHasReceipt] = useState(false);
   const [submissionUncertain, setSubmissionUncertain] = useState(false);
   const [replacementUncertain, setReplacementUncertain] = useState(false);
-  const [clientNameInput, setClientNameInput] = useState('');
+  const [preferGroomPayLink, setPreferGroomPayLink] = useState(false);
+  const [clientNameInput, setClientNameInput] = useState(() => weddingWorkspace?.defaultClientName ?? '');
   const [clientWhatsappInput, setClientWhatsappInput] = useState('');
   const { bursts, triggerBurst } = useParticleBurst();
   const confirmBadgeRef = useRef<HTMLDivElement | null>(null);
@@ -318,12 +328,29 @@ export default function BookingDrawer({
         clientAddress: locationMode === 'home' ? clientAddress : undefined,
         clientName,
       });
+      if (weddingWorkspace && result.bookingId && result.receiptAccessToken) {
+        await fetch(`/api/wedding/workspaces/${encodeURIComponent(weddingWorkspace.workspaceSlug)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-wedding-token': weddingWorkspace.accessToken,
+          },
+          body: JSON.stringify({
+            attachBooking: {
+              bookingId: result.bookingId,
+              receiptAccessToken: result.receiptAccessToken,
+            },
+          }),
+        }).catch(() => {});
+      }
       if (result.bookingId && result.receiptAccessToken) {
         void claimBookingToCustomerAccount({
           bookingId: result.bookingId,
           receiptAccessToken: result.receiptAccessToken,
+          ...(weddingWorkspace ? { weddingWorkspaceId: weddingWorkspace.workspaceId } : {}),
         });
       }
+      onBookingSuccess?.(result);
     } catch (submitError) {
       if (submitError instanceof BookingRequestError && submitError.uncertain) setSubmissionUncertain(true);
       setError(getErrorMessage(submitError));
@@ -1056,10 +1083,37 @@ export default function BookingDrawer({
               </fieldset>
 
               {quote.depositRequired > 0 && (
-                <div>
-                  <label htmlFor="booking-receipt" className="field-label flex items-center gap-2"><Upload size={14} /> {t.receiptOptionalLabel}</label>
-                  <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
-                  <p className="mt-1.5 text-[10px] text-stone-500">{t.receiptHelpText}</p>
+                <div className="space-y-2.5 rounded-2xl border border-stone-200 bg-white p-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="field-label m-0 flex items-center gap-2"><Upload size={14} /> {t.receiptOptionalLabel}</span>
+                    {weddingWorkspace && (
+                      <button
+                        type="button"
+                        onClick={() => setPreferGroomPayLink((prev) => !prev)}
+                        className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                          preferGroomPayLink
+                            ? 'bg-rose-700 text-white'
+                            : 'border border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100'
+                        }`}
+                      >
+                        {preferGroomPayLink
+                          ? (isRtl ? '✓ الدفع برابط للعريس' : '✓ Groom Pay Link Selected')
+                          : (isRtl ? '💳 أو طلع رابط دفع للعريس' : '💳 Or Use Groom Pay Link')}
+                      </button>
+                    )}
+                  </div>
+                  {preferGroomPayLink ? (
+                    <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-950">
+                      {isRtl
+                        ? 'تمام! اضغط إرسال الحجز وهنجهزلك فوراً رابط دفع مباشر تبعته للعريس يرفع عليه الإيصال.'
+                        : 'Great! Submit to reserve your slot and immediately get a unique Groom Payment Link to share.'}
+                    </p>
+                  ) : (
+                    <>
+                      <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
+                      <p className="text-[10px] text-stone-500">{t.receiptHelpText}</p>
+                    </>
+                  )}
                 </div>
               )}
 
@@ -1096,7 +1150,9 @@ export default function BookingDrawer({
                     ? t.processingBooking
                     : quote.depositRequired === 0
                       ? t.confirmAppointment
-                      : t.sendBookingRequest}
+                      : preferGroomPayLink
+                        ? (isRtl ? 'احجز وطلع رابط الدفع للعريس ✨' : 'Reserve & Generate Groom Pay Link ✨')
+                        : t.sendBookingRequest}
               </button>
             </div>
           </form>

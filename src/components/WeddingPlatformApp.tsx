@@ -3,9 +3,8 @@
 import {
   Calendar,
   Check,
-  CheckCircle2,
+  Clock3,
   Copy,
-  CreditCard,
   ExternalLink,
   Heart,
   Link2,
@@ -18,15 +17,20 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import CustomerAuthBar from '@/components/CustomerAuthBar';
 import { EmptyStateTransition, HoldToConfirmButton } from '@/components/MotionPrimitives';
-import WeddingQuickBookModal, { type WeddingQuickBookResult } from '@/components/WeddingQuickBookModal';
-import { formatCurrency, formatConfiguredServiceAllPrices } from '@/lib/currencyPricing';
+import type { BookingApiResponse } from '@/lib/bookingStreamClient';
+import { formatConfiguredDepositPrice, formatConfiguredServicePrice, formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
 import { useZahyaLiveSync } from '@/lib/liveSync';
+import { formatDurationLabel, type PublicSpecialist } from '@/lib/multiServiceBooking';
 import { buildPaymentShareWhatsappUrl } from '@/lib/paymentShare';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
-import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
+import { parseServiceConfig } from '@/lib/storefrontConfig';
+import { getStorefrontCopy, localizedCategory, readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
+
+const BookingDrawer = dynamic(() => import('@/components/BookingDrawer'), { ssr: false });
 import {
   WEDDING_STAGES,
   WEDDING_TEMPLATE_META,
@@ -110,6 +114,7 @@ export default function WeddingPlatformApp({
   // Catalog (Providers + Superadmin Recommendations)
   const [providers, setProviders] = useState<CatalogProvider[]>([]);
   const [servicesByProvider, setServicesByProvider] = useState<Record<string, Service[]>>({});
+  const [specialistsByProvider, setSpecialistsByProvider] = useState<Record<string, PublicSpecialist[]>>({});
   const [recommendations, setRecommendations] = useState<CatalogRecommendation[]>([]);
 
   // UI Navigation & Filters
@@ -118,7 +123,12 @@ export default function WeddingPlatformApp({
   const [saving, setSaving] = useState(false);
   const [saveToast, setSaveToast] = useState('');
   const [copiedId, setCopiedId] = useState('');
-  const [bookingTarget, setBookingTarget] = useState<{ provider: Provider; service: Service } | null>(null);
+  const [selectedServiceIdsByProvider, setSelectedServiceIdsByProvider] = useState<Record<string, string[]>>({});
+  const [bookingDrawerTarget, setBookingDrawerTarget] = useState<{
+    provider: Provider;
+    services: Service[];
+    specialists: PublicSpecialist[];
+  } | null>(null);
 
   // Onboarding Form State
   const [brideName, setBrideName] = useState('');
@@ -213,11 +223,13 @@ export default function WeddingPlatformApp({
         const cat = (await catalogPromise) as {
           providers?: CatalogProvider[];
           servicesByProvider?: Record<string, Service[]>;
+          specialistsByProvider?: Record<string, PublicSpecialist[]>;
           recommendations?: CatalogRecommendation[];
         };
         if (!active) return;
         setProviders(cat.providers ?? []);
         setServicesByProvider(cat.servicesByProvider ?? {});
+        setSpecialistsByProvider(cat.specialistsByProvider ?? {});
         setRecommendations(cat.recommendations ?? []);
       } finally {
         if (active) setBooting(false);
@@ -236,10 +248,12 @@ export default function WeddingPlatformApp({
         const cat = (await res.json()) as {
           providers?: CatalogProvider[];
           servicesByProvider?: Record<string, Service[]>;
+          specialistsByProvider?: Record<string, PublicSpecialist[]>;
           recommendations?: CatalogRecommendation[];
         };
         setProviders(cat.providers ?? []);
         setServicesByProvider(cat.servicesByProvider ?? {});
+        setSpecialistsByProvider(cat.specialistsByProvider ?? {});
         setRecommendations(cat.recommendations ?? []);
       }
       if (workspace?.workspaceSlug && workspace?.accessToken) {
@@ -433,14 +447,33 @@ export default function WeddingPlatformApp({
     void saveWorkspacePatch({ events: updated });
   }
 
-  function handleBookedFromCatalog(result: WeddingQuickBookResult) {
+  function toggleWeddingServiceSelection(providerId: string, serviceId: string) {
+    setSelectedServiceIdsByProvider((prev) => {
+      const current = prev[providerId] ?? [];
+      const next = current.includes(serviceId)
+        ? current.filter((id) => id !== serviceId)
+        : [...current, serviceId];
+      return { ...prev, [providerId]: next };
+    });
+  }
+
+  function openZahyaBookingDrawer(prov: CatalogProvider, servicesToBook: Service[]) {
+    if (servicesToBook.length === 0) return;
+    setBookingDrawerTarget({
+      provider: prov,
+      services: servicesToBook,
+      specialists: specialistsByProvider[prov.$id] ?? [],
+    });
+  }
+
+  function handleBookedFromDrawer(result: BookingApiResponse) {
     if (workspace) {
       void loadWorkspaceByRef(workspace.workspaceSlug, workspace.accessToken);
     }
     showToast(
       isAr
-        ? `تم ربط حجز ${result.service.title} برابط دفع العريس! 💳`
-        : `${result.service.title} added with Groom Pay Link! 💳`,
+        ? `تم تأكيد / تسجيل طلب الحجز${result.paymentShareToken ? ' مع رابط الدفع للعريس 💳' : ''}!`
+        : `Booking saved${result.paymentShareToken ? ' with Groom Payment Link 💳' : ''}!`,
     );
   }
 
@@ -1116,29 +1149,36 @@ export default function WeddingPlatformApp({
                         </p>
                         <p className="mt-1 text-xs text-stone-500">
                           {isAr
-                            ? 'أصحاب الصالونات والقاعات والمصورين يقدروا يفعلوا خطة الزفاف من لوحة التحكم ليظهروا هنا!'
-                            : 'Businesses can activate the Wedding Provider Plan from /admin -> Billing to appear here!'}
+                            ? 'أصحاب الصالونات والقاعات والمصورين يقدروا يفعلوا إضافة الزفاف من لوحة التحكم ليظهروا هنا!'
+                            : 'Businesses can enable the Wedding Add-on from /admin -> Plan to appear here!'}
                         </p>
                       </div>
                     }
                   >
-                    <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-6">
                       {visibleProviders.map((prov) => {
                         const provServices = servicesByProvider[prov.$id] ?? [];
+                        const provT = getStorefrontCopy(lang, prov.storeConfig);
+                        const selectedForProv = selectedServiceIdsByProvider[prov.$id] ?? [];
+                        const selectedServiceObjects = provServices.filter((s) =>
+                          selectedForProv.includes(s.$id),
+                        );
+
                         return (
                           <article
                             key={prov.$id}
-                            className="rounded-[2rem] border border-stone-200 bg-white p-5 shadow-sm"
+                            className="rounded-[2.2rem] border border-stone-200 bg-white p-5 shadow-sm sm:p-6"
                           >
-                            <div className="flex items-center justify-between gap-3">
-                              <div className="flex items-center gap-3">
+                            {/* Studio Header */}
+                            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-stone-100 pb-4">
+                              <div className="flex items-center gap-3.5">
                                 <span
-                                  className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full text-xl font-bold text-white"
+                                  className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full text-xl font-bold text-white shadow-sm"
                                   style={{ backgroundColor: prov.accentColor || '#8b5e68' }}
                                 >
                                   {prov.logoUrl ? (
                                     <img
-                                      src={getOptimizedStorageImageUrl(prov.logoUrl, { width: 160 })}
+                                      src={getOptimizedStorageImageUrl(prov.logoUrl, { width: 256 })}
                                       alt={prov.name}
                                       className="h-full w-full object-cover"
                                     />
@@ -1147,44 +1187,171 @@ export default function WeddingPlatformApp({
                                   )}
                                 </span>
                                 <div>
-                                  <h4 className="font-display text-xl font-bold text-stone-900">
+                                  <h4 className="font-display text-2xl font-bold text-stone-900">
                                     {prov.name}
                                   </h4>
-                                  <p className="text-xs text-stone-500">{prov.tagline || prov.studioAddress}</p>
+                                  <p className="text-xs text-stone-600">{prov.tagline || prov.studioAddress}</p>
+                                  {prov.studioAddress && (
+                                    <p className="mt-0.5 text-[11px] text-stone-500">{prov.studioAddress}</p>
+                                  )}
                                 </div>
                               </div>
-                              <a
-                                href={`/${encodeURIComponent(prov.slug)}/`}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="rounded-full border border-stone-200 px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
-                              >
-                                {isAr ? 'المتجر' : 'Store'}
-                              </a>
+
+                              <div className="flex flex-wrap items-center gap-2">
+                                {selectedServiceObjects.length > 0 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openZahyaBookingDrawer(prov, selectedServiceObjects)}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-800"
+                                  >
+                                    {isAr
+                                      ? `احجز المحدد (${selectedServiceObjects.length})`
+                                      : `Book Selected (${selectedServiceObjects.length})`}
+                                  </button>
+                                )}
+                                <a
+                                  href={`/${encodeURIComponent(prov.slug)}/`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                                >
+                                  {isAr ? 'زيارة صفحة المتجر الكاملة' : 'Full Studio Store'}
+                                  <ExternalLink size={12} />
+                                </a>
+                              </div>
                             </div>
 
+                            {/* Exact Regular Zahya Service Cards (with Photos, Options, Notices, Deposits) */}
                             {provServices.length > 0 && (
-                              <div className="mt-4 space-y-2 border-t border-stone-100 pt-3">
-                                {provServices.slice(0, 4).map((svc) => (
-                                  <div
-                                    key={svc.$id}
-                                    className="flex items-center justify-between gap-2 rounded-2xl bg-stone-50 p-3"
-                                  >
-                                    <div className="min-w-0">
-                                      <p className="truncate text-xs font-bold text-stone-900">{svc.title}</p>
-                                      <p className="text-[11px] font-semibold text-stone-600">
-                                        {formatConfiguredServiceAllPrices(prov, svc)}
-                                      </p>
-                                    </div>
-                                    <button
-                                      type="button"
-                                      onClick={() => setBookingTarget({ provider: prov, service: svc })}
-                                      className="shrink-0 rounded-full bg-[#271d1a] px-3.5 py-2 text-[11px] font-bold text-white transition hover:bg-rose-800"
+                              <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                                {provServices.map((svc) => {
+                                  const isSelected = selectedForProv.includes(svc.$id);
+                                  const svcCfg = parseServiceConfig(svc.serviceConfig);
+                                  const priceLabel =
+                                    formatConfiguredServicePrice(prov, svc, undefined, provT.startingFromWord) ||
+                                    servicePriceLines(prov, svc)
+                                      .map((x) => formatCurrency(x.amount, x.currency))
+                                      .join(' / ');
+
+                                  return (
+                                    <article
+                                      key={svc.$id}
+                                      onClick={() => toggleWeddingServiceSelection(prov.$id, svc.$id)}
+                                      className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none ${
+                                        isSelected
+                                          ? 'border-rose-700 bg-rose-50/15 ring-2 ring-rose-700 shadow-md'
+                                          : 'border-stone-200/80 hover:border-stone-300'
+                                      }`}
                                     >
-                                      {isAr ? 'احجز + رابط دفع للعريس' : 'Book & Groom Pay Link'}
-                                    </button>
-                                  </div>
-                                ))}
+                                      <div className="relative aspect-[1.2/1] bg-stone-100">
+                                        {svc.imageUrl ? (
+                                          <img
+                                            src={getOptimizedStorageImageUrl(svc.imageUrl, { width: 700 })}
+                                            alt={svc.title}
+                                            loading="lazy"
+                                            decoding="async"
+                                            className="h-full w-full object-cover"
+                                          />
+                                        ) : (
+                                          <div className="grid h-full place-items-center text-xs font-bold text-stone-500">
+                                            {localizedCategory(svc.category, lang)}
+                                          </div>
+                                        )}
+                                        <span
+                                          aria-hidden="true"
+                                          className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
+                                            isSelected
+                                              ? 'border-rose-700 bg-rose-700 text-white'
+                                              : 'border-white/80 bg-white/90 text-transparent'
+                                          }`}
+                                        >
+                                          <Check size={15} />
+                                        </span>
+                                      </div>
+
+                                      <div className="px-4 pt-4">
+                                        <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">
+                                          {localizedCategory(svc.category, lang)}
+                                        </p>
+                                        <h5 className="mt-1.5 font-display text-xl font-bold text-stone-900">
+                                          {svc.title}
+                                        </h5>
+                                        {svc.description && (
+                                          <p className="mt-1.5 line-clamp-2 min-h-10 whitespace-pre-line text-xs leading-5 text-stone-600">
+                                            {svc.description}
+                                          </p>
+                                        )}
+                                        {(svcCfg.variants.length > 0 ||
+                                          svcCfg.addons.length > 0 ||
+                                          svcCfg.rentalReturnNote ||
+                                          svcCfg.collateralRequired ||
+                                          svcCfg.prepChecklist ||
+                                          svcCfg.intakeQuestions.length > 0) && (
+                                          <div className="mt-2 flex flex-wrap gap-1 text-[10px] font-semibold">
+                                            {svcCfg.variants.length + svcCfg.addons.length > 0 && (
+                                              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                                🎛️ {svcCfg.variants.length + svcCfg.addons.length}{' '}
+                                                {provT.optionsAvailableBadge}
+                                              </span>
+                                            )}
+                                            {svcCfg.unitLabel && (
+                                              <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                                / {svcCfg.unitLabel}
+                                              </span>
+                                            )}
+                                            {(svcCfg.prepChecklist ||
+                                              svcCfg.rentalReturnNote ||
+                                              svcCfg.collateralRequired ||
+                                              svcCfg.intakeQuestions.length > 0) && (
+                                              <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
+                                                🔔 {provT.hasNoticesBadge}
+                                              </span>
+                                            )}
+                                          </div>
+                                        )}
+                                      </div>
+
+                                      <div className="px-4 pb-4">
+                                        <div className="mt-3 space-y-1 text-xs text-stone-600">
+                                          <p className="flex items-center gap-1.5">
+                                            <Clock3 size={13} /> {formatDurationLabel(svc.durationMinutes)}{' '}
+                                            {provT.slotDurationSuffix}
+                                          </p>
+                                          <p>
+                                            {provT.depositLabel}:{' '}
+                                            <span className="font-semibold text-stone-900">
+                                              {formatConfiguredDepositPrice(prov, svc)}
+                                            </span>
+                                          </p>
+                                        </div>
+
+                                        <div
+                                          className="mt-4 flex items-center justify-between gap-2 border-t border-stone-100 pt-3"
+                                          onClick={(e) => e.stopPropagation()}
+                                        >
+                                          <span className="text-xs font-bold text-stone-900">{priceLabel}</span>
+                                          <div className="flex items-center gap-1.5">
+                                            <a
+                                              href={`/${encodeURIComponent(prov.slug)}/services/${encodeURIComponent(svc.$id)}/`}
+                                              target="_blank"
+                                              rel="noreferrer"
+                                              className="rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                                            >
+                                              {provT.details}
+                                            </a>
+                                            <button
+                                              type="button"
+                                              onClick={() => openZahyaBookingDrawer(prov, [svc])}
+                                              className="rounded-full bg-[#271d1a] px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-800"
+                                            >
+                                              {isAr ? 'احجز الآن' : 'Book'}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </article>
+                                  );
+                                })}
                               </div>
                             )}
                           </article>
@@ -1604,19 +1771,39 @@ export default function WeddingPlatformApp({
         )}
       </div>
 
-      {bookingTarget && (
-        <WeddingQuickBookModal
-          provider={bookingTarget.provider}
-          service={bookingTarget.service}
-          workspaceId={workspace?.$id}
-          workspaceSlug={workspace?.workspaceSlug}
-          workspaceAccessToken={workspace?.accessToken}
-          defaultClientName={workspace ? `${workspace.brideName} & ${workspace.groomName}` : ''}
-          preferredCurrency={workspace?.currency}
-          lang={lang}
-          onClose={() => setBookingTarget(null)}
-          onBooked={handleBookedFromCatalog}
-        />
+      {bookingDrawerTarget && (
+        <div style={{ ['--accent' as string]: bookingDrawerTarget.provider.accentColor || '#8b5e68' }}>
+          <BookingDrawer
+            key={`${bookingDrawerTarget.provider.$id}-${bookingDrawerTarget.services.map((s) => s.$id).join(',')}`}
+            provider={bookingDrawerTarget.provider}
+            services={bookingDrawerTarget.services}
+            specialists={bookingDrawerTarget.specialists}
+            lang={lang}
+            open
+            onClose={() => setBookingDrawerTarget(null)}
+            onRemoveService={(serviceId) =>
+              setBookingDrawerTarget((cur) =>
+                cur
+                  ? {
+                      ...cur,
+                      services: cur.services.filter((s) => s.$id !== serviceId),
+                    }
+                  : null,
+              )
+            }
+            weddingWorkspace={
+              workspace
+                ? {
+                    workspaceId: workspace.$id,
+                    workspaceSlug: workspace.workspaceSlug,
+                    accessToken: workspace.accessToken,
+                    defaultClientName: `${workspace.brideName} & ${workspace.groomName}`,
+                  }
+                : undefined
+            }
+            onBookingSuccess={handleBookedFromDrawer}
+          />
+        </div>
       )}
     </main>
   );

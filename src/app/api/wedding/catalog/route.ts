@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
 import { Query, type Models } from 'node-appwrite';
-import { getAppwriteServerServices, listActiveProviders, listAllRows } from '@/lib/appwriteServer';
+import {
+  getAppwriteServerServices,
+  listAllRows,
+  listProviderPublicSpecialists,
+} from '@/lib/appwriteServer';
+import type { PublicSpecialist } from '@/lib/multiServiceBooking';
 import { sanitizePublicProvider } from '@/lib/providerPublic';
 import {
   isProviderActiveOnWedding,
   parseWeddingCategories,
   type WeddingRecommendation,
 } from '@/lib/wedding';
-import type { Service } from '@/types/booking';
+import type { Provider, Service } from '@/types/booking';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -16,7 +21,9 @@ export async function GET() {
   try {
     const { tablesDB, databaseId } = getAppwriteServerServices();
     const [allActiveProviders, allServices, recommendations] = await Promise.all([
-      listActiveProviders(),
+      listAllRows<Provider & Models.Row>(tablesDB, databaseId, 'providers', [
+        Query.equal('isActive', true),
+      ]),
       listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
         Query.equal('isActive', true),
       ]),
@@ -36,6 +43,13 @@ export async function GET() {
       servicesByProvider[service.providerId] ??= [];
       servicesByProvider[service.providerId].push(service);
     }
+
+    const specialistsByProvider: Record<string, PublicSpecialist[]> = {};
+    await Promise.all(
+      weddingProviders.map(async (provider) => {
+        specialistsByProvider[provider.$id] = await listProviderPublicSpecialists(provider.$id);
+      }),
+    );
 
     const enrichedProviders = weddingProviders.map((provider) => {
       const safe = sanitizePublicProvider(provider);
@@ -63,6 +77,7 @@ export async function GET() {
       {
         providers: enrichedProviders,
         servicesByProvider,
+        specialistsByProvider,
         recommendations: enrichedRecommendations,
       },
       { headers: { 'Cache-Control': 'no-store, max-age=0' } },
