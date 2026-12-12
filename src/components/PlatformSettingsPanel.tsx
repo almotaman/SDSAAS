@@ -9,6 +9,9 @@ type Settings = {
   monthlyPriceAmount: string;
   annualPriceAmount: string;
   annualBadgeText: string;
+  weddingPlanPriceText: string;
+  weddingPlanPriceAmount: string;
+  autoApproveSubscriptions: boolean;
   defaultTrialDays: number;
   platformInstapay: string;
   platformVodafoneCash: string;
@@ -23,6 +26,9 @@ const blank: Settings = {
   monthlyPriceAmount: '',
   annualPriceAmount: '',
   annualBadgeText: '',
+  weddingPlanPriceText: '',
+  weddingPlanPriceAmount: '',
+  autoApproveSubscriptions: true,
   defaultTrialDays: 14,
   platformInstapay: '',
   platformVodafoneCash: '',
@@ -89,6 +95,8 @@ export default function PlatformSettingsPanel() {
     ['annualPriceText', 'Annual price label'],
     ['annualPriceAmount', 'Annual amount'],
     ['annualBadgeText', 'Annual savings badge'],
+    ['weddingPlanPriceText', 'Wedding plan price label (e.g. 299 EGP / شهر)'],
+    ['weddingPlanPriceAmount', 'Wedding plan numeric amount (for AI verification)'],
     ['platformInstapay', 'InstaPay handle'],
     ['platformVodafoneCash', 'Vodafone Cash'],
     ['platformBankak', 'Bankak'],
@@ -109,6 +117,17 @@ export default function PlatformSettingsPanel() {
         <label className="grid gap-1 text-sm font-semibold">
           Default free trial days
           <input type="number" min={1} max={90} value={value.defaultTrialDays} onChange={(e) => set('defaultTrialDays', Number(e.target.value))} className="rounded-xl border p-3 font-normal" />
+        </label>
+        <label className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-3 text-sm font-semibold sm:col-span-2">
+          <input
+            type="checkbox"
+            checked={value.autoApproveSubscriptions !== false}
+            onChange={(e) => set('autoApproveSubscriptions', e.target.checked)}
+            className="h-4 w-4 accent-stone-900"
+          />
+          <span>
+            Auto-approve valid platform &amp; Wedding Plan receipts with AI (manual approval &amp; override remain available in Superadmin)
+          </span>
         </label>
         <div className="flex gap-3 sm:col-span-2">
           <button disabled={busy} className="rounded-full bg-[#1C1917] px-5 py-3 font-semibold text-white">{busy ? 'Saving…' : 'Save Settings'}</button>

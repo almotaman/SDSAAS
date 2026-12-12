@@ -76,6 +76,7 @@ export async function POST(request: Request) {
         serviceCategories: JSON.stringify(preset.categories),
         storeConfig: serializeStoreConfig({ businessType, onSiteFeeMode: 'none', onSiteFeeAmount: 0, paymentNote: '' }),
         isActive: true,
+        autoApproveDeposits: true,
         subscriptionStatus: 'trialing',
         trialEndsAt: new Date(Date.now() + 14 * 86400000).toISOString(),
       },

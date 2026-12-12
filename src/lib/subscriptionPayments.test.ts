@@ -134,3 +134,25 @@ test('manual plan actions reactivate expired or pending businesses and clear sta
     renewalPlan: '',
   });
 });
+
+test('wedding provider plan actions activate and expire marketplace listing cleanly', () => {
+  const provider = {
+    currentPeriodEnd: undefined,
+    trialEndsAt: undefined,
+    weddingPlanExpiresAt: undefined,
+  };
+
+  assert.deepEqual(buildProviderPlanUpdate(provider, 'wedding_activate', now), {
+    weddingListed: true,
+    weddingPlanStatus: 'active',
+    weddingPlanExpiresAt: '2027-01-08T12:00:00.000Z',
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  });
+
+  assert.deepEqual(buildProviderPlanUpdate(provider, 'wedding_expire', now), {
+    weddingListed: false,
+    weddingPlanStatus: 'expired',
+  });
+});

@@ -1,18 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { AlertCircle, CheckCircle2, Clock3, LoaderCircle, Upload } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Clock3, Heart, LoaderCircle, Upload } from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
 import { getProviderAccessState } from '@/lib/subscription';
+import { WEDDING_STAGES, isProviderActiveOnWedding, parseWeddingCategories, type WeddingStageKey } from '@/lib/wedding';
 import type { Provider } from '@/types/booking';
 
-type Plan = 'monthly' | 'yearly';
+type Plan = 'monthly' | 'yearly' | 'wedding';
 type ProgressStep = 'uploading' | 'verifying' | 'finalizing';
 interface PlatformSettings {
   monthlyPriceText?: string;
   annualPriceText?: string;
   monthlyPriceAmount?: string;
   annualPriceAmount?: string;
+  weddingPlanPriceText?: string;
+  weddingPlanPriceAmount?: string;
+  autoApproveSubscriptions?: boolean;
   platformInstapay?: string;
   platformVodafoneCash?: string;
   platformBankak?: string;
@@ -68,9 +72,36 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [slow, setSlow] = useState(false);
+  const [weddingTags, setWeddingTags] = useState<WeddingStageKey[]>(() =>
+    parseWeddingCategories(provider.weddingCategories),
+  );
+  const [savingTags, setSavingTags] = useState(false);
+  const [tagMsg, setTagMsg] = useState('');
   const fileInput = useRef<HTMLInputElement>(null);
   const paymentsRefreshRunning = useRef(false);
   const access = getProviderAccessState(provider);
+  const weddingActive = isProviderActiveOnWedding(provider);
+
+  async function toggleWeddingStageTag(tag: WeddingStageKey) {
+    const next = weddingTags.includes(tag)
+      ? weddingTags.filter((item) => item !== tag)
+      : [...weddingTags, tag];
+    setWeddingTags(next);
+    setSavingTags(true);
+    setTagMsg('');
+    try {
+      const res = await adminFetch<{ provider: Provider }>('/api/admin/provider', {
+        method: 'PATCH',
+        body: JSON.stringify({ weddingCategories: next.join(',') }),
+      });
+      onUpdated(res.provider);
+      setTagMsg('تم حفظ أقسام الزفاف · Wedding categories saved');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update wedding categories.');
+    } finally {
+      setSavingTags(false);
+    }
+  }
 
   const refreshPayments = useCallback(async () => {
     if (paymentsRefreshRunning.current) return;
@@ -334,13 +365,93 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
         </button>
       </div>
 
+      {/* Wedding Provider Plan & Marketplace Add-On */}
+      <div className="rounded-3xl border border-rose-200 bg-rose-50/50 p-5 space-y-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-800">
+              <Heart size={13} className="fill-rose-600 text-rose-600" />
+              wedding.zahya.tech · باقة منصة الزفاف
+            </p>
+            <h3 className="mt-1 font-display text-xl font-bold text-stone-900">
+              Wedding Marketplace Listing
+            </h3>
+            <p className="mt-1 text-xs leading-5 text-stone-600">
+              تظهر خدماتك للعرسان في منصة الزفاف مع حجوزات وروابط دفع مباشرة للعريس.{' '}
+              ({settings?.weddingPlanPriceText || '299 EGP / شهر'})
+            </p>
+          </div>
+          <div className="flex flex-col items-end gap-1.5">
+            <span
+              className={`rounded-full px-3 py-1 text-xs font-bold ${
+                weddingActive
+                  ? 'bg-emerald-100 text-emerald-900'
+                  : provider.weddingPlanStatus === 'pending_review'
+                    ? 'bg-amber-100 text-amber-900'
+                    : 'bg-stone-200 text-stone-700'
+              }`}
+            >
+              {weddingActive
+                ? `Active through ${provider.weddingPlanExpiresAt ? new Date(provider.weddingPlanExpiresAt).toLocaleDateString() : 'Active'}`
+                : provider.weddingPlanStatus === 'pending_review'
+                  ? 'Pending Review'
+                  : 'Not Listed Yet'}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setPlan('wedding');
+                fileInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              }}
+              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
+                plan === 'wedding'
+                  ? 'bg-rose-700 text-white ring-2 ring-rose-300'
+                  : 'border border-rose-300 bg-white text-rose-900 hover:bg-rose-100'
+              }`}
+            >
+              {plan === 'wedding' ? '✓ Selected Wedding Plan Above' : 'Select Wedding Plan to Pay'}
+            </button>
+          </div>
+        </div>
+
+        <div className="border-t border-rose-200/70 pt-3">
+          <p className="text-xs font-bold text-stone-800">
+            أقسام الزفاف التي تظهر بها خدماتك / Wedding Categories ({savingTags ? 'Saving…' : weddingTags.length}):
+          </p>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            {WEDDING_STAGES.filter((s) => s.key !== 'invites').map((st) => {
+              const active = weddingTags.includes(st.key);
+              return (
+                <button
+                  key={st.key}
+                  type="button"
+                  disabled={savingTags}
+                  onClick={() => void toggleWeddingStageTag(st.key)}
+                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    active
+                      ? 'bg-[#271d1a] text-white'
+                      : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                  }`}
+                >
+                  {st.emoji} {st.labelAr}
+                </button>
+              );
+            })}
+          </div>
+          {tagMsg && <p className="mt-2 text-xs font-semibold text-emerald-800">{tagMsg}</p>}
+        </div>
+      </div>
+
       {historyPayments.length > 0 && (
         <div className="border-t border-stone-200 pt-4">
           <h3 className="font-bold text-stone-900">Previous subscription receipts</h3>
           <ul className="mt-2 space-y-2">
             {historyPayments.map((payment) => (
               <li key={payment.$id} className="flex items-center justify-between gap-3 text-sm text-stone-600">
-                <span>{payment.plan === 'monthly' ? 'Monthly' : 'Yearly'} · {new Date(payment.submittedAt).toLocaleDateString()}</span>
+                <span>
+                  {payment.plan === 'wedding' ? 'Wedding Plan' : payment.plan === 'monthly' ? 'Monthly' : 'Yearly'} ·{' '}
+                  {new Date(payment.submittedAt).toLocaleDateString()}
+                </span>
                 <span className="font-semibold">{payment.status === 'approved' ? 'Approved' : payment.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
               </li>
             ))}

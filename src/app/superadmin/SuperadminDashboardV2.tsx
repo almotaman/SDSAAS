@@ -21,9 +21,10 @@ import type { SuperadminProviderRow } from './ProviderBotsDrawer';
 const SubscriptionReceiptReview = dynamic(() => import('./SubscriptionReceiptReview'), { ssr: false });
 const ProviderBotsDrawer = dynamic(() => import('./ProviderBotsDrawer'), { ssr: false });
 const SuperadminTeamPanel = dynamic(() => import('./SuperadminTeamPanel'), { ssr: false });
+const SuperadminWeddingPanel = dynamic(() => import('@/components/SuperadminWeddingPanel'), { ssr: false });
 
 type Filter = 'all' | 'pending' | 'active' | 'trial' | 'expired';
-type ProviderAction = 'monthly' | 'yearly' | 'trial' | 'expire';
+type ProviderAction = 'monthly' | 'yearly' | 'trial' | 'expire' | 'wedding_activate' | 'wedding_expire';
 
 const STATUS_LABEL: Record<string, string> = {
   active: 'Active',
@@ -273,6 +274,11 @@ export default function SuperadminDashboardV2() {
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-xl font-bold">{provider.name}</h2>
                     <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle}`}>{STATUS_LABEL[status] || status}</span>
+                    {provider.weddingListed && provider.weddingPlanStatus !== 'expired' && (
+                      <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">
+                        💍 Wedding Listed
+                      </span>
+                    )}
                   </div>
                   <p className="mt-2 text-sm text-stone-600">{provider.ownerEmail || 'Owner email unavailable'}</p>
                   <p className="mt-1 text-sm text-stone-600">WhatsApp: {provider.whatsappNumber || 'Not set'}</p>
@@ -293,6 +299,8 @@ export default function SuperadminDashboardV2() {
                   <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'yearly', 'yearly plan activated')} className="rounded-full bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Activate Yearly</button>
                   <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'trial', 'trial extended')} className="rounded-full border border-blue-300 px-4 py-2 text-sm font-bold text-blue-900 disabled:opacity-50">Add 7-Day Trial</button>
                   <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'expire', 'subscription marked expired')} className="rounded-full border border-rose-300 px-4 py-2 text-sm font-bold text-rose-900 disabled:opacity-50">Mark Expired</button>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'wedding_activate', 'wedding listing activated (30d)')} className="rounded-full bg-rose-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Activate Wedding Plan</button>
+                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'wedding_expire', 'wedding listing expired')} className="rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-800 disabled:opacity-50">Expire Wedding</button>
                 </section>
 
                 <section className="flex flex-col items-start gap-2">
@@ -326,6 +334,8 @@ export default function SuperadminDashboardV2() {
         onProviderChange={() => void refresh()}
         refreshSignal={receiptRefreshSignal}
       />
+
+      <SuperadminWeddingPanel />
 
       {whatsAppProvider && (
         <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={`WhatsApp message for ${whatsAppProvider.name}`} onClick={() => setWhatsAppProvider(null)}>

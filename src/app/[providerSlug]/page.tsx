@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import ProviderExperience from '@/components/ProviderExperience';
+import StorefrontAccountStrip from '@/components/StorefrontAccountStrip';
 import { isValidProviderSlug } from '@/lib/providerSlug';
 import { getCachedProviderCatalog } from '@/lib/publicCache';
 
@@ -14,5 +15,10 @@ export default async function BrandPage({
   if (!isValidProviderSlug(providerSlug)) notFound();
   const catalog = await getCachedProviderCatalog(providerSlug);
   if (!catalog) notFound();
-  return <ProviderExperience providerSlug={providerSlug} initialCatalog={catalog} />;
+  return (
+    <>
+      <StorefrontAccountStrip />
+      <ProviderExperience providerSlug={providerSlug} initialCatalog={catalog} />
+    </>
+  );
 }

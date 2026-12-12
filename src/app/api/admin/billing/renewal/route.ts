@@ -10,7 +10,7 @@ import { getPlatformSettings } from '@/lib/platformSettings';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote } from '@/lib/receiptDecision';
 import {
-  extendSubscriptionPeriod,
+  buildSubscriptionApprovalProviderPatch,
   getSubscriptionPlanPrice,
   subscriptionPaymentStatusFor,
   type SubscriptionPlan,
@@ -108,8 +108,8 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     if (!mediaCheck.ok) {
       return NextResponse.json({ error: 'Upload an image receipt up to 8 MB.' }, { status: 400 });
     }
-    if (planValue !== 'monthly' && planValue !== 'yearly') {
-      return NextResponse.json({ error: 'Choose a monthly or yearly plan.' }, { status: 400 });
+    if (planValue !== 'monthly' && planValue !== 'yearly' && planValue !== 'wedding') {
+      return NextResponse.json({ error: 'Choose a monthly, yearly, or wedding plan.' }, { status: 400 });
     }
     const plan = planValue as SubscriptionPlan;
     const submittedAt = new Date().toISOString();
@@ -143,7 +143,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       requireTimestampAfterCreatedAt: false,
     });
 
-    const autoApprove = process.env.PLATFORM_AUTO_APPROVE_SUBSCRIPTIONS === 'true';
+    const autoApprove = settings.autoApproveSubscriptions !== false && process.env.PLATFORM_AUTO_APPROVE_SUBSCRIPTIONS !== 'false';
     const finalStatus = subscriptionPaymentStatusFor(result, autoApprove);
     const storedStatus = autoApprove && finalStatus === 'approved' ? 'processing' : finalStatus;
     phase = 'saving';
@@ -178,7 +178,8 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     let status = finalStatus;
     let periodEnd = '';
     if (finalStatus === 'approved') {
-      periodEnd = extendSubscriptionPeriod(provider.currentPeriodEnd, plan, new Date(), provider.trialEndsAt);
+      const approval = buildSubscriptionApprovalProviderPatch(provider, plan, new Date());
+      periodEnd = approval.activatedPeriodEnd;
       try {
         await commitSubscriptionPaymentReview(payment.$id, {
           status: 'approved',
@@ -186,13 +187,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
           reviewedAt: new Date().toISOString(),
           reviewedBy: 'platform-auto-approval',
           activatedPeriodEnd: periodEnd,
-        }, provider.$id, {
-            subscriptionStatus: 'active',
-            currentPeriodEnd: periodEnd,
-            renewalReceiptUrl: '',
-            renewalSubmittedAt: '',
-            renewalPlan: '',
-        }, { status: payment.status, reviewedAt: payment.reviewedAt });
+        }, provider.$id, approval.providerPatch, { status: payment.status, reviewedAt: payment.reviewedAt });
         updatedProvider = await app.tablesDB.getRow<Provider & Models.Row>(app.databaseId, 'providers', provider.$id);
       } catch {
         const latestPayment = await getSubscriptionPayment(payment.$id).catch(() => null);
@@ -227,15 +222,18 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
         databaseId: app.databaseId,
         tableId: 'providers',
         rowId: provider.$id,
-        data: needsReview ? {
-          renewalReceiptUrl: '',
-          renewalSubmittedAt: submittedAt,
-          renewalPlan: plan,
-        } : {
-          renewalReceiptUrl: '',
-          renewalSubmittedAt: '',
-          renewalPlan: '',
-        },
+        data: needsReview
+          ? {
+              renewalReceiptUrl: '',
+              renewalSubmittedAt: submittedAt,
+              renewalPlan: plan,
+              ...(plan === 'wedding' ? { weddingPlanStatus: 'pending_review' } : {}),
+            }
+          : {
+              renewalReceiptUrl: '',
+              renewalSubmittedAt: '',
+              renewalPlan: '',
+            },
       });
       await updateSubscriptionPayment(payment.$id, {
         userMessage: publicStatusMessage(result, status),

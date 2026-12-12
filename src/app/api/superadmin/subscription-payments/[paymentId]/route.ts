@@ -5,8 +5,8 @@ import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import {
+  buildSubscriptionApprovalProviderPatch,
   canOverrideSubscriptionPayment,
-  extendSubscriptionPeriod,
   isSubscriptionPaymentReviewable,
 } from '@/lib/subscriptionPayments';
 import {
@@ -46,12 +46,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       if (body.action === 'override' && overrideReason.length < 4) {
         return NextResponse.json({ error: 'Enter a clear reason of at least four characters for this override.' }, { status: 400 });
       }
-      const currentPeriodEnd = extendSubscriptionPeriod(provider.currentPeriodEnd, payment.plan, new Date(), provider.trialEndsAt);
+      const approval = buildSubscriptionApprovalProviderPatch(provider, payment.plan, new Date());
+      const currentPeriodEnd = approval.activatedPeriodEnd;
       await commitSubscriptionPaymentReview(payment.$id, {
         status: 'approved',
         userMessage: body.action === 'override'
-          ? 'Your subscription receipt was reviewed and approved. Your plan is active now.'
-          : 'Your subscription receipt was approved. Your plan is active now.',
+          ? 'Your receipt was reviewed and approved. Your plan is active now.'
+          : 'Your receipt was approved. Your plan is active now.',
         rejectionReason: '',
         ...(body.action === 'override' ? {
           aiNote: `${payment.aiNote}\nManual override by superadmin: ${overrideReason}`.slice(-1000),
@@ -59,13 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
         reviewedAt,
         reviewedBy: body.action === 'override' ? 'superadmin-override' : 'superadmin',
         activatedPeriodEnd: currentPeriodEnd,
-      }, provider.$id, {
-        subscriptionStatus: 'active',
-        currentPeriodEnd,
-        renewalReceiptUrl: '',
-        renewalSubmittedAt: '',
-        renewalPlan: '',
-      }, { status: payment.status, reviewedAt: payment.reviewedAt });
+      }, provider.$id, approval.providerPatch, { status: payment.status, reviewedAt: payment.reviewedAt });
       revalidateProviderPublicCache(provider.slug);
       return NextResponse.json({
         ok: true,
@@ -98,12 +93,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       userMessage,
       reviewedAt,
       reviewedBy: 'superadmin-rejection',
-    }, provider.$id, {
-      subscriptionStatus: restoredStatus,
-      renewalReceiptUrl: '',
-      renewalSubmittedAt: '',
-      renewalPlan: '',
-    }, { status: payment.status, reviewedAt: payment.reviewedAt });
+    }, provider.$id, payment.plan === 'wedding'
+      ? {
+          weddingPlanStatus: provider.weddingListed ? 'active' : 'expired',
+          renewalReceiptUrl: '',
+          renewalSubmittedAt: '',
+          renewalPlan: '',
+        }
+      : {
+          subscriptionStatus: restoredStatus,
+          renewalReceiptUrl: '',
+          renewalSubmittedAt: '',
+          renewalPlan: '',
+        }, { status: payment.status, reviewedAt: payment.reviewedAt });
     revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({
       ok: true,

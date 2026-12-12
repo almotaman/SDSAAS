@@ -71,6 +71,8 @@ function menuMarkup(slug: string) {
     { text: '✏️ تغيير الموعد · Reschedule', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=edit` } },
   ], [
     { text: '❌ إلغاء الحجز · Cancel', web_app: { url: `https://www.zahya.tech/tg/${encodeURIComponent(slug)}?mode=cancel` } },
+  ], [
+    { text: '💍 منصة تخطيط الفرح · Wedding Planner', web_app: { url: 'https://www.zahya.tech/tg/wedding' } },
   ]] };
 }
 

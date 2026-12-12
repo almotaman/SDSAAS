@@ -39,6 +39,7 @@ import type { Booking, BookingStatus, PortfolioItem, Provider, Service } from '@
 import { getProviderAccessState } from '@/lib/subscription';
 
 const AdminBilling = dynamic(() => import('@/components/AdminBillingV2'), { ssr: false });
+const AdminBookingShareLinkButton = dynamic(() => import('@/components/AdminBookingShareLinkButton'), { ssr: false });
 const AdminServiceEditor = dynamic(() => import('@/components/AdminServiceEditor'), { ssr: false });
 const BookingQrScanner = dynamic(() => import('@/components/BookingQrScanner'), { ssr: false });
 const AdminTeam = dynamic(() => import('@/components/AdminTeam'), { ssr: false });
@@ -2091,6 +2092,18 @@ function BookingDetails({
         </div>
 
         <section className="mt-4 rounded-2xl border border-stone-200 bg-white p-4" aria-labelledby="deposit-receipt-heading">
+          {booking.depositRequired > 0 && booking.depositStatus !== 'verified' && (
+            <div className="mb-3">
+              <AdminBookingShareLinkButton
+                bookingId={booking.$id}
+                existingToken={booking.paymentShareToken}
+                depositRequired={booking.depositRequired}
+                currencyLabel={bookingCurrency}
+                studioName={provider.name}
+                serviceTitle={serviceSummaryTitle}
+              />
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 id="deposit-receipt-heading" className="font-display text-xl">Deposit Receipt</h3>
             {booking.depositReceiptUrl ? (

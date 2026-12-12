@@ -33,6 +33,8 @@ export interface BookingApiResponse {
   verificationMessage?: string;
   receiptOutcome: 'verified' | 'rejected' | 'manual_review' | 'unverified' | 'none';
   receiptAccessToken: string;
+  paymentShareToken?: string;
+  paymentShareUrl?: string;
   qrPassUrl?: string;
   qrDataUrl?: string;
 }

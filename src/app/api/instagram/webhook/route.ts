@@ -1407,6 +1407,7 @@ async function handleInstagramEvent(
 
     const noDeposit = configuredQuote.depositRequired === 0;
     const qrToken = randomUUID();
+    const paymentShareToken = `pay_${randomUUID().replace(/-/g, '')}`;
     const bookingData = {
       providerId: provider.$id,
       serviceId: service.$id,
@@ -1425,6 +1426,7 @@ async function handleInstagramEvent(
       bookingStatus: noDeposit ? ('confirmed' as const) : ('pending' as const),
       qrToken,
       qrStatus: 'active' as const,
+      paymentShareToken,
       ...(formattedNotes ? { notes: formattedNotes } : {}),
     };
 
@@ -1463,6 +1465,7 @@ async function handleInstagramEvent(
       unrecognizedCount: 0,
     });
     const handles = formatPaymentHandles(provider);
+    const sharePayUrl = `${(publicOrigin || 'https://www.zahya.tech').replace(/\/+$/, '')}/pay/${paymentShareToken}`;
     await sendTrackedQuickReply(
       provider.$id,
       token,
@@ -1473,8 +1476,9 @@ async function handleInstagramEvent(
         `💰 الإجمالي: ${formatCurrency(configuredQuote.totalPrice, currency)}\n` +
         `💳 العربون المطلوب: ${formatCurrency(configuredQuote.depositRequired, currency)}\n` +
         (handles ? `\nحوّل العربون على:\n${handles}\n` : '') +
-        `\n📸 ابعت صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
-        `Slot held! Send ${formatCurrency(configuredQuote.depositRequired, currency)} deposit and reply with your receipt photo here to confirm & receive your QR pass.`,
+        `\n🔗 رابط دفع ومشاركة (تقدري تبعتيه للعريس يدفع ويرفع الإيصال):\n${sharePayUrl}\n` +
+        `\n📸 أو ابعتي صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
+        `Slot held! Pay deposit or share the link above with someone else to pay & upload receipt, or send the photo right here.`,
       buildInstagramActionQuickReplies({ human: true, reset: true }),
     );
     return;

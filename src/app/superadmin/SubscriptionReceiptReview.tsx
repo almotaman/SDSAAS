@@ -14,7 +14,7 @@ type Payment = {
   $id: string;
   providerId: string;
   providerName: string;
-  plan: 'monthly' | 'yearly';
+  plan: 'monthly' | 'yearly' | 'wedding';
   priceAmount: number;
   currency: 'EGP' | 'SDG' | 'UNKNOWN';
   receiptFileId: string;
@@ -219,7 +219,14 @@ export default function SubscriptionReceiptReview({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-bold text-stone-950">{payment.providerName}</h3>
-                  <p className="mt-1 text-sm text-stone-600">{payment.plan === 'monthly' ? 'Monthly' : 'Yearly'} plan · {payment.priceAmount || 'Price not configured'} {payment.currency}</p>
+                  <p className="mt-1 text-sm text-stone-600">
+                    {payment.plan === 'wedding'
+                      ? 'Wedding Provider'
+                      : payment.plan === 'monthly'
+                        ? 'Monthly'
+                        : 'Yearly'}{' '}
+                    plan · {payment.priceAmount || 'Price not configured'} {payment.currency}
+                  </p>
                   <p className="text-xs text-stone-500">Submitted {new Date(payment.submittedAt).toLocaleString()}</p>
                 </div>
                 <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold ${itemVerdict.style}`}>

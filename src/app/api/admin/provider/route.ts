@@ -9,6 +9,7 @@ import { sanitizeAdminProvider } from '@/lib/providerPublic';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { normalizeInstagramHandle } from '@/lib/socialLinks';
 import { parseStoreConfig, serializeStoreConfig } from '@/lib/storefrontConfig';
+import { parseWeddingCategories } from '@/lib/wedding';
 
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const TIME_PATTERN = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
@@ -139,6 +140,12 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Choose whether home service is offered.' }, { status: 400 });
       }
       data.offersHomeService = body.offersHomeService;
+    }
+    if (body.weddingCategories !== undefined) {
+      const parsedCategories = Array.isArray(body.weddingCategories)
+        ? parseWeddingCategories(body.weddingCategories.join(','))
+        : parseWeddingCategories(String(body.weddingCategories ?? ''));
+      data.weddingCategories = parsedCategories.join(',');
     }
     if (body.workingDays !== undefined) {
       if (

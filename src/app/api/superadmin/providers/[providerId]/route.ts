@@ -7,7 +7,14 @@ import { errorStatusOf } from '@/lib/superadminSession';
 import { buildProviderPlanUpdate, type ProviderPlanAction } from '@/lib/subscriptionPayments';
 import type { Provider } from '@/types/booking';
 
-const ALLOWED_ACTIONS = new Set<ProviderPlanAction>(['monthly', 'yearly', 'trial', 'expire']);
+const ALLOWED_ACTIONS = new Set<ProviderPlanAction>([
+  'monthly',
+  'yearly',
+  'trial',
+  'expire',
+  'wedding_activate',
+  'wedding_expire',
+]);
 
 export async function POST(
   request: Request,

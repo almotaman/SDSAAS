@@ -1478,6 +1478,43 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     </div>
                   )}
 
+                  {(confirmation.paymentShareUrl || confirmation.paymentShareToken) &&
+                    confirmation.depositStatus !== 'verified' && (
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-start text-xs">
+                        <p className="font-extrabold text-amber-950">
+                          💳 {lang === 'ar' ? 'رابط دفع مباشر ومشاركة (مثلاً للعريس):' : 'Shareable Payer Link (e.g. Groom):'}
+                        </p>
+                        <p className="mt-1 break-all rounded-xl bg-white p-2 font-mono text-[11px] text-stone-800" dir="ltr">
+                          {confirmation.paymentShareUrl?.startsWith('http')
+                            ? confirmation.paymentShareUrl
+                            : `${typeof window !== 'undefined' ? window.location.origin : 'https://www.zahya.tech'}/pay/${confirmation.paymentShareToken}`}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const link = confirmation.paymentShareUrl?.startsWith('http')
+                                ? confirmation.paymentShareUrl
+                                : `${typeof window !== 'undefined' ? window.location.origin : 'https://www.zahya.tech'}/pay/${confirmation.paymentShareToken}`;
+                              copyPaymentValue('paylink', link);
+                            }}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#271d1a] px-3 py-1.5 font-bold text-white"
+                          >
+                            <Copy size={11} />
+                            {copiedHandle === 'paylink'
+                              ? lang === 'ar' ? 'تم النسخ!' : 'Copied!'
+                              : lang === 'ar' ? 'نسخ رابط الدفع' : 'Copy Pay Link'}
+                          </button>
+                          <a
+                            href="/tg/wedding"
+                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-1.5 font-bold text-rose-800"
+                          >
+                            💍 {lang === 'ar' ? 'منصة الزفاف' : 'Wedding Planner'}
+                          </a>
+                        </div>
+                      </div>
+                    )}
+
                   {/* ALWAYS Show QR Code right in Checkout Confirmation */}
                   {confirmation.qrDataUrl && (
                     <div className={`rounded-2xl border p-4 ${

@@ -1,14 +1,22 @@
 import type { Provider } from '@/types/booking';
 
-export type SubscriptionPlan = 'monthly' | 'yearly';
+export type SubscriptionPlan = 'monthly' | 'yearly' | 'wedding';
 export type SubscriptionPaymentStatus = 'pending_review' | 'rejected' | 'approved';
-export type ProviderPlanAction = 'monthly' | 'yearly' | 'trial' | 'expire';
+export type ProviderPlanAction =
+  | 'monthly'
+  | 'yearly'
+  | 'trial'
+  | 'expire'
+  | 'wedding_activate'
+  | 'wedding_expire';
 
 export interface SubscriptionPlanSettings {
   monthlyPriceAmount: string;
   annualPriceAmount: string;
   monthlyPriceText: string;
   annualPriceText: string;
+  weddingPlanPriceAmount?: string;
+  weddingPlanPriceText?: string;
 }
 
 export interface SubscriptionPlanPrice {
@@ -37,8 +45,16 @@ export function getSubscriptionPlanPrice(
   plan: SubscriptionPlan,
   fallbackCurrency?: string,
 ): SubscriptionPlanPrice | null {
-  const amountText = plan === 'monthly' ? settings.monthlyPriceAmount : settings.annualPriceAmount;
-  const displayText = plan === 'monthly' ? settings.monthlyPriceText : settings.annualPriceText;
+  const amountText = plan === 'monthly'
+    ? settings.monthlyPriceAmount
+    : plan === 'yearly'
+      ? settings.annualPriceAmount
+      : (settings.weddingPlanPriceAmount ?? '');
+  const displayText = plan === 'monthly'
+    ? settings.monthlyPriceText
+    : plan === 'yearly'
+      ? settings.annualPriceText
+      : (settings.weddingPlanPriceText ?? '');
   const amount = amountFrom(amountText) ?? amountFrom(displayText);
   const currency = currencyFrom(displayText, fallbackCurrency);
   return amount !== null && currency ? { amount, currency } : null;
@@ -63,8 +79,45 @@ export function extendSubscriptionPeriod(
     .map((value) => value ? Date.parse(value) : Number.NaN)
     .filter((value) => Number.isFinite(value));
   const start = Math.max(now.getTime(), ...periodEnds);
-  const durationDays = plan === 'monthly' ? 30 : 365;
+  const durationDays = plan === 'yearly' ? 365 : 30;
   return new Date(start + durationDays * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export function buildSubscriptionApprovalProviderPatch(
+  provider: Pick<Provider, 'currentPeriodEnd' | 'trialEndsAt' | 'weddingPlanExpiresAt'>,
+  plan: SubscriptionPlan,
+  now = new Date(),
+): { activatedPeriodEnd: string; providerPatch: Partial<Provider> } {
+  if (plan === 'wedding') {
+    const weddingPlanExpiresAt = extendSubscriptionPeriod(provider.weddingPlanExpiresAt, 'wedding', now);
+    return {
+      activatedPeriodEnd: weddingPlanExpiresAt,
+      providerPatch: {
+        weddingListed: true,
+        weddingPlanStatus: 'active',
+        weddingPlanExpiresAt,
+        renewalReceiptUrl: '',
+        renewalSubmittedAt: '',
+        renewalPlan: '',
+      },
+    };
+  }
+  const currentPeriodEnd = extendSubscriptionPeriod(
+    provider.currentPeriodEnd,
+    plan,
+    now,
+    provider.trialEndsAt,
+  );
+  return {
+    activatedPeriodEnd: currentPeriodEnd,
+    providerPatch: {
+      subscriptionStatus: 'active',
+      currentPeriodEnd,
+      renewalReceiptUrl: '',
+      renewalSubmittedAt: '',
+      renewalPlan: '',
+    },
+  };
 }
 
 export function isSubscriptionPaymentReviewable(
@@ -89,7 +142,7 @@ export function canOverrideSubscriptionPayment(
 }
 
 export function buildProviderPlanUpdate(
-  current: Pick<Provider, 'currentPeriodEnd' | 'trialEndsAt'>,
+  current: Pick<Provider, 'currentPeriodEnd' | 'trialEndsAt' | 'weddingPlanExpiresAt'>,
   action: ProviderPlanAction,
   now = new Date(),
 ): Partial<Provider> {
@@ -100,6 +153,22 @@ export function buildProviderPlanUpdate(
       renewalReceiptUrl: '',
       renewalSubmittedAt: '',
       renewalPlan: '',
+    };
+  }
+  if (action === 'wedding_activate') {
+    return {
+      weddingListed: true,
+      weddingPlanStatus: 'active',
+      weddingPlanExpiresAt: extendSubscriptionPeriod(current.weddingPlanExpiresAt, 'wedding', now),
+      renewalReceiptUrl: '',
+      renewalSubmittedAt: '',
+      renewalPlan: '',
+    };
+  }
+  if (action === 'wedding_expire') {
+    return {
+      weddingListed: false,
+      weddingPlanStatus: 'expired',
     };
   }
   if (action === 'trial') {

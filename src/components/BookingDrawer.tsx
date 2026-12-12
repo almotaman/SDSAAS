@@ -14,6 +14,8 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import BookingProgressPanel from '@/components/BookingProgressPanel';
+import BookingPayShareBox from '@/components/BookingPayShareBox';
+import { claimBookingToCustomerAccount } from '@/lib/customerClient';
 import {
   CrossfadeContent,
   ElasticScrollContainer,
@@ -316,6 +318,12 @@ export default function BookingDrawer({
         clientAddress: locationMode === 'home' ? clientAddress : undefined,
         clientName,
       });
+      if (result.bookingId && result.receiptAccessToken) {
+        void claimBookingToCustomerAccount({
+          bookingId: result.bookingId,
+          receiptAccessToken: result.receiptAccessToken,
+        });
+      }
     } catch (submitError) {
       if (submitError instanceof BookingRequestError && submitError.uncertain) setSubmissionUncertain(true);
       setError(getErrorMessage(submitError));
@@ -582,6 +590,24 @@ export default function BookingDrawer({
                 {confirmation.verificationMessage ?? t.pendingTitle}
               </p>
             )}
+
+            {(confirmation.paymentShareUrl || confirmation.paymentShareToken) &&
+              confirmation.depositStatus !== 'verified' &&
+              confirmation.depositRequired > 0 && (
+                <div className="mt-4 w-full">
+                  <BookingPayShareBox
+                    shareToken={confirmation.paymentShareToken}
+                    shareUrl={confirmation.paymentShareUrl}
+                    amountText={formatCurrency(
+                      confirmation.depositRequired,
+                      confirmation.currency || quote.currency || 'EGP',
+                    )}
+                    studioName={provider.name}
+                    serviceTitle={confirmedSummaryTitle}
+                    lang={lang}
+                  />
+                </div>
+              )}
 
             {/* ALWAYS Display Scannable QR Code in Checkout Confirmation */}
             {confirmation.qrDataUrl && (

@@ -1,7 +1,8 @@
 'use client';
 
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Heart, Store } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import CustomerAuthBar from '@/components/CustomerAuthBar';
 import { CrossfadeContent, EmptyStateTransition, SkeletonBlock } from '@/components/MotionPrimitives';
 import { BUSINESS_VERTICALS, parseStoreConfig } from '@/lib/storefrontConfig';
 import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
@@ -42,6 +43,26 @@ export default function ProviderDirectory({
 
   return (
     <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-stone-200/80 bg-white/85 px-4 py-3 shadow-sm backdrop-blur">
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href="/wedding"
+            className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-800 ring-1 ring-rose-200 transition hover:bg-rose-100"
+          >
+            <Heart size={13} className="fill-rose-500 text-rose-500" />
+            منصة الزفاف · wedding.zahya.tech
+          </a>
+          <a
+            href="/admin/login"
+            className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+          >
+            <Store size={13} />
+            دخول أصحاب المتاجر · Business Login
+          </a>
+        </div>
+        <CustomerAuthBar lang="ar" />
+      </div>
+
       <div className="mb-6">
         <p className="eyebrow">Find your next appointment</p>
         <h2 className="section-title">Local businesses, clinics, studios &amp; rentals.</h2>

@@ -65,6 +65,10 @@ export interface Provider extends AppwriteRecord {
   whatsappBusinessAccountId?: string;
   whatsappDisplayNumber?: string;
   whatsappAccessToken?: string;
+  weddingListed?: boolean;
+  weddingPlanExpiresAt?: string;
+  weddingPlanStatus?: 'active' | 'pending_review' | 'expired' | '';
+  weddingCategories?: string;
 }
 
 export interface Service extends AppwriteRecord {
@@ -118,6 +122,9 @@ export interface Booking extends AppwriteRecord {
   telegramUserId?: string;
   depositTransactionRef?: string;
   aiVerificationNote?: string;
+  clientUserId?: string;
+  paymentShareToken?: string;
+  weddingWorkspaceId?: string;
 }
 
 export interface WorkingHours {

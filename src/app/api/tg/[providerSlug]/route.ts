@@ -164,6 +164,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const pending = depositRequired > 0;
     const endTime = generateAvailableTimeSlots({ provider, service, date: bookingDate, workingHours: WORKING_HOURS, bookings, bookedServiceBuffers: Object.fromEntries(services.map((row) => [row.$id, row.bufferMinutes])) }).find((slot) => slot.startTime === startTime)!.endTime;
     const qrToken = crypto.randomUUID();
+    const paymentShareToken = `pay_${crypto.randomUUID().replace(/-/g, '')}`;
     const bookingData = {
       providerId: provider.$id, serviceId: service.$id,
       clientName: `${user.first_name} ${user.last_name ?? ''}`.trim(),
@@ -173,10 +174,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
       depositStatus: pending ? 'unpaid' : 'verified',
       bookingStatus: pending ? 'pending' : 'confirmed',
       qrToken, qrStatus: 'active',
+      paymentShareToken,
       telegramChatId: chatId, telegramUserId,
       notes: `Telegram currency: ${currency}`,
     } satisfies Partial<Booking>;
     const created = await app.tablesDB.createRow<Booking & Models.Row>({ databaseId: app.databaseId, tableId: 'bookings', rowId: ID.unique(), data: bookingData });
+    const origin = (process.env.NEXT_PUBLIC_SITE_URL || 'https://www.zahya.tech').trim().replace(/\/+$/, '');
+    const paymentShareUrl = `${origin}/pay/${paymentShareToken}`;
     if (pending) {
       const payment = [
         `Your ${service.title} slot is held pending deposit confirmation.`,
@@ -184,13 +188,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
         `InstaPay: ${provider.instapayHandle || 'not provided'}`,
         `Vodafone Cash: ${provider.vodafoneCashNumber || 'not provided'}`,
         `Bankak: ${provider.bankakAccount || 'not provided'}`,
-        'Please send the deposit and reply here with a screenshot of your receipt.',
+        `💳 Pay or share this payment link (e.g. with family/groom): ${paymentShareUrl}`,
+        'Or reply here with a screenshot of your receipt.',
       ].join('\n');
       await sendTelegramMessage(provider.telegramBotToken, chatId, payment);
     } else {
       await sendTelegramBookingConfirmation(provider, created, service);
     }
-    return NextResponse.json({ ok: true, close: true, bookingId: created.$id });
+    return NextResponse.json({
+      ok: true,
+      close: !pending,
+      bookingId: created.$id,
+      paymentShareToken,
+      paymentShareUrl,
+      pendingDeposit: pending,
+    });
   } catch (error) {
     console.error('Telegram Mini App request failed', error);
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Could not update your booking.' }, { status: 500 });

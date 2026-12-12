@@ -381,6 +381,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       bookingStatus: noDepositAutoConfirm ? 'confirmed' : 'pending',
       qrToken: crypto.randomUUID(),
       qrStatus: 'active',
+      paymentShareToken: `pay_${crypto.randomUUID().replace(/-/g, '')}`,
       ...(verifiedTelegramId ? { telegramChatId: verifiedTelegramId, telegramUserId: verifiedTelegramId } : {}),
       ...(formattedNotes ? { notes: formattedNotes } : {}),
     } satisfies Partial<Booking>;
@@ -572,6 +573,8 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       depositStatus,
       receiptOutcome,
       receiptAccessToken: createBookingReceiptAccessToken(booking.$id),
+      paymentShareToken: booking.paymentShareToken ?? bookingData.paymentShareToken,
+      paymentShareUrl: `/pay/${booking.paymentShareToken ?? bookingData.paymentShareToken}`,
       ...(qrPassUrl ? { qrPassUrl } : {}),
       ...(qrDataUrl ? { qrDataUrl } : {}),
       ...(verificationMessage ? { verificationMessage } : {}),

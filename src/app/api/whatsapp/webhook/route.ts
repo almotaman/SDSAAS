@@ -1185,6 +1185,7 @@ async function handleWhatsAppEvent(
 
     const noDeposit = configuredQuote.depositRequired === 0;
     const qrToken = randomUUID();
+    const paymentShareToken = `pay_${randomUUID().replace(/-/g, '')}`;
     const created = await app.tablesDB.createRow<Booking & Models.Row>({
       databaseId: app.databaseId,
       tableId: 'bookings',
@@ -1207,6 +1208,7 @@ async function handleWhatsAppEvent(
         bookingStatus: noDeposit ? ('confirmed' as const) : ('pending' as const),
         qrToken,
         qrStatus: 'active' as const,
+        paymentShareToken,
         ...(formattedNotes ? { notes: formattedNotes } : {}),
       },
     });
@@ -1235,6 +1237,7 @@ async function handleWhatsAppEvent(
       unrecognizedCount: 0,
     });
     const handles = formatPaymentHandles(provider);
+    const sharePayUrl = `${(publicOrigin || 'https://www.zahya.tech').replace(/\/+$/, '')}/pay/${paymentShareToken}`;
     await sendWhatsAppInteractiveMessage(
       target,
       event.senderId,
@@ -1245,8 +1248,9 @@ async function handleWhatsAppEvent(
           `💰 الإجمالي: ${formatCurrency(configuredQuote.totalPrice, currency)}\n` +
           `💳 العربون المطلوب: ${formatCurrency(configuredQuote.depositRequired, currency)}\n` +
           (handles ? `\nحوّل العربون على:\n${handles}\n` : '') +
-          `\n📸 ابعت صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
-          `Slot held! Send ${formatCurrency(configuredQuote.depositRequired, currency)} deposit and reply with your receipt photo here to confirm & receive your QR pass.`,
+          `\n🔗 رابط دفع ومشاركة (تقدري تبعتيه للعريس يدفع ويرفع الإيصال):\n${sharePayUrl}\n` +
+          `\n📸 أو ابعتي صورة الإيصال هنا دلوقتي لتأكيد الموعد واستلام كود QR فوراً!\n` +
+          `Slot held! Pay or share the link above with someone else to pay & upload receipt, or send the photo right here.`,
         { human: true, reset: true },
       ),
     );
