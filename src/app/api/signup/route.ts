@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { ID, Query, Users } from 'node-appwrite';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { evaluateBusinessOwnerSignup } from '@/lib/portalRolePolicy';
+import { inspectUserPortalSignals, tagUserPortalRole } from '@/lib/portalRoles';
 import { resolveBaseProviderSlug } from '@/lib/providerSlug';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -36,15 +38,33 @@ export async function POST(request: Request) {
     }
     const services = getAppwriteServerServices();
     const users = new Users(services.client);
+    const cleanEmail = email.trim().toLowerCase();
+    const signals = await inspectUserPortalSignals(services, {
+      email: cleanEmail,
+      lookupUserByEmail: true,
+    });
+    const signupDecision = evaluateBusinessOwnerSignup(signals);
+    if (!signupDecision.allowed) {
+      return NextResponse.json(
+        {
+          error: signupDecision.error,
+          conflictRole: signupDecision.conflictRole,
+          redirectTo: signupDecision.redirectTo,
+        },
+        { status: 409 },
+      );
+    }
+
     let user: Models.User<Models.Preferences>;
     try {
-      user = await users.create({ userId: ID.unique(), email: email.trim().toLowerCase(), password, name: name.trim() });
+      user = await users.create({ userId: ID.unique(), email: cleanEmail, password, name: name.trim() });
     } catch (error) {
       if ((error as { code?: number }).code === 409) {
-        return NextResponse.json({ error: 'An account with this email already exists. Please sign in instead.' }, { status: 409 });
+        return NextResponse.json({ error: 'An account with this email already exists. Please use a separate business email.' }, { status: 409 });
       }
       throw error;
     }
+    await tagUserPortalRole(user, 'business_owner', services);
     const providers = await listAllRows<Provider & Models.Row>(services.tablesDB, services.databaseId, 'providers', [
       Query.select(['$id', 'slug']),
     ]);

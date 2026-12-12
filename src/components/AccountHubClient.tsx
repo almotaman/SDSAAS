@@ -16,12 +16,13 @@ import {
 } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import {
-  createOptionalCustomerJwt,
+  CustomerAuthError,
   getCurrentCustomerSession,
   signInCustomer,
   signOutCustomer,
   signUpCustomer,
   type CustomerAccountProfile,
+  type PortalConflictRole,
 } from '@/lib/customerClient';
 import { formatCurrency } from '@/lib/currencyPricing';
 import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
@@ -73,6 +74,7 @@ export default function AccountHubClient({
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [conflictRedirect, setConflictRedirect] = useState<{ role: PortalConflictRole; href: string } | null>(null);
   const [copiedId, setCopiedId] = useState('');
 
   const isAr = lang === 'ar';
@@ -87,10 +89,8 @@ export default function AccountHubClient({
         setWorkspaces([]);
         return;
       }
-      const jwt = await createOptionalCustomerJwt();
-      if (!jwt) return;
       const response = await fetch('/api/account/bookings', {
-        headers: { Authorization: `Bearer ${jwt}` },
+        credentials: 'same-origin',
         cache: 'no-store',
       });
       if (response.ok) {
@@ -128,6 +128,7 @@ export default function AccountHubClient({
     event.preventDefault();
     if (busy) return;
     setError('');
+    setConflictRedirect(null);
     setBusy(true);
     try {
       if (mode === 'signup') {
@@ -138,6 +139,9 @@ export default function AccountHubClient({
       setPassword('');
       await loadAccountData();
     } catch (err) {
+      if (err instanceof CustomerAuthError && err.redirectTo && err.conflictRole && err.conflictRole !== 'customer') {
+        setConflictRedirect({ role: err.conflictRole, href: err.redirectTo });
+      }
       setError(
         err instanceof Error
           ? err.message
@@ -260,7 +264,7 @@ export default function AccountHubClient({
                   <div className="relative mt-1">
                     <input
                       required
-                      minLength={8}
+                      minLength={mode === 'signup' ? 8 : 1}
                       type={showPassword ? 'text' : 'password'}
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
@@ -275,7 +279,23 @@ export default function AccountHubClient({
                     </button>
                   </div>
                 </div>
-                {error && <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-900">{error}</p>}
+                {error && (
+                  <div className="space-y-2 rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                    <p>{error}</p>
+                    {conflictRedirect && (
+                      <a
+                        href={conflictRedirect.href}
+                        className="inline-flex rounded-lg bg-white px-3 py-1.5 text-[11px] font-bold text-stone-900 shadow-sm ring-1 ring-rose-200 hover:bg-stone-50"
+                      >
+                        {conflictRedirect.role === 'superadmin'
+                          ? isAr ? 'الانتقال لبوابة الإدارة العليا (/superadmin) ←' : 'Go to Superadmin Sign In →'
+                          : conflictRedirect.role === 'business_team'
+                            ? isAr ? 'الانتقال لبوابة فريق العمل (/team) ←' : 'Go to Team Sign In →'
+                            : isAr ? 'الانتقال لبوابة أصحاب المتاجر (/admin) ←' : 'Go to Business Owner Sign In →'}
+                      </a>
+                    )}
+                  </div>
+                )}
                 <button
                   type="submit"
                   disabled={busy}

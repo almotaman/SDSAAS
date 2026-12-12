@@ -19,7 +19,16 @@ export default function AdminLoginPage() {
     async function checkSession() {
       try {
         const user = await new Account(getAppwriteServices().client).get();
-        if (active) setActiveEmail(user.email);
+        const jwt = await createAdminJwt();
+        const sessionRes = await fetch('/api/admin/session/', {
+          headers: { Authorization: `Bearer ${jwt}` },
+          cache: 'no-store',
+        });
+        if (active && sessionRes.ok) {
+          setActiveEmail(user.email);
+        } else if (active) {
+          setActiveEmail('');
+        }
       } catch {
         if (active) setActiveEmail('');
       } finally {

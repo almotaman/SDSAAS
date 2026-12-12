@@ -2,6 +2,8 @@ import 'server-only';
 import { Account, Client, Query, type Models } from 'node-appwrite';
 import { cookies } from 'next/headers';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { evaluateTeamMemberPortalAccess } from '@/lib/portalRolePolicy';
+import { inspectUserPortalSignals, tagUserPortalRole } from '@/lib/portalRoles';
 
 export type TeamMember = Models.Row & {
   providerId: string;
@@ -40,6 +42,14 @@ export async function requireTeam(request?: Request) {
     Query.limit(1),
   ]);
   const member = members.rows[0];
-  if (!member) throw Object.assign(new Error('This email has no active team access.'), { status: 403 });
+  const signals = await inspectUserPortalSignals(app, { user, email: user.email });
+  const decision = evaluateTeamMemberPortalAccess(signals);
+  if (!member || !decision.allowed) {
+    throw Object.assign(
+      new Error(decision.error || 'This email has no active team access.'),
+      { status: 403 },
+    );
+  }
+  await tagUserPortalRole(user, 'business_team', app);
   return { app, user, member };
 }

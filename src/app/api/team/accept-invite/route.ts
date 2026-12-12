@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Account, Client, Query } from 'node-appwrite';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { evaluateTeamMemberPortalAccess } from '@/lib/portalRolePolicy';
+import { inspectUserPortalSignals, tagUserPortalRole } from '@/lib/portalRoles';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { extractBearerToken } from '@/lib/superadminSession';
 import type { TeamMember } from '@/lib/teamAuth';
@@ -23,8 +25,16 @@ export async function POST(request: Request) {
       row.status === 'active' ||
       (row.status === 'invited' && inviteToken.length >= 16 && Boolean(row.inviteToken) && row.inviteToken === inviteToken),
     );
-    if (!member) {
-      return NextResponse.json({ error: 'This invite is invalid, used, or belongs to another email.' }, { status: 403 });
+    const signals = await inspectUserPortalSignals(app, { user, email: user.email });
+    const accessDecision = evaluateTeamMemberPortalAccess({
+      ...signals,
+      isTeamMember: Boolean(member),
+    });
+    if (!member || !accessDecision.allowed) {
+      return NextResponse.json(
+        { error: accessDecision.error || 'This invite is invalid, used, or belongs to another email.' },
+        { status: 403 },
+      );
     }
     if (member.status === 'invited') {
       await app.tablesDB.updateRow({
@@ -34,6 +44,7 @@ export async function POST(request: Request) {
         data: { status: 'active', inviteToken: '', acceptedAt: new Date().toISOString() },
       });
     }
+    await tagUserPortalRole(user, 'business_team', app);
     const res = NextResponse.json({ ok: true });
     res.cookies.set('zahya_team_jwt', jwt, {
       httpOnly: true,
@@ -49,4 +60,16 @@ export async function POST(request: Request) {
       { status: 500 },
     );
   }
+}
+
+export async function DELETE() {
+  const res = NextResponse.json({ ok: true });
+  res.cookies.set('zahya_team_jwt', '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: 0,
+  });
+  return res;
 }

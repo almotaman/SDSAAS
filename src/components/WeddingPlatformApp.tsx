@@ -20,6 +20,7 @@ import {
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import CustomerAuthBar from '@/components/CustomerAuthBar';
+import type { CustomerAccountProfile } from '@/lib/customerClient';
 import { EmptyStateTransition, HoldToConfirmButton } from '@/components/MotionPrimitives';
 import type { BookingApiResponse } from '@/lib/bookingStreamClient';
 import { formatConfiguredDepositPrice, formatConfiguredServicePrice, formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
@@ -104,6 +105,7 @@ export default function WeddingPlatformApp({
   const isAr = lang === 'ar';
 
   const [booting, setBooting] = useState(true);
+  const [customerUser, setCustomerUser] = useState<CustomerAccountProfile | null>(null);
   const [workspace, setWorkspace] = useState<WeddingWorkspace | null>(null);
   const [tasks, setTasks] = useState<WeddingTask[]>([]);
   const [events, setEvents] = useState<WeddingCalendarEvent[]>([]);
@@ -170,6 +172,7 @@ export default function WeddingPlatformApp({
     const response = await fetch(
       `/api/wedding/workspaces/${encodeURIComponent(slug)}?t=${encodeURIComponent(token)}`,
       {
+        credentials: 'same-origin',
         headers: { 'x-wedding-token': token },
         cache: 'no-store',
       },
@@ -215,6 +218,19 @@ export default function WeddingPlatformApp({
               const saved = JSON.parse(rawSaved) as { slug?: string; token?: string };
               if (saved.slug && saved.token) {
                 loadedWs = await loadWorkspaceByRef(saved.slug, saved.token);
+              }
+            }
+          }
+          if (!loadedWs) {
+            const accountWsRes = await fetch('/api/wedding/workspaces', {
+              credentials: 'same-origin',
+              cache: 'no-store',
+            }).catch(() => null);
+            if (accountWsRes?.ok) {
+              const data = (await accountWsRes.json()) as { workspaces?: WeddingWorkspace[] };
+              const latest = data.workspaces?.[0];
+              if (latest?.workspaceSlug && latest?.accessToken) {
+                loadedWs = await loadWorkspaceByRef(latest.workspaceSlug, latest.accessToken);
               }
             }
           }
@@ -304,6 +320,7 @@ export default function WeddingPlatformApp({
         `/api/wedding/workspaces/${encodeURIComponent(workspace.workspaceSlug)}`,
         {
           method: 'PATCH',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
             'x-wedding-token': workspace.accessToken,
@@ -341,6 +358,7 @@ export default function WeddingPlatformApp({
     try {
       const response = await fetch('/api/wedding/workspaces', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           brideName,
@@ -477,6 +495,51 @@ export default function WeddingPlatformApp({
     );
   }
 
+  const handleCustomerAuthChange = useCallback(
+    async (nextUser: CustomerAccountProfile | null) => {
+      setCustomerUser(nextUser);
+      if (nextUser) {
+        if (workspace && !workspace.ownerUserId) {
+          await fetch(`/api/wedding/workspaces/${encodeURIComponent(workspace.workspaceSlug)}`, {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-wedding-token': workspace.accessToken,
+            },
+            body: JSON.stringify({}),
+          })
+            .then(() => loadWorkspaceByRef(workspace.workspaceSlug, workspace.accessToken))
+            .catch(() => undefined);
+        } else if (!workspace) {
+          const res = await fetch('/api/wedding/workspaces', {
+            credentials: 'same-origin',
+            cache: 'no-store',
+          }).catch(() => null);
+          if (res?.ok) {
+            const data = (await res.json()) as { workspaces?: WeddingWorkspace[] };
+            const latest = data.workspaces?.[0];
+            if (latest?.workspaceSlug && latest?.accessToken) {
+              await loadWorkspaceByRef(latest.workspaceSlug, latest.accessToken);
+            }
+          }
+        }
+      } else if (workspace?.ownerUserId) {
+        setWorkspace(null);
+        setTasks([]);
+        setEvents([]);
+        setRsvps([]);
+        setLinkedBookings([]);
+        try {
+          localStorage.removeItem(LOCAL_STORAGE_KEY);
+        } catch {
+          // Non-fatal
+        }
+      }
+    },
+    [loadWorkspaceByRef, workspace],
+  );
+
   const progress = useMemo(
     () =>
       summarizeWeddingProgress(
@@ -570,7 +633,12 @@ export default function WeddingPlatformApp({
             >
               {isAr ? 'English' : 'العربية'}
             </button>
-            <CustomerAuthBar lang={lang} compact />
+            <CustomerAuthBar
+              lang={lang}
+              compact
+              portal="wedding"
+              onAuthChange={(u) => void handleCustomerAuthChange(u)}
+            />
           </div>
         </div>
       </header>
@@ -588,7 +656,13 @@ export default function WeddingPlatformApp({
             <div className="rounded-[2.2rem] border border-rose-200/80 bg-white p-6 shadow-xl sm:p-8">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3.5 py-1 text-xs font-bold text-rose-800">
                 <Sparkles size={13} />
-                {isAr ? 'بخطوة واحدة — بدون أي تعقيد أو تسجيل إجباري' : '1-Step Setup — No Required Login'}
+                {customerUser
+                  ? isAr
+                    ? `مسجل بحساب العميل: ${customerUser.name} — خطتكم هتحفظ تلقائياً`
+                    : `Signed in as ${customerUser.name} — your plan auto-saves`
+                  : isAr
+                    ? 'بخطوة واحدة — أو سجّل بحساب عميل/عرسان بالأعلى للحفظ'
+                    : '1-Step Setup — No Required Login'}
               </span>
               <h2 className="mt-4 font-display text-3xl font-bold leading-snug text-stone-900 sm:text-4xl">
                 {isAr

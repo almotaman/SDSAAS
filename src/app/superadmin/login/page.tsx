@@ -38,16 +38,30 @@ export default function SuperadminLogin() {
     let live = true;
     void (async () => {
       try {
+        const cookieCheck = await fetch('/api/superadmin/session', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (cookieCheck.ok) {
+          if (live) router.replace('/superadmin');
+          return;
+        }
         const user = await account().get();
-        if (!live) return;
-        setEmail(user.email);
-        await establishHandoff();
-      } catch (e) {
-        if (live && e instanceof Error && !/missing|session|unauthorized/i.test(e.message)) setError(e.message);
+        if (!live || !user?.email) return;
+        const jwt = await createAdminJwt();
+        const response = await fetch('/api/superadmin/session', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${jwt}` },
+        });
+        if (live && response.ok) {
+          router.replace('/superadmin');
+        }
+      } catch {
+        // Silently ignore unauthenticated or non-superadmin browser sessions from other portals
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [router]);
 
   async function sendCode(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError('');

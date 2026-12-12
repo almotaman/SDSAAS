@@ -1,35 +1,39 @@
 'use client';
 
-import { Account, ID } from 'appwrite';
-import { getAppwriteServices } from '@/lib/appwrite';
-
 export interface CustomerAccountProfile {
   $id: string;
   email: string;
   name: string;
 }
 
-function getAccountClient(): Account {
-  return new Account(getAppwriteServices().client);
+export type PortalConflictRole =
+  | 'business_owner'
+  | 'business_team'
+  | 'superadmin'
+  | 'customer';
+
+export class CustomerAuthError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly conflictRole?: PortalConflictRole,
+    readonly redirectTo?: string,
+    readonly providerName?: string,
+  ) {
+    super(message);
+    this.name = 'CustomerAuthError';
+  }
 }
 
 export async function getCurrentCustomerSession(): Promise<CustomerAccountProfile | null> {
   try {
-    const user = await getAccountClient().get();
-    return {
-      $id: user.$id,
-      email: user.email,
-      name: user.name || user.email.split('@')[0] || 'Zahya Guest',
-    };
-  } catch {
-    return null;
-  }
-}
-
-export async function createOptionalCustomerJwt(): Promise<string | null> {
-  try {
-    const res = await getAccountClient().createJWT({ duration: 900 });
-    return res.jwt || null;
+    const response = await fetch('/api/account/session', {
+      credentials: 'same-origin',
+      cache: 'no-store',
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { user?: CustomerAccountProfile | null };
+    return data.user ?? null;
   } catch {
     return null;
   }
@@ -39,16 +43,34 @@ export async function signInCustomer(input: {
   email: string;
   password: string;
 }): Promise<CustomerAccountProfile> {
-  const account = getAccountClient();
-  const cleanEmail = input.email.trim().toLowerCase();
-  await account.deleteSession('current').catch(() => undefined);
-  await account.createEmailPasswordSession(cleanEmail, input.password);
-  const user = await account.get();
-  return {
-    $id: user.$id,
-    email: user.email,
-    name: user.name || cleanEmail.split('@')[0] || 'Zahya Guest',
+  const response = await fetch('/api/account/session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'signin',
+      email: input.email.trim().toLowerCase(),
+      password: input.password,
+    }),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    user?: CustomerAccountProfile;
+    error?: string;
+    conflictRole?: PortalConflictRole;
+    redirectTo?: string;
+    providerName?: string;
   };
+  if (!response.ok || !payload.user) {
+    throw new CustomerAuthError(
+      payload.error || 'Check your email and password and try again.',
+      response.status,
+      payload.conflictRole,
+      payload.redirectTo,
+      payload.providerName,
+    );
+  }
+  return payload.user;
 }
 
 export async function signUpCustomer(input: {
@@ -56,22 +78,43 @@ export async function signUpCustomer(input: {
   email: string;
   password: string;
 }): Promise<CustomerAccountProfile> {
-  const account = getAccountClient();
-  const cleanEmail = input.email.trim().toLowerCase();
-  const cleanName = input.name.trim() || cleanEmail.split('@')[0] || 'Zahya User';
-  await account.deleteSession('current').catch(() => undefined);
-  await account.create(ID.unique(), cleanEmail, input.password, cleanName);
-  await account.createEmailPasswordSession(cleanEmail, input.password);
-  const user = await account.get();
-  return {
-    $id: user.$id,
-    email: user.email,
-    name: user.name || cleanName,
+  const response = await fetch('/api/account/session', {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      action: 'signup',
+      name: input.name.trim(),
+      email: input.email.trim().toLowerCase(),
+      password: input.password,
+    }),
+  });
+  const payload = (await response.json().catch(() => ({}))) as {
+    user?: CustomerAccountProfile;
+    error?: string;
+    conflictRole?: PortalConflictRole;
+    redirectTo?: string;
+    providerName?: string;
   };
+  if (!response.ok || !payload.user) {
+    throw new CustomerAuthError(
+      payload.error || 'Could not create your consumer account.',
+      response.status,
+      payload.conflictRole,
+      payload.redirectTo,
+      payload.providerName,
+    );
+  }
+  return payload.user;
 }
 
 export async function signOutCustomer(): Promise<void> {
-  await getAccountClient().deleteSession('current').catch(() => undefined);
+  await fetch('/api/account/session', {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    cache: 'no-store',
+  }).catch(() => undefined);
 }
 
 export async function claimBookingToCustomerAccount(input: {
@@ -79,15 +122,11 @@ export async function claimBookingToCustomerAccount(input: {
   receiptAccessToken: string;
   weddingWorkspaceId?: string;
 }): Promise<boolean> {
-  const jwt = await createOptionalCustomerJwt();
-  if (!jwt) return false;
   try {
     const response = await fetch('/api/account/bookings', {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${jwt}`,
-        'Content-Type': 'application/json',
-      },
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
     return response.ok;

@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { ID, Query, Users, type Models } from 'node-appwrite';
+import { evaluateSuperadminStaffTarget } from '@/lib/portalRolePolicy';
+import { inspectUserPortalSignals, tagUserPortalRole } from '@/lib/portalRoles';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { requireSuperadmin, SUPERADMIN_STAFF_TABLE_ID } from '@/lib/superadminAuth';
@@ -82,6 +84,15 @@ export async function POST(request: Request) {
       );
     }
 
+    const signals = await inspectUserPortalSignals(services, {
+      email,
+      lookupUserByEmail: true,
+    });
+    const staffDecision = evaluateSuperadminStaffTarget(signals);
+    if (!staffDecision.allowed) {
+      return NextResponse.json({ error: staffDecision.error }, { status: 409 });
+    }
+
     const now = new Date().toISOString();
     const existing = await services.tablesDB.listRows<SuperadminStaffDoc>(
       services.databaseId,
@@ -122,9 +133,13 @@ export async function POST(request: Request) {
     }
 
     // Best-effort pre-create Appwrite Auth user (Email OTP sign-in also creates on first login if omitted).
-    await new Users(services.client)
+    const staffUsers = new Users(services.client);
+    const createdStaffUser = await staffUsers
       .create({ userId: ID.unique(), email, name })
-      .catch(() => undefined);
+      .catch(() => null);
+    if (createdStaffUser) {
+      await tagUserPortalRole(createdStaffUser, 'superadmin', services);
+    }
 
     return NextResponse.json(
       { member: sanitizeStaffRow(saved) },

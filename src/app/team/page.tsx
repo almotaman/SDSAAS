@@ -118,7 +118,8 @@ export default function TeamDashboard() {
         <button
           onClick={() =>
             void signOutAdmin()
-              .then(() => fetch('/api/superadmin/session', { method: 'DELETE' }))
+              .catch(() => undefined)
+              .then(() => fetch('/api/team/accept-invite', { method: 'DELETE' }))
               .finally(() => location.replace('/team/login'))
           }
           className="rounded-full border px-4 py-2"

@@ -1,6 +1,8 @@
 import 'server-only';
 import { Account, Client, Query, type Models } from 'node-appwrite';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
+import { detectMetadataPortalRole, evaluateBusinessAdminAccess } from '@/lib/portalRolePolicy';
+import { inspectUserPortalSignals, tagUserPortalRole } from '@/lib/portalRoles';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import type { Provider } from '@/types/booking';
 
@@ -59,6 +61,19 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
     throw new AdminAccessError('The sign-in service is temporarily unavailable. Please try again shortly.', 503);
   }
 
+  const metaPortalRole = detectMetadataPortalRole(
+    user.labels ?? [],
+    typeof (user.prefs as Record<string, unknown> | undefined)?.portalRole === 'string'
+      ? ((user.prefs as Record<string, unknown>).portalRole as string)
+      : null,
+  );
+  if (metaPortalRole === 'customer') {
+    throw new AdminAccessError(
+      'This is a Consumer / Wedding account. Business Owners must sign in with a store owner account or register a store at /signup.',
+      403,
+    );
+  }
+
   const ownedProviders = await services.tablesDB.listRows<Provider & Models.Row>(
     services.databaseId,
     'providers',
@@ -68,6 +83,7 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
     throw new AdminAccessError('More than one business is linked to this account.', 409);
   }
   if (ownedProviders.rows.length === 1) {
+    await tagUserPortalRole(user, 'business_owner', services);
     return { user, provider: ownedProviders.rows[0] };
   }
 
@@ -84,7 +100,15 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
   }
   const provider = matchingProviders[0];
   if (!provider) {
-    throw new AdminAccessError('Unauthorized: no business is linked to this account.', 403);
+    const signals = await inspectUserPortalSignals(services, {
+      user,
+      email: user.email,
+    });
+    const decision = evaluateBusinessAdminAccess(signals);
+    throw new AdminAccessError(
+      decision.error || 'Unauthorized: no business is linked to this account.',
+      403,
+    );
   }
   if (provider.ownerUserId && provider.ownerUserId !== user.$id) {
     throw new AdminAccessError('Unauthorized: this business is linked to another account.', 403);
@@ -96,6 +120,7 @@ export async function requireAdminProvider(request: Request): Promise<AdminConte
     rowId: provider.$id,
     data: { ownerUserId: user.$id },
   });
+  await tagUserPortalRole(user, 'business_owner', services);
   return { user, provider: linkedProvider };
 }
 
