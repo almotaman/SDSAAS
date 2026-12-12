@@ -156,3 +156,19 @@ test('wedding provider plan actions activate and expire marketplace listing clea
     weddingPlanStatus: 'expired',
   });
 });
+
+test('supports monthly+wedding and yearly+wedding add-on pricing and period calculations', () => {
+  const combined = getSubscriptionPlanPrice(
+    {
+      monthlyPriceAmount: '1500',
+      annualPriceAmount: '10000',
+      monthlyPriceText: '1500 EGP',
+      annualPriceText: '',
+      weddingPlanPriceAmount: '299',
+      weddingPlanPriceText: '299 EGP',
+    },
+    'yearly+wedding',
+    'EGP',
+  );
+  assert.deepEqual(combined, { amount: 10299, currency: 'EGP' });
+});

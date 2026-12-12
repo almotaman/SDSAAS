@@ -1,6 +1,12 @@
 import type { Provider } from '@/types/booking';
 
-export type SubscriptionPlan = 'monthly' | 'yearly' | 'wedding';
+export type SubscriptionPlan =
+  | 'monthly'
+  | 'yearly'
+  | 'wedding'
+  | 'monthly+wedding'
+  | 'yearly+wedding';
+
 export type SubscriptionPaymentStatus = 'pending_review' | 'rejected' | 'approved';
 export type ProviderPlanAction =
   | 'monthly'
@@ -9,6 +15,50 @@ export type ProviderPlanAction =
   | 'expire'
   | 'wedding_activate'
   | 'wedding_expire';
+
+export const ALLOWED_SUBSCRIPTION_PLANS = new Set<string>([
+  'monthly',
+  'yearly',
+  'wedding',
+  'monthly+wedding',
+  'yearly+wedding',
+]);
+
+export function includesWeddingAddon(plan: string): boolean {
+  return plan === 'wedding' || plan === 'monthly+wedding' || plan === 'yearly+wedding';
+}
+
+export function basePlanOf(plan: string): 'monthly' | 'yearly' | null {
+  if (plan === 'yearly' || plan === 'yearly+wedding') return 'yearly';
+  if (plan === 'monthly' || plan === 'monthly+wedding') return 'monthly';
+  return null;
+}
+
+export function composeSubscriptionPlan(
+  base: 'monthly' | 'yearly' | 'none',
+  includeWedding: boolean,
+): SubscriptionPlan | null {
+  if (base === 'none') return includeWedding ? 'wedding' : null;
+  if (base === 'yearly') return includeWedding ? 'yearly+wedding' : 'yearly';
+  return includeWedding ? 'monthly+wedding' : 'monthly';
+}
+
+export function formatSubscriptionPlanLabel(plan: string): string {
+  switch (plan) {
+    case 'monthly':
+      return 'Monthly Plan';
+    case 'yearly':
+      return 'Yearly Plan';
+    case 'wedding':
+      return 'Wedding Marketplace Add-on';
+    case 'monthly+wedding':
+      return 'Monthly Plan + Wedding Add-on';
+    case 'yearly+wedding':
+      return 'Yearly Plan + Wedding Add-on';
+    default:
+      return plan || 'Subscription Plan';
+  }
+}
 
 export interface SubscriptionPlanSettings {
   monthlyPriceAmount: string;
@@ -29,7 +79,7 @@ export interface SubscriptionPaymentDecision {
   duplicateReference: boolean;
 }
 
-function amountFrom(value: string): number | null {
+export function parsePlanAmount(value: string): number | null {
   const parsed = Number(value.replace(/[^\d.,-]/g, '').replace(/,/g, ''));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 }
@@ -45,19 +95,36 @@ export function getSubscriptionPlanPrice(
   plan: SubscriptionPlan,
   fallbackCurrency?: string,
 ): SubscriptionPlanPrice | null {
-  const amountText = plan === 'monthly'
-    ? settings.monthlyPriceAmount
-    : plan === 'yearly'
-      ? settings.annualPriceAmount
-      : (settings.weddingPlanPriceAmount ?? '');
-  const displayText = plan === 'monthly'
-    ? settings.monthlyPriceText
-    : plan === 'yearly'
-      ? settings.annualPriceText
-      : (settings.weddingPlanPriceText ?? '');
-  const amount = amountFrom(amountText) ?? amountFrom(displayText);
-  const currency = currencyFrom(displayText, fallbackCurrency);
-  return amount !== null && currency ? { amount, currency } : null;
+  const resolveSingle = (single: 'monthly' | 'yearly' | 'wedding'): SubscriptionPlanPrice | null => {
+    const amountText = single === 'monthly'
+      ? settings.monthlyPriceAmount
+      : single === 'yearly'
+        ? settings.annualPriceAmount
+        : (settings.weddingPlanPriceAmount ?? '');
+    const displayText = single === 'monthly'
+      ? settings.monthlyPriceText
+      : single === 'yearly'
+        ? settings.annualPriceText
+        : (settings.weddingPlanPriceText ?? '');
+    const amount = parsePlanAmount(amountText) ?? parsePlanAmount(displayText);
+    const currency = currencyFrom(displayText, fallbackCurrency);
+    return amount !== null && currency ? { amount, currency } : null;
+  };
+
+  if (plan === 'monthly' || plan === 'yearly' || plan === 'wedding') {
+    return resolveSingle(plan);
+  }
+
+  const baseKey = basePlanOf(plan);
+  const basePrice = baseKey ? resolveSingle(baseKey) : null;
+  const weddingPrice = resolveSingle('wedding');
+  if (basePrice && weddingPrice && basePrice.currency === weddingPrice.currency) {
+    return {
+      amount: Math.round((basePrice.amount + weddingPrice.amount) * 100) / 100,
+      currency: basePrice.currency,
+    };
+  }
+  return basePrice ?? weddingPrice;
 }
 
 export function subscriptionPaymentStatusFor(
@@ -76,10 +143,10 @@ export function extendSubscriptionPeriod(
   trialEndsAt?: string,
 ): string {
   const periodEnds = [currentPeriodEnd, trialEndsAt]
-    .map((value) => value ? Date.parse(value) : Number.NaN)
+    .map((value) => (value ? Date.parse(value) : Number.NaN))
     .filter((value) => Number.isFinite(value));
   const start = Math.max(now.getTime(), ...periodEnds);
-  const durationDays = plan === 'yearly' ? 365 : 30;
+  const durationDays = plan === 'yearly' || plan === 'yearly+wedding' ? 365 : 30;
   return new Date(start + durationDays * 24 * 60 * 60 * 1000).toISOString();
 }
 
@@ -88,35 +155,42 @@ export function buildSubscriptionApprovalProviderPatch(
   plan: SubscriptionPlan,
   now = new Date(),
 ): { activatedPeriodEnd: string; providerPatch: Partial<Provider> } {
-  if (plan === 'wedding') {
-    const weddingPlanExpiresAt = extendSubscriptionPeriod(provider.weddingPlanExpiresAt, 'wedding', now);
-    return {
-      activatedPeriodEnd: weddingPlanExpiresAt,
-      providerPatch: {
-        weddingListed: true,
-        weddingPlanStatus: 'active',
-        weddingPlanExpiresAt,
-        renewalReceiptUrl: '',
-        renewalSubmittedAt: '',
-        renewalPlan: '',
-      },
-    };
+  const base = basePlanOf(plan);
+  const hasWedding = includesWeddingAddon(plan);
+
+  const patch: Partial<Provider> = {
+    renewalReceiptUrl: '',
+    renewalSubmittedAt: '',
+    renewalPlan: '',
+  };
+
+  let activatedPeriodEnd = '';
+
+  if (base) {
+    const currentPeriodEnd = extendSubscriptionPeriod(
+      provider.currentPeriodEnd,
+      base,
+      now,
+      provider.trialEndsAt,
+    );
+    patch.subscriptionStatus = 'active';
+    patch.currentPeriodEnd = currentPeriodEnd;
+    activatedPeriodEnd = currentPeriodEnd;
   }
-  const currentPeriodEnd = extendSubscriptionPeriod(
-    provider.currentPeriodEnd,
-    plan,
-    now,
-    provider.trialEndsAt,
-  );
+
+  if (hasWedding) {
+    const weddingPlanExpiresAt = extendSubscriptionPeriod(provider.weddingPlanExpiresAt, 'wedding', now);
+    patch.weddingListed = true;
+    patch.weddingPlanStatus = 'active';
+    patch.weddingPlanExpiresAt = weddingPlanExpiresAt;
+    if (!activatedPeriodEnd) {
+      activatedPeriodEnd = weddingPlanExpiresAt;
+    }
+  }
+
   return {
-    activatedPeriodEnd: currentPeriodEnd,
-    providerPatch: {
-      subscriptionStatus: 'active',
-      currentPeriodEnd,
-      renewalReceiptUrl: '',
-      renewalSubmittedAt: '',
-      renewalPlan: '',
-    },
+    activatedPeriodEnd,
+    providerPatch: patch,
   };
 }
 

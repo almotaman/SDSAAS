@@ -2,13 +2,34 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Channel } from 'appwrite';
-import { Bot, CalendarClock, Check, Clock3, Eye, LogOut, MessageCircle, RefreshCw, X } from 'lucide-react';
+import {
+  Bot,
+  CalendarClock,
+  Check,
+  Clock3,
+  Eye,
+  Heart,
+  LogOut,
+  MessageCircle,
+  Receipt,
+  RefreshCw,
+  Settings,
+  Store,
+  Users,
+  X,
+} from 'lucide-react';
 import { AdminRequestError, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
-import { notifyZahyaLiveSync } from '@/lib/liveSync';
-import { superadminFetch } from '@/lib/superadminClient';
-import { getAppwriteServices } from '@/lib/appwrite';
+import { notifyZahyaLiveSync, useZahyaLiveSync } from '@/lib/liveSync';
+import { superadminFetch, superadminFetchResponse } from '@/lib/superadminClient';
 import { getProviderAccessState } from '@/lib/subscription';
+import {
+  canOverrideSubscriptionPayment,
+  countPendingRenewalApprovals,
+  formatSubscriptionPlanLabel,
+  isSubscriptionPaymentReviewable,
+  type ProviderPlanAction,
+} from '@/lib/subscriptionPayments';
+import { isProviderActiveOnWedding } from '@/lib/wedding';
 import {
   buildSubscriptionWhatsAppMessage,
   subscriptionWhatsAppUrl,
@@ -17,6 +38,11 @@ import {
 } from '@/lib/subscriptionWhatsapp';
 import type { Provider } from '@/types/booking';
 import PlatformSettingsPanel from '@/components/PlatformSettingsPanel';
+import {
+  getAiAssessmentBadge,
+  getFinalDecisionBadge,
+  type SuperadminPaymentRecord,
+} from './SubscriptionReceiptReview';
 import type { SuperadminProviderRow } from './ProviderBotsDrawer';
 
 const SubscriptionReceiptReview = dynamic(() => import('./SubscriptionReceiptReview'), { ssr: false });
@@ -24,33 +50,36 @@ const ProviderBotsDrawer = dynamic(() => import('./ProviderBotsDrawer'), { ssr: 
 const SuperadminTeamPanel = dynamic(() => import('./SuperadminTeamPanel'), { ssr: false });
 const SuperadminWeddingPanel = dynamic(() => import('@/components/SuperadminWeddingPanel'), { ssr: false });
 
-type Filter = 'all' | 'pending' | 'active' | 'trial' | 'expired';
-type ProviderAction = 'monthly' | 'yearly' | 'trial' | 'expire' | 'wedding_activate' | 'wedding_expire';
+type Filter = 'all' | 'needs_review' | 'active' | 'trial' | 'wedding' | 'expired';
+type DashboardTab = 'stores' | 'receipts' | 'wedding' | 'settings' | 'team';
 
 const STATUS_LABEL: Record<string, string> = {
   active: 'Active',
   trialing: 'Free Trial',
-  pending_renewal: 'Renewal Under Review',
+  pending_renewal: 'Receipt Review',
   expired: 'Expired',
 };
 
 function dateLabel(value?: string): string {
-  if (!value || !Number.isFinite(Date.parse(value))) return 'No expiry date set';
+  if (!value || !Number.isFinite(Date.parse(value))) return 'No expiry date';
   return new Date(value).toLocaleDateString('en');
 }
 
 export default function SuperadminDashboardV2() {
+  const [tab, setTab] = useState<DashboardTab>('stores');
   const [rows, setRows] = useState<SuperadminProviderRow[]>([]);
+  const [payments, setPayments] = useState<SuperadminPaymentRecord[]>([]);
   const [q, setQ] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
   const [busy, setBusy] = useState('');
   const [updated, setUpdated] = useState<Date | null>(null);
-  const [preview, setPreview] = useState<SuperadminProviderRow | null>(null);
+  const [previewUrl, setPreviewUrl] = useState('');
   const [botsDrawerProvider, setBotsDrawerProvider] = useState<SuperadminProviderRow | null>(null);
   const [pendingRenewalCount, setPendingRenewalCount] = useState(0);
   const [receiptRefreshSignal, setReceiptRefreshSignal] = useState(0);
+  const [inlineReason, setInlineReason] = useState<Record<string, string>>({});
   const [sessionInfo, setSessionInfo] = useState<{ email: string; role: 'owner' | 'staff' } | null>(null);
   const [whatsAppProvider, setWhatsAppProvider] = useState<Provider | null>(null);
   const [whatsAppPhone, setWhatsAppPhone] = useState('');
@@ -68,8 +97,12 @@ export default function SuperadminDashboardV2() {
     }
     refreshRunning.current = true;
     try {
-      const data = await superadminFetch<{ providers: Provider[] }>('/api/superadmin/providers');
-      setRows(data.providers);
+      const [providersRes, paymentsRes] = await Promise.all([
+        superadminFetch<{ providers: SuperadminProviderRow[] }>('/api/superadmin/providers'),
+        superadminFetch<{ payments: SuperadminPaymentRecord[] }>('/api/superadmin/subscription-payments'),
+      ]);
+      setRows(providersRes.providers ?? []);
+      setPayments(paymentsRes.payments ?? []);
       setUpdated(new Date());
       setError('');
     } catch (requestError) {
@@ -97,55 +130,69 @@ export default function SuperadminDashboardV2() {
 
   useEffect(() => {
     void refresh();
-    const timer = window.setInterval(() => void refresh(), 15000);
-    const refreshWhenVisible = () => {
-      if (document.visibilityState === 'visible') void refresh();
-    };
-    window.addEventListener('focus', refreshWhenVisible);
-    document.addEventListener('visibilitychange', refreshWhenVisible);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener('focus', refreshWhenVisible);
-      document.removeEventListener('visibilitychange', refreshWhenVisible);
-    };
   }, [refresh]);
+
+  useZahyaLiveSync({
+    tables: ['providers', 'subscription_payments'],
+    onSync: () => {
+      void refresh();
+    },
+  });
 
   useEffect(() => {
-    let active = true;
-    let unsubscribe = () => {};
-    try {
-      const { client, databaseId } = getAppwriteServices();
-      unsubscribe = client.subscribe(
-        Channel.tablesdb(databaseId).table('providers').row(),
-        () => {
-          if (active) void refresh();
-        },
-      );
-    } catch (realtimeError) {
-      console.warn('Superadmin provider Realtime subscription could not be opened; polling remains enabled.', realtimeError);
+    setPendingRenewalCount(countPendingRenewalApprovals(payments));
+  }, [payments]);
+
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  const latestPaymentByProvider = useMemo(() => {
+    const map = new Map<string, SuperadminPaymentRecord>();
+    const sorted = [...payments].sort((a, b) => b.submittedAt.localeCompare(a.submittedAt));
+    for (const item of sorted) {
+      if (!map.has(item.providerId)) map.set(item.providerId, item);
     }
-    return () => {
-      active = false;
-      unsubscribe();
-    };
-  }, [refresh]);
+    return map;
+  }, [payments]);
 
-  const states = rows.map((provider) => ({ provider, access: getProviderAccessState(provider) }));
-  const filtered = useMemo(() => states.filter(({ provider, access }) => {
-    const matchesText = `${provider.name} ${provider.ownerEmail || ''}`.toLowerCase().includes(q.toLowerCase());
-    const matchesFilter = filter === 'all'
-      || (filter === 'active' && provider.subscriptionStatus === 'active')
-      || (filter === 'trial' && provider.subscriptionStatus === 'trialing')
-      || (filter === 'pending' && provider.subscriptionStatus === 'pending_renewal')
-      || (filter === 'expired' && access.isExpired);
-    return matchesText && matchesFilter;
-  }), [states, q, filter]);
+  const states = useMemo(
+    () =>
+      rows.map((provider) => ({
+        provider,
+        access: getProviderAccessState(provider),
+        weddingActive: isProviderActiveOnWedding(provider),
+        latestPayment: latestPaymentByProvider.get(provider.$id),
+      })),
+    [latestPaymentByProvider, rows],
+  );
 
-  async function act(provider: Provider, action: ProviderAction, label: string) {
+  const filtered = useMemo(
+    () =>
+      states.filter(({ provider, access, weddingActive, latestPayment }) => {
+        const matchesText = `${provider.name} ${provider.slug} ${provider.ownerEmail || ''}`
+          .toLowerCase()
+          .includes(q.toLowerCase());
+        const needsReview = Boolean(
+          latestPayment && isSubscriptionPaymentReviewable(latestPayment.status, latestPayment.reviewedAt),
+        );
+        const matchesFilter =
+          filter === 'all' ||
+          (filter === 'needs_review' && (needsReview || provider.subscriptionStatus === 'pending_renewal' || provider.weddingPlanStatus === 'pending_review')) ||
+          (filter === 'active' && provider.subscriptionStatus === 'active') ||
+          (filter === 'trial' && provider.subscriptionStatus === 'trialing') ||
+          (filter === 'wedding' && weddingActive) ||
+          (filter === 'expired' && access.isExpired);
+        return matchesText && matchesFilter;
+      }),
+    [states, q, filter],
+  );
+
+  async function act(provider: Provider, action: ProviderPlanAction, label: string) {
     setBusy(`${provider.$id}:${action}`);
     setError('');
     try {
-      const result = await superadminFetch<{ provider?: Provider }>(
+      const result = await superadminFetch<{ provider?: SuperadminProviderRow }>(
         `/api/superadmin/providers/${encodeURIComponent(provider.$id)}`,
         {
           method: 'POST',
@@ -153,7 +200,7 @@ export default function SuperadminDashboardV2() {
         },
       );
       if (!result.provider) throw new Error('Could not update subscription.');
-      setRows((current) => current.map((row) => row.$id === provider.$id ? result.provider! : row));
+      setRows((current) => current.map((row) => (row.$id === provider.$id ? result.provider! : row)));
       setReceiptRefreshSignal((current) => current + 1);
       notifyZahyaLiveSync(['providers', 'subscription_payments']);
       setToast(`${provider.name}: ${label}`);
@@ -170,6 +217,55 @@ export default function SuperadminDashboardV2() {
     }
   }
 
+  async function reviewInlineReceipt(
+    payment: SuperadminPaymentRecord,
+    action: 'approve' | 'reject' | 'override',
+  ) {
+    const reason = (inlineReason[payment.$id] ?? '').trim();
+    if ((action === 'reject' || action === 'override') && reason.length < 4) {
+      setError(`Enter a clear ${action === 'reject' ? 'rejection' : 'override'} note (min 4 characters) for ${payment.providerName}.`);
+      return;
+    }
+    setBusy(`receipt:${payment.$id}`);
+    setError('');
+    try {
+      await superadminFetch(`/api/superadmin/subscription-payments/${encodeURIComponent(payment.$id)}`, {
+        method: 'POST',
+        body: JSON.stringify({ action, reason }),
+      });
+      notifyZahyaLiveSync(['providers', 'subscription_payments']);
+      setToast(
+        action === 'override'
+          ? `${payment.providerName}: Receipt manually overridden & plan activated.`
+          : action === 'approve'
+            ? `${payment.providerName}: Receipt approved & plan activated.`
+            : `${payment.providerName}: Receipt rejected.`,
+      );
+      setReceiptRefreshSignal((c) => c + 1);
+      await refresh();
+    } catch (requestError) {
+      setError(requestError instanceof Error ? requestError.message : 'Could not review receipt.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function openReceiptPreview(paymentId: string) {
+    try {
+      const response = await superadminFetchResponse(
+        `/api/superadmin/receipt?paymentId=${encodeURIComponent(paymentId)}`,
+      );
+      if (!response.ok) throw new Error('Receipt image is unavailable.');
+      const url = URL.createObjectURL(await response.blob());
+      setPreviewUrl((old) => {
+        if (old) URL.revokeObjectURL(old);
+        return url;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not open receipt preview.');
+    }
+  }
+
   async function logout() {
     await signOutAdmin().catch(() => undefined);
     await fetch('/api/superadmin/session', { method: 'DELETE' });
@@ -180,213 +276,612 @@ export default function SuperadminDashboardV2() {
     setWhatsAppProvider(provider);
     setWhatsAppPhone(provider.whatsappNumber || '');
     setWhatsAppTemplate('approved');
-    setWhatsAppPlan(provider.renewalPlan === 'yearly' ? 'yearly' : 'monthly');
+    setWhatsAppPlan(provider.renewalPlan?.includes('yearly') ? 'yearly' : 'monthly');
     setWhatsAppReason('');
   }
 
-  const cards: Array<[string, number]> = [
-    ['Total Businesses', rows.length],
-    ['Active Paid', rows.filter((provider) => provider.subscriptionStatus === 'active').length],
-    ['In Free Trial', rows.filter((provider) => provider.subscriptionStatus === 'trialing').length],
-    ['Pending Renewal Approval', pendingRenewalCount],
-    ['Expired', states.filter(({ access }) => access.isExpired).length],
-  ];
-  const whatsAppMessage = whatsAppProvider ? buildSubscriptionWhatsAppMessage(whatsAppTemplate, {
-    businessName: whatsAppProvider.name,
-    plan: whatsAppPlan,
-    periodEnd: whatsAppProvider.currentPeriodEnd,
-    rejectionReason: whatsAppReason,
-  }) : '';
+  const whatsAppMessage = whatsAppProvider
+    ? buildSubscriptionWhatsAppMessage(whatsAppTemplate, {
+        businessName: whatsAppProvider.name,
+        plan: whatsAppPlan,
+        periodEnd: whatsAppProvider.currentPeriodEnd,
+        rejectionReason: whatsAppReason,
+      })
+    : '';
   const whatsAppUrl = subscriptionWhatsAppUrl(whatsAppPhone, whatsAppMessage);
 
   return (
     <main className="min-h-screen bg-[#f5f2ee] p-4 text-stone-900 sm:p-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-white p-5 shadow-sm">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[.18em] text-stone-500">Zahya platform</p>
+      <div className="mx-auto max-w-7xl space-y-5">
+        {/* Top Command Header */}
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.18em] text-stone-500">Zahya Control Center</p>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-3xl font-bold">Superadmin</h1>
+              {sessionInfo && (
+                <span
+                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                    sessionInfo.role === 'owner'
+                      ? 'bg-[#1C1917] text-white'
+                      : 'bg-blue-100 text-blue-900'
+                  }`}
+                >
+                  {sessionInfo.role === 'owner' ? 'Platform Owner' : 'Onboarding Staff'}
+                  {sessionInfo.email ? ` · ${sessionInfo.email}` : ''}
+                </span>
+              )}
+            </div>
+          </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-3xl">Superadmin</h1>
-            {sessionInfo && (
-              <span
-                className={`rounded-full px-3 py-1 text-xs font-bold ${
-                  sessionInfo.role === 'owner'
-                    ? 'bg-[#1C1917] text-white'
-                    : 'bg-blue-100 text-blue-900'
-                }`}
-              >
-                {sessionInfo.role === 'owner' ? 'Platform Owner' : 'Onboarding Staff'}
-                {sessionInfo.email ? ` · ${sessionInfo.email}` : ''}
+            <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
+              Live Sync · {updated ? updated.toLocaleTimeString() : 'Connecting…'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="inline-flex items-center gap-2 rounded-full bg-[#1C1917] px-4 py-2 text-xs font-bold text-white hover:bg-[#292524]"
+            >
+              <RefreshCw size={14} /> Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => void logout()}
+              className="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold hover:bg-stone-50"
+            >
+              <LogOut size={14} /> Sign Out
+            </button>
+          </div>
+        </header>
+
+        {/* KPI Overview Grid */}
+        <section className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold text-stone-500">Total Stores</p>
+            <strong className="mt-1 block text-3xl">{rows.length}</strong>
+          </div>
+          <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold text-emerald-700">Active Paid</p>
+            <strong className="mt-1 block text-3xl text-emerald-900">
+              {rows.filter((p) => p.subscriptionStatus === 'active').length}
+            </strong>
+          </div>
+          <div className="rounded-2xl border border-blue-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold text-blue-700">Free Trials</p>
+            <strong className="mt-1 block text-3xl text-blue-900">
+              {rows.filter((p) => p.subscriptionStatus === 'trialing').length}
+            </strong>
+          </div>
+          <div className="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold text-rose-700">💍 Wedding Listed</p>
+            <strong className="mt-1 block text-3xl text-rose-900">
+              {states.filter((s) => s.weddingActive).length}
+            </strong>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('receipts')}
+            className={`rounded-2xl border p-4 text-left shadow-sm transition ${
+              pendingRenewalCount > 0
+                ? 'border-amber-400 bg-amber-50 hover:bg-amber-100'
+                : 'border-stone-200 bg-white hover:bg-stone-50'
+            }`}
+          >
+            <p className="text-xs font-bold text-amber-900">Needs Receipt Review</p>
+            <strong className="mt-1 block text-3xl text-amber-950">{pendingRenewalCount}</strong>
+          </button>
+          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold text-stone-500">Expired</p>
+            <strong className="mt-1 block text-3xl text-rose-800">
+              {states.filter(({ access }) => access.isExpired).length}
+            </strong>
+          </div>
+        </section>
+
+        {/* Primary Dashboard Navigation Tabs */}
+        <nav className="flex flex-wrap gap-2 rounded-2xl border border-stone-200 bg-white p-2 shadow-sm">
+          <button
+            type="button"
+            onClick={() => setTab('stores')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+              tab === 'stores' ? 'bg-[#1C1917] text-white shadow' : 'text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            <Store size={15} /> Stores &amp; Inline Receipts ({rows.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('receipts')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+              tab === 'receipts' ? 'bg-[#1C1917] text-white shadow' : 'text-stone-700 hover:bg-stone-100'
+            }`}
+          >
+            <Receipt size={15} /> Receipt Review Queue
+            {pendingRenewalCount > 0 && (
+              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-stone-950">
+                {pendingRenewalCount}
               </span>
             )}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-emerald-700">Live sync | {updated ? `Updated ${updated.toLocaleTimeString()}` : 'Connecting...'}</span>
-          <button type="button" onClick={() => void refresh()} className="inline-flex items-center gap-2 rounded-full bg-[#1C1917] px-4 py-2 text-sm font-semibold text-white hover:bg-[#292524]">
-            <RefreshCw size={15} /> Refresh Now
           </button>
-          <button type="button" onClick={() => void logout()} className="inline-flex items-center gap-2 rounded-full border border-stone-300 px-4 py-2 text-sm font-semibold">
-            <LogOut size={15} /> Sign Out / Lock
+          <button
+            type="button"
+            onClick={() => setTab('wedding')}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+              tab === 'wedding' ? 'bg-rose-700 text-white shadow' : 'text-stone-700 hover:bg-rose-50'
+            }`}
+          >
+            <Heart size={15} /> Wedding Picks &amp; E-Invites
           </button>
-        </div>
-      </header>
+          {sessionInfo?.role === 'owner' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setTab('settings')}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                  tab === 'settings' ? 'bg-[#1C1917] text-white shadow' : 'text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                <Settings size={15} /> Pricing &amp; Payment Accounts
+              </button>
+              <button
+                type="button"
+                onClick={() => setTab('team')}
+                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
+                  tab === 'team' ? 'bg-[#1C1917] text-white shadow' : 'text-stone-700 hover:bg-stone-100'
+                }`}
+              >
+                <Users size={15} /> Team Access
+              </button>
+            </>
+          )}
+        </nav>
 
-      {sessionInfo?.role === 'owner' && (
-        <div className="mt-5 space-y-4">
-          <PlatformSettingsPanel />
-          <SuperadminTeamPanel />
-        </div>
-      )}
-      {error && <p role="alert" className="mt-4 rounded-xl bg-rose-100 p-3 text-sm text-rose-900">{error}</p>}
-      {toast && <p role="status" className="mt-4 rounded-xl bg-emerald-100 p-3 text-sm text-emerald-900">{toast}</p>}
+        {error && <p role="alert" className="rounded-xl bg-rose-100 p-3 text-sm font-semibold text-rose-900">{error}</p>}
+        {toast && <p role="status" className="rounded-xl bg-emerald-100 p-3 text-sm font-semibold text-emerald-900">{toast}</p>}
 
-      <section className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        {cards.map(([label, value]) => (
-          <article key={label} className="rounded-2xl bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold text-stone-500">{label}</p>
-            <strong className="mt-1 block text-3xl">{value}</strong>
-          </article>
-        ))}
-      </section>
-
-      <section className="mt-6 flex flex-wrap items-center gap-3">
-        <input aria-label="Search businesses" placeholder="Search business or owner email" value={q} onChange={(event) => setQ(event.target.value)} className="min-w-64 flex-1 rounded-xl border border-stone-300 bg-white p-3" />
-        <div className="flex flex-wrap gap-2">
-          {([['all', 'All'], ['pending', 'Pending Review'], ['active', 'Active'], ['trial', 'Trial'], ['expired', 'Expired']] as [Filter, string][]).map(([value, label]) => (
-            <button key={value} type="button" onClick={() => setFilter(value)} className={`rounded-full px-4 py-2 text-xs font-bold ${filter === value ? 'bg-[#1C1917] text-white' : 'border border-stone-300 bg-white'}`}>
-              {label}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="mt-5 grid gap-4">
-        {filtered.map(({ provider, access }) => {
-          const status = provider.subscriptionStatus || 'active';
-          const expiry = status === 'trialing'
-            ? (provider.trialEndsAt || provider.currentPeriodEnd)
-            : (provider.currentPeriodEnd || provider.trialEndsAt);
-          const statusStyle = status === 'active' ? 'bg-emerald-100 text-emerald-900'
-            : status === 'trialing' ? 'bg-blue-100 text-blue-900'
-              : status === 'pending_renewal' ? 'bg-amber-100 text-amber-950' : 'bg-rose-100 text-rose-900';
-          return (
-            <article key={provider.$id} className="rounded-2xl bg-white p-5 shadow-sm">
-              <div className="grid gap-5 lg:grid-cols-[1.1fr_1fr_.85fr]">
-                <section>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-xl font-bold">{provider.name}</h2>
-                    <span className={`rounded-full px-3 py-1 text-xs font-bold ${statusStyle}`}>{STATUS_LABEL[status] || status}</span>
-                    {provider.weddingListed && provider.weddingPlanStatus !== 'expired' && (
-                      <span className="rounded-full bg-rose-100 px-3 py-1 text-xs font-bold text-rose-800">
-                        💍 Wedding Listed
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-2 text-sm text-stone-600">{provider.ownerEmail || 'Owner email unavailable'}</p>
-                  <p className="mt-1 text-sm text-stone-600">WhatsApp: {provider.whatsappNumber || 'Not set'}</p>
-                  <p className="mt-3 flex items-center gap-2 text-sm text-stone-700"><CalendarClock size={16} /> Period ends {dateLabel(expiry)}</p>
-                  <p className="mt-1 flex items-center gap-2 text-sm text-stone-700"><Clock3 size={16} /> {access.daysRemaining === Infinity ? 'No expiry date set' : `${access.daysRemaining} ${access.daysRemaining === 1 ? 'day' : 'days'} remaining`}</p>
-                  {provider.renewalPlan && <p className="mt-2 text-sm font-semibold text-amber-900">Submitted renewal: {provider.renewalPlan}</p>}
-                  {provider.renewalSubmittedAt && <p className="mt-1 text-xs text-stone-500">Renewal submitted {dateLabel(provider.renewalSubmittedAt)}</p>}
-                  {provider.renewalReceiptUrl && (
-                    <button type="button" onClick={() => setPreview(provider)} className="mt-3 inline-flex items-center gap-2 rounded-full border border-stone-300 px-3 py-2 text-sm font-semibold">
-                      <Eye size={16} /> Preview legacy renewal receipt
-                    </button>
-                  )}
-                </section>
-
-                <section className="flex flex-wrap content-start gap-2">
-                  <p className="w-full text-xs font-bold uppercase tracking-wide text-stone-500">Plan actions</p>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'monthly', 'monthly plan activated')} className="rounded-full bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Activate Monthly</button>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'yearly', 'yearly plan activated')} className="rounded-full bg-emerald-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Activate Yearly</button>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'trial', 'trial extended')} className="rounded-full border border-blue-300 px-4 py-2 text-sm font-bold text-blue-900 disabled:opacity-50">Add 7-Day Trial</button>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'expire', 'subscription marked expired')} className="rounded-full border border-rose-300 px-4 py-2 text-sm font-bold text-rose-900 disabled:opacity-50">Mark Expired</button>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'wedding_activate', 'wedding listing activated (30d)')} className="rounded-full bg-rose-700 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">Activate Wedding Plan</button>
-                  <button type="button" disabled={Boolean(busy)} onClick={() => void act(provider, 'wedding_expire', 'wedding listing expired')} className="rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-sm font-bold text-rose-800 disabled:opacity-50">Expire Wedding</button>
-                </section>
-
-                <section className="flex flex-col items-start gap-2">
-                  <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Business contact & onboarding</p>
-                  <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => openWhatsApp(provider)} className="inline-flex items-center gap-2 rounded-full bg-[#128C7E] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#0f766e]">
-                      <MessageCircle size={17} /> Auto-Fill WhatsApp
-                    </button>
-                    <button type="button" onClick={() => setBotsDrawerProvider(provider)} className="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2.5 text-sm font-bold text-stone-900 hover:bg-stone-50">
-                      <Bot size={17} /> Bots & Ops
-                    </button>
-                  </div>
-                  <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold">
-                    <span className={`rounded-full px-2.5 py-0.5 ${(provider.hasCustomerBotConfigured || provider.telegramBotUsername) ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-500'}`}>
-                      {(provider.hasCustomerBotConfigured || provider.telegramBotUsername) ? `Customer: @${provider.telegramBotUsername}` : 'Customer Bot: Off'}
-                    </span>
-                    <span className={`rounded-full px-2.5 py-0.5 ${(provider.hasOpsBotConfigured || provider.opsTelegramBotUsername) ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100 text-stone-500'}`}>
-                      {(provider.hasOpsBotConfigured || provider.opsTelegramBotUsername) ? `Ops: @${provider.opsTelegramBotUsername}` : 'Ops Bot: Off'}
-                    </span>
-                  </div>
-                </section>
+        {/* TAB 1: UNIFIED STORES & INLINE RECEIPT CONTROLS */}
+        {tab === 'stores' && (
+          <div className="space-y-4">
+            <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 shadow-sm">
+              <input
+                aria-label="Search businesses"
+                placeholder="Search by store name, slug, or owner email…"
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                className="min-w-64 flex-1 rounded-xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-stone-900 focus:bg-white"
+              />
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['needs_review', 'Needs Review'],
+                    ['active', 'Active'],
+                    ['trial', 'Trial'],
+                    ['wedding', '💍 Wedding'],
+                    ['expired', 'Expired'],
+                  ] as [Filter, string][]
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setFilter(value)}
+                    className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                      filter === value
+                        ? 'bg-[#1C1917] text-white'
+                        : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-            </article>
-          );
-        })}
-        {filtered.length === 0 && <p className="rounded-2xl bg-white p-5 text-sm text-stone-600">No businesses match this filter.</p>}
-      </section>
+            </section>
 
-      <SubscriptionReceiptReview
-        onPendingCountChange={setPendingRenewalCount}
-        onProviderChange={() => void refresh()}
-        refreshSignal={receiptRefreshSignal}
-      />
+            <section className="grid gap-4">
+              {filtered.map(({ provider, access, weddingActive, latestPayment }) => {
+                const status = provider.subscriptionStatus || 'active';
+                const expiry =
+                  status === 'trialing'
+                    ? provider.trialEndsAt || provider.currentPeriodEnd
+                    : provider.currentPeriodEnd || provider.trialEndsAt;
+                const statusStyle =
+                  status === 'active'
+                    ? 'bg-emerald-100 text-emerald-900'
+                    : status === 'trialing'
+                      ? 'bg-blue-100 text-blue-900'
+                      : status === 'pending_renewal'
+                        ? 'bg-amber-100 text-amber-900'
+                        : 'bg-rose-100 text-rose-900';
 
-      <SuperadminWeddingPanel />
+                const latestReviewable =
+                  latestPayment && isSubscriptionPaymentReviewable(latestPayment.status, latestPayment.reviewedAt);
+                const latestOverridable =
+                  latestPayment &&
+                  canOverrideSubscriptionPayment(
+                    latestPayment.status,
+                    latestPayment.reviewedAt,
+                    latestPayment.duplicateReference,
+                  );
 
+                return (
+                  <article
+                    key={provider.$id}
+                    className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm"
+                  >
+                    <div className="grid gap-5 lg:grid-cols-[1.05fr_1.1fr_.95fr]">
+                      {/* Column 1: Business & Plans Status */}
+                      <section className="space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-xl font-bold text-stone-950">{provider.name}</h2>
+                          <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${statusStyle}`}>
+                            {STATUS_LABEL[status] || status}
+                          </span>
+                          {weddingActive ? (
+                            <span className="rounded-full bg-rose-100 px-3 py-0.5 text-xs font-bold text-rose-900">
+                              💍 Wedding Add-on Active
+                            </span>
+                          ) : provider.weddingPlanStatus === 'pending_review' ? (
+                            <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
+                              ⏳ Wedding Review
+                            </span>
+                          ) : null}
+                        </div>
+
+                        <p className="text-xs text-stone-600">
+                          /{provider.slug} · {provider.ownerEmail || 'Owner email unavailable'}
+                        </p>
+                        <p className="text-xs text-stone-600">
+                          WhatsApp: {provider.whatsappNumber || 'Not set'}
+                        </p>
+
+                        <div className="flex flex-wrap gap-3 pt-1 text-xs text-stone-700">
+                          <span className="inline-flex items-center gap-1">
+                            <CalendarClock size={14} /> Base ends {dateLabel(expiry)}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock3 size={14} />{' '}
+                            {access.daysRemaining === Infinity
+                              ? 'No expiry'
+                              : `${access.daysRemaining}d left`}
+                          </span>
+                        </div>
+                        {weddingActive && (
+                          <p className="text-xs font-semibold text-rose-800">
+                            💍 Listed on wedding.zahya.tech until {dateLabel(provider.weddingPlanExpiresAt)}
+                          </p>
+                        )}
+                      </section>
+
+                      {/* Column 2: Latest Receipt Status Inline */}
+                      <section className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
+                          Latest Payment Receipt
+                        </p>
+                        {!latestPayment ? (
+                          <p className="mt-2 text-xs text-stone-500">
+                            No billing receipts uploaded for this store yet.
+                          </p>
+                        ) : (
+                          <div className="mt-2 space-y-2.5 text-xs">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <strong className="text-stone-900">
+                                {formatSubscriptionPlanLabel(latestPayment.plan)}
+                              </strong>
+                              {(() => {
+                                const badge = getFinalDecisionBadge(latestPayment);
+                                const Icon = badge.icon;
+                                return (
+                                  <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badge.style}`}>
+                                    <Icon size={11} /> {badge.label}
+                                  </span>
+                                );
+                              })()}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {(() => {
+                                const ai = getAiAssessmentBadge(latestPayment);
+                                const AiIcon = ai.icon;
+                                return (
+                                  <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${ai.style}`}>
+                                    <AiIcon size={10} /> {ai.label}
+                                  </span>
+                                );
+                              })()}
+                              <span className="text-stone-500">
+                                {new Date(latestPayment.submittedAt).toLocaleDateString('en')}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => void openReceiptPreview(latestPayment.$id)}
+                                className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-2.5 py-0.5 font-bold text-stone-800 hover:bg-stone-100"
+                              >
+                                <Eye size={11} /> View Receipt
+                              </button>
+                            </div>
+
+                            <p className="line-clamp-2 text-[11px] text-stone-600">
+                              {latestPayment.rejectionReason || latestPayment.aiNote || latestPayment.userMessage}
+                            </p>
+
+                            {(latestReviewable || latestOverridable) && (
+                              <div className="space-y-2 border-t border-stone-200 pt-2">
+                                <input
+                                  type="text"
+                                  value={inlineReason[latestPayment.$id] ?? ''}
+                                  onChange={(e) =>
+                                    setInlineReason((cur) => ({ ...cur, [latestPayment.$id]: e.target.value }))
+                                  }
+                                  placeholder="Note required to Reject or Override…"
+                                  className="w-full rounded-xl border border-stone-300 bg-white px-2.5 py-1.5 text-xs"
+                                />
+                                <div className="flex flex-wrap gap-1.5">
+                                  {latestReviewable && latestPayment.aiDecision !== 'rejected' && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(busy)}
+                                      onClick={() => void reviewInlineReceipt(latestPayment, 'approve')}
+                                      className="rounded-full bg-emerald-700 px-3 py-1 font-bold text-white disabled:opacity-50"
+                                    >
+                                      Approve
+                                    </button>
+                                  )}
+                                  {latestReviewable && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(busy)}
+                                      onClick={() => void reviewInlineReceipt(latestPayment, 'reject')}
+                                      className="rounded-full border border-rose-300 bg-white px-3 py-1 font-bold text-rose-900 disabled:opacity-50"
+                                    >
+                                      Reject
+                                    </button>
+                                  )}
+                                  {latestOverridable && (
+                                    <button
+                                      type="button"
+                                      disabled={Boolean(busy)}
+                                      onClick={() => void reviewInlineReceipt(latestPayment, 'override')}
+                                      className="rounded-full border border-amber-400 bg-amber-100 px-3 py-1 font-bold text-amber-950 disabled:opacity-50"
+                                    >
+                                      Override &amp; Activate
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </section>
+
+                      {/* Column 3: Manual Plan & Add-On Controls */}
+                      <section className="space-y-3">
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
+                            Base Plan Controls
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() => void act(provider, 'monthly', 'Monthly plan activated')}
+                              className="rounded-full bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            >
+                              +30d Monthly
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() => void act(provider, 'yearly', 'Yearly plan activated')}
+                              className="rounded-full bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            >
+                              +365d Yearly
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() => void act(provider, 'trial', '7-day trial added')}
+                              className="rounded-full border border-blue-300 px-3 py-1.5 text-xs font-bold text-blue-900 disabled:opacity-50"
+                            >
+                              +7d Trial
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() => void act(provider, 'expire', 'Marked expired')}
+                              className="rounded-full border border-rose-300 px-3 py-1.5 text-xs font-bold text-rose-900 disabled:opacity-50"
+                            >
+                              Expire
+                            </button>
+                          </div>
+                        </div>
+
+                        <div>
+                          <p className="text-[11px] font-bold uppercase tracking-wide text-rose-800">
+                            Wedding Add-On (wedding.zahya.tech)
+                          </p>
+                          <div className="mt-1.5 flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              disabled={Boolean(busy)}
+                              onClick={() => void act(provider, 'wedding_activate', 'Wedding Add-on activated (+30d)')}
+                              className="rounded-full bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                            >
+                              💍 Activate Wedding Add-on
+                            </button>
+                            {weddingActive && (
+                              <button
+                                type="button"
+                                disabled={Boolean(busy)}
+                                onClick={() => void act(provider, 'wedding_expire', 'Wedding Add-on removed')}
+                                className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 disabled:opacity-50"
+                              >
+                                Remove Add-on
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => openWhatsApp(provider)}
+                            className="inline-flex items-center gap-1.5 rounded-full bg-[#128C7E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f766e]"
+                          >
+                            <MessageCircle size={13} /> WhatsApp
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setBotsDrawerProvider(provider)}
+                            className="inline-flex items-center gap-1.5 rounded-full border border-stone-300 bg-white px-3 py-1.5 text-xs font-bold text-stone-900 hover:bg-stone-50"
+                          >
+                            <Bot size={13} /> Bots &amp; Ops
+                          </button>
+                        </div>
+                      </section>
+                    </div>
+                  </article>
+                );
+              })}
+
+              {filtered.length === 0 && (
+                <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-600">
+                  No businesses match this filter.
+                </p>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* TAB 2: RECEIPT REVIEW QUEUE */}
+        {tab === 'receipts' && (
+          <SubscriptionReceiptReview
+            onPendingCountChange={setPendingRenewalCount}
+            onProviderChange={() => void refresh()}
+            refreshSignal={receiptRefreshSignal}
+          />
+        )}
+
+        {/* TAB 3: WEDDING PLATFORM & E-INVITES */}
+        {tab === 'wedding' && <SuperadminWeddingPanel />}
+
+        {/* TAB 4: PLATFORM SETTINGS */}
+        {tab === 'settings' && sessionInfo?.role === 'owner' && <PlatformSettingsPanel />}
+
+        {/* TAB 5: TEAM ACCESS */}
+        {tab === 'team' && sessionInfo?.role === 'owner' && <SuperadminTeamPanel />}
+      </div>
+
+      {/* WhatsApp Modal */}
       {whatsAppProvider && (
-        <div className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-label={`WhatsApp message for ${whatsAppProvider.name}`} onClick={() => setWhatsAppProvider(null)}>
-          <section className="w-full max-w-xl space-y-4 rounded-3xl bg-white p-5 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+        <div
+          className="fixed inset-0 z-[90] grid place-items-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setWhatsAppProvider(null)}
+        >
+          <section
+            className="w-full max-w-xl space-y-4 rounded-3xl bg-white p-5 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
             <header className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Auto-Fill WhatsApp</p>
                 <h2 className="mt-1 text-xl font-bold">{whatsAppProvider.name}</h2>
               </div>
-              <button type="button" aria-label="Close WhatsApp message" onClick={() => setWhatsAppProvider(null)} className="rounded-full p-2 hover:bg-stone-100"><X size={20} /></button>
+              <button
+                type="button"
+                aria-label="Close WhatsApp message"
+                onClick={() => setWhatsAppProvider(null)}
+                className="rounded-full p-2 hover:bg-stone-100"
+              >
+                <X size={20} />
+              </button>
             </header>
-            <label className="block text-sm font-semibold">Business phone / WhatsApp number
-              <input type="tel" value={whatsAppPhone} onChange={(event) => setWhatsAppPhone(event.target.value)} placeholder="Enter international number, e.g. +249..." className="mt-1 w-full rounded-xl border border-stone-300 p-3" />
-              {!whatsAppProvider.whatsappNumber && <span className="mt-1 block text-xs font-normal text-amber-800">No business number is saved; enter one to create the WhatsApp link.</span>}
+            <label className="block text-sm font-semibold">
+              Business WhatsApp number
+              <input
+                type="tel"
+                value={whatsAppPhone}
+                onChange={(event) => setWhatsAppPhone(event.target.value)}
+                placeholder="e.g. +249..."
+                className="mt-1 w-full rounded-xl border border-stone-300 p-3"
+              />
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-sm font-semibold">Message template
-                <select value={whatsAppTemplate} onChange={(event) => setWhatsAppTemplate(event.target.value as SubscriptionWhatsAppTemplate)} className="mt-1 w-full rounded-xl border border-stone-300 bg-white p-3">
+              <label className="block text-sm font-semibold">
+                Template
+                <select
+                  value={whatsAppTemplate}
+                  onChange={(event) => setWhatsAppTemplate(event.target.value as SubscriptionWhatsAppTemplate)}
+                  className="mt-1 w-full rounded-xl border border-stone-300 bg-white p-3"
+                >
                   <option value="approved">Plan Approved</option>
-                  <option value="rejected">Receipt Rejected - Please Re-upload</option>
+                  <option value="rejected">Receipt Rejected</option>
                   <option value="reminder">Renewal Reminder</option>
                 </select>
               </label>
-              <label className="block text-sm font-semibold">Plan details
-                <select value={whatsAppPlan} onChange={(event) => setWhatsAppPlan(event.target.value as SubscriptionWhatsAppPlan)} className="mt-1 w-full rounded-xl border border-stone-300 bg-white p-3">
+              <label className="block text-sm font-semibold">
+                Plan details
+                <select
+                  value={whatsAppPlan}
+                  onChange={(event) => setWhatsAppPlan(event.target.value as SubscriptionWhatsAppPlan)}
+                  className="mt-1 w-full rounded-xl border border-stone-300 bg-white p-3"
+                >
                   <option value="monthly">Monthly plan</option>
                   <option value="yearly">Yearly plan</option>
                 </select>
               </label>
             </div>
             {whatsAppTemplate === 'rejected' && (
-              <label className="block text-sm font-semibold">Optional rejection reason
-                <input value={whatsAppReason} onChange={(event) => setWhatsAppReason(event.target.value)} placeholder="For example, the receipt image was unclear" className="mt-1 w-full rounded-xl border border-stone-300 p-3" />
-              </label>
+              <input
+                value={whatsAppReason}
+                onChange={(event) => setWhatsAppReason(event.target.value)}
+                placeholder="Rejection reason"
+                className="w-full rounded-xl border border-stone-300 p-3 text-sm"
+              />
             )}
-            <label className="block text-sm font-semibold">Ready-to-send message
-              <textarea readOnly value={whatsAppMessage} rows={4} className="mt-1 w-full rounded-xl border border-stone-300 bg-stone-50 p-3 text-sm" />
-            </label>
-            <a href={whatsAppUrl || undefined} target="_blank" rel="noreferrer" aria-disabled={!whatsAppUrl} className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white ${whatsAppUrl ? 'bg-[#128C7E] hover:bg-[#0f766e]' : 'pointer-events-none bg-stone-400'}`}>
+            <textarea
+              readOnly
+              value={whatsAppMessage}
+              rows={4}
+              className="w-full rounded-xl border border-stone-300 bg-stone-50 p-3 text-sm"
+            />
+            <a
+              href={whatsAppUrl || undefined}
+              target="_blank"
+              rel="noreferrer"
+              aria-disabled={!whatsAppUrl}
+              className={`inline-flex w-full items-center justify-center gap-2 rounded-full px-5 py-3 text-sm font-bold text-white ${
+                whatsAppUrl ? 'bg-[#128C7E] hover:bg-[#0f766e]' : 'pointer-events-none bg-stone-400'
+              }`}
+            >
               <Check size={17} /> Open pre-filled WhatsApp
             </a>
           </section>
         </div>
       )}
 
-      {preview && (
-        <div role="dialog" aria-modal="true" aria-label="Payment receipt preview" onClick={() => setPreview(null)} className="fixed inset-0 z-[100] grid place-items-center bg-black/80 p-4">
-          <button type="button" onClick={() => setPreview(null)} className="absolute right-5 top-5 rounded-full bg-white px-4 py-2 font-semibold">Close</button>
-          <img onClick={(event) => event.stopPropagation()} src={`/api/superadmin/receipt?providerId=${encodeURIComponent(preview.$id)}`} alt={`Full receipt from ${preview.name}`} className="max-h-[90vh] max-w-full rounded-xl object-contain" />
+      {previewUrl && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Payment receipt preview"
+          onClick={() => setPreviewUrl('')}
+          className="fixed inset-0 z-[100] grid place-items-center bg-black/80 p-4"
+        >
+          <button
+            type="button"
+            onClick={() => setPreviewUrl('')}
+            className="absolute right-5 top-5 rounded-full bg-white px-4 py-2 font-semibold"
+          >
+            Close
+          </button>
+          <img
+            onClick={(event) => event.stopPropagation()}
+            src={previewUrl}
+            alt="Full receipt preview"
+            className="max-h-[90vh] max-w-full rounded-xl object-contain"
+          />
         </div>
       )}
 
@@ -395,8 +890,9 @@ export default function SuperadminDashboardV2() {
           provider={botsDrawerProvider}
           onClose={() => setBotsDrawerProvider(null)}
           onUpdated={(updatedProvider) => {
-            setRows((current) => current.map((row) => row.$id === updatedProvider.$id ? updatedProvider : row));
+            setRows((cur) => cur.map((r) => (r.$id === updatedProvider.$id ? updatedProvider : r)));
             setBotsDrawerProvider(updatedProvider);
+            void refresh();
           }}
         />
       )}

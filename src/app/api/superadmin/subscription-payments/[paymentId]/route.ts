@@ -5,8 +5,10 @@ import { requireSuperadmin } from '@/lib/superadminAuth';
 import { errorStatusOf } from '@/lib/superadminSession';
 import { getAppwriteServerServices } from '@/lib/appwriteServer';
 import {
+  basePlanOf,
   buildSubscriptionApprovalProviderPatch,
   canOverrideSubscriptionPayment,
+  includesWeddingAddon,
   isSubscriptionPaymentReviewable,
 } from '@/lib/subscriptionPayments';
 import {
@@ -93,19 +95,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ pay
       userMessage,
       reviewedAt,
       reviewedBy: 'superadmin-rejection',
-    }, provider.$id, payment.plan === 'wedding'
-      ? {
-          weddingPlanStatus: provider.weddingListed ? 'active' : 'expired',
-          renewalReceiptUrl: '',
-          renewalSubmittedAt: '',
-          renewalPlan: '',
-        }
-      : {
-          subscriptionStatus: restoredStatus,
-          renewalReceiptUrl: '',
-          renewalSubmittedAt: '',
-          renewalPlan: '',
-        }, { status: payment.status, reviewedAt: payment.reviewedAt });
+    }, provider.$id, {
+      ...(basePlanOf(payment.plan) ? { subscriptionStatus: restoredStatus } : {}),
+      ...(includesWeddingAddon(payment.plan)
+        ? { weddingPlanStatus: provider.weddingListed ? 'active' : 'expired' }
+        : {}),
+      renewalReceiptUrl: '',
+      renewalSubmittedAt: '',
+      renewalPlan: '',
+    }, { status: payment.status, reviewedAt: payment.reviewedAt });
     revalidateProviderPublicCache(provider.slug);
     return NextResponse.json({
       ok: true,

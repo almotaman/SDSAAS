@@ -92,13 +92,13 @@ export default function PlatformSettingsPanel() {
   }
 
   const fields: [keyof Settings, string][] = [
-    ['monthlyPriceText', 'Monthly price label'],
-    ['monthlyPriceAmount', 'Monthly amount'],
-    ['annualPriceText', 'Annual price label'],
-    ['annualPriceAmount', 'Annual amount'],
-    ['annualBadgeText', 'Annual savings badge'],
-    ['weddingPlanPriceText', 'Wedding plan price label (e.g. 299 EGP / شهر)'],
-    ['weddingPlanPriceAmount', 'Wedding plan numeric amount (for AI verification)'],
+    ['monthlyPriceText', 'Monthly display label (e.g. 1,500 EGP / month)'],
+    ['monthlyPriceAmount', 'Monthly numeric amount (e.g. 1500)'],
+    ['annualPriceText', 'Yearly display label (e.g. 10,000 EGP / year)'],
+    ['annualPriceAmount', 'Yearly numeric amount (e.g. 10000)'],
+    ['annualBadgeText', 'Yearly savings badge (e.g. Save 44%)'],
+    ['weddingPlanPriceText', 'Wedding add-on display label (e.g. +299 EGP / month)'],
+    ['weddingPlanPriceAmount', 'Wedding add-on numeric amount (e.g. 299)'],
     ['platformInstapay', 'InstaPay handle'],
     ['platformVodafoneCash', 'Vodafone Cash'],
     ['platformBankak', 'Bankak'],

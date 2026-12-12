@@ -9,9 +9,12 @@ import { validateUploadedMedia } from '@/lib/fileSecurity';
 import { getPlatformSettings } from '@/lib/platformSettings';
 import { enforceRateLimit } from '@/lib/rateLimit';
 import { formatAiVerificationNote } from '@/lib/receiptDecision';
+import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import {
+  ALLOWED_SUBSCRIPTION_PLANS,
   buildSubscriptionApprovalProviderPatch,
   getSubscriptionPlanPrice,
+  includesWeddingAddon,
   subscriptionPaymentStatusFor,
   type SubscriptionPlan,
 } from '@/lib/subscriptionPayments';
@@ -59,8 +62,12 @@ export async function GET(request: Request) {
         submittedAt: payment.submittedAt,
         status: payment.status,
         aiDecision: payment.aiDecision,
+        aiNote: payment.aiNote,
         userMessage: payment.userMessage,
         rejectionReason: payment.rejectionReason,
+        reviewedAt: payment.reviewedAt,
+        reviewedBy: payment.reviewedBy,
+        activatedPeriodEnd: payment.activatedPeriodEnd,
       })),
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch {
@@ -108,8 +115,8 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
     if (!mediaCheck.ok) {
       return NextResponse.json({ error: 'Upload an image receipt up to 8 MB.' }, { status: 400 });
     }
-    if (planValue !== 'monthly' && planValue !== 'yearly' && planValue !== 'wedding') {
-      return NextResponse.json({ error: 'Choose a monthly, yearly, or wedding plan.' }, { status: 400 });
+    if (!ALLOWED_SUBSCRIPTION_PLANS.has(planValue)) {
+      return NextResponse.json({ error: 'Choose a monthly, yearly, or wedding add-on plan.' }, { status: 400 });
     }
     const plan = planValue as SubscriptionPlan;
     const submittedAt = new Date().toISOString();
@@ -227,7 +234,7 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
               renewalReceiptUrl: '',
               renewalSubmittedAt: submittedAt,
               renewalPlan: plan,
-              ...(plan === 'wedding' ? { weddingPlanStatus: 'pending_review' } : {}),
+              ...(includesWeddingAddon(plan) ? { weddingPlanStatus: 'pending_review' } : {}),
             }
           : {
               renewalReceiptUrl: '',
@@ -244,14 +251,23 @@ async function processRenewalReceipt(request: Request, report?: ReportBookingPro
       status,
       ...(periodEnd ? { activatedPeriodEnd: periodEnd } : {}),
     });
+    if (status === 'approved') {
+      revalidateProviderPublicCache(provider.slug);
+    }
     return NextResponse.json({
       provider: updatedProvider,
       payment: {
         $id: finalPayment.$id,
+        plan: finalPayment.plan,
+        priceAmount: finalPayment.priceAmount,
+        currency: finalPayment.currency,
+        submittedAt: finalPayment.submittedAt,
         status: finalPayment.status,
         aiDecision: finalPayment.aiDecision,
         userMessage: finalPayment.userMessage,
         rejectionReason: finalPayment.rejectionReason,
+        reviewedAt: finalPayment.reviewedAt,
+        reviewedBy: finalPayment.reviewedBy,
         activatedPeriodEnd: finalPayment.activatedPeriodEnd,
       },
     });

@@ -1,20 +1,44 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { AlertCircle, CheckCircle2, Clock3, Heart, LoaderCircle, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Clock3,
+  Copy,
+  Heart,
+  LoaderCircle,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+} from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
 import { useZahyaLiveSync } from '@/lib/liveSync';
 import { getProviderAccessState } from '@/lib/subscription';
-import { WEDDING_STAGES, isProviderActiveOnWedding, parseWeddingCategories, type WeddingStageKey } from '@/lib/wedding';
+import {
+  composeSubscriptionPlan,
+  formatSubscriptionPlanLabel,
+  parsePlanAmount,
+  type SubscriptionPlan,
+} from '@/lib/subscriptionPayments';
+import {
+  WEDDING_STAGES,
+  isProviderActiveOnWedding,
+  parseWeddingCategories,
+  type WeddingStageKey,
+} from '@/lib/wedding';
 import type { Provider } from '@/types/booking';
 
-type Plan = 'monthly' | 'yearly' | 'wedding';
+type BaseSelection = 'monthly' | 'yearly' | 'none';
 type ProgressStep = 'uploading' | 'verifying' | 'finalizing';
+
 interface PlatformSettings {
   monthlyPriceText?: string;
   annualPriceText?: string;
   monthlyPriceAmount?: string;
   annualPriceAmount?: string;
+  annualBadgeText?: string;
   weddingPlanPriceText?: string;
   weddingPlanPriceAmount?: string;
   autoApproveSubscriptions?: boolean;
@@ -23,22 +47,29 @@ interface PlatformSettings {
   platformBankak?: string;
   platformWhatsapp?: string;
 }
+
 interface BillingPayment {
   $id: string;
-  plan: Plan;
+  plan: SubscriptionPlan | string;
   priceAmount: number;
   currency: 'EGP' | 'SDG' | 'UNKNOWN';
   submittedAt: string;
   status: 'pending_review' | 'rejected' | 'approved' | 'processing';
   aiDecision: 'verified' | 'rejected' | 'manual_review' | 'unverified';
+  aiNote?: string;
   userMessage: string;
   rejectionReason: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  activatedPeriodEnd?: string;
 }
+
 interface RenewalResponse {
   provider?: Provider;
-  payment?: BillingPayment & { activatedPeriodEnd?: string };
+  payment?: BillingPayment;
   warning?: string;
 }
+
 interface StreamEvent {
   type: 'progress' | 'result' | 'error';
   step?: ProgressStep;
@@ -48,40 +79,201 @@ interface StreamEvent {
 }
 
 const STEP_COPY: Record<ProgressStep, string> = {
-  uploading: 'Uploading receipt...',
-  verifying: 'Verifying receipt with AI...',
-  finalizing: 'Finalizing subscription review...',
+  uploading: 'Uploading receipt…',
+  verifying: 'Verifying receipt with AI…',
+  finalizing: 'Updating your plan…',
 };
 
-function statusStyle(payment: BillingPayment): { label: string; className: string; icon: typeof CheckCircle2 } {
+function getHonestPaymentBadge(payment: BillingPayment): {
+  label: string;
+  detail: string;
+  className: string;
+  icon: typeof CheckCircle2;
+} {
   if (payment.status === 'approved') {
-    return { label: 'AI Verified — Plan Active', className: 'border-emerald-200 bg-emerald-50 text-emerald-950', icon: CheckCircle2 };
+    if (payment.reviewedBy === 'superadmin-override') {
+      return {
+        label: 'Manually Verified (Superadmin Override) — Plan Active',
+        detail:
+          payment.userMessage ||
+          'AI flagged this image, then a Zahya Superadmin manually verified and activated your plan.',
+        className: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+        icon: ShieldCheck,
+      };
+    }
+    if (payment.reviewedBy === 'superadmin') {
+      return {
+        label: 'Approved Manually by Zahya Admin — Plan Active',
+        detail: payment.userMessage || 'Approved and activated by the Zahya support team.',
+        className: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+        icon: CheckCircle2,
+      };
+    }
+    return {
+      label: 'AI Auto-Verified — Plan Active',
+      detail: payment.userMessage || 'Your receipt passed automatic verification.',
+      className: 'border-emerald-200 bg-emerald-50 text-emerald-950',
+      icon: CheckCircle2,
+    };
   }
-  if (payment.status === 'rejected' || payment.aiDecision === 'rejected') {
-    return { label: 'Receipt Not Verified', className: 'border-rose-200 bg-rose-50 text-rose-950', icon: AlertCircle };
+  if (payment.status === 'rejected') {
+    return {
+      label: payment.reviewedBy === 'superadmin-rejection'
+        ? 'Rejected by Zahya Admin'
+        : 'Receipt Not Accepted by AI',
+      detail:
+        payment.rejectionReason ||
+        payment.userMessage ||
+        'Please upload a clearer transfer screenshot.',
+      className: 'border-rose-200 bg-rose-50 text-rose-950',
+      icon: AlertCircle,
+    };
   }
-  return { label: 'Pending Manual Review', className: 'border-amber-200 bg-amber-50 text-amber-950', icon: Clock3 };
+  if (payment.status === 'processing') {
+    return {
+      label: 'Finalizing Plan Activation…',
+      detail: payment.userMessage || 'Your receipt is being finalized.',
+      className: 'border-blue-200 bg-blue-50 text-blue-950',
+      icon: LoaderCircle,
+    };
+  }
+  return {
+    label: 'Pending Zahya Admin Review',
+    detail:
+      payment.userMessage ||
+      'Receipt received and queued for manual verification by Zahya Admin.',
+    className: 'border-amber-200 bg-amber-50 text-amber-950',
+    icon: Clock3,
+  };
 }
 
-export default function AdminBillingV2({ provider, onUpdated }: { provider: Provider; onUpdated: (provider: Provider) => void }) {
+function formatPriceLabel(
+  labelText: string | undefined,
+  amountText: string | undefined,
+  fallback: string,
+): string {
+  const cleanLabel = (labelText ?? '').trim();
+  if (cleanLabel) return cleanLabel;
+  const parsed = parsePlanAmount(amountText ?? '');
+  if (parsed !== null) {
+    return `${new Intl.NumberFormat('en').format(parsed)} EGP`;
+  }
+  return fallback;
+}
+
+export default function AdminBillingV2({
+  provider,
+  onUpdated,
+}: {
+  provider: Provider;
+  onUpdated: (provider: Provider) => void;
+}) {
+  const access = getProviderAccessState(provider);
+  const weddingActive = isProviderActiveOnWedding(provider);
+  const canAddonOnly = !access.isExpired;
+
   const [settings, setSettings] = useState<PlatformSettings | null>(null);
   const [payments, setPayments] = useState<BillingPayment[]>([]);
-  const [plan, setPlan] = useState<Plan>('monthly');
+  const [baseSelection, setBaseSelection] = useState<BaseSelection>(() =>
+    canAddonOnly ? 'none' : 'monthly',
+  );
+  const [includeWeddingAddon, setIncludeWeddingAddon] = useState<boolean>(false);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState<ProgressStep>('uploading');
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [lastSubmittedPayment, setLastSubmittedPayment] = useState<BillingPayment | null>(null);
+  const [copiedHandle, setCopiedHandle] = useState('');
   const [slow, setSlow] = useState(false);
   const [weddingTags, setWeddingTags] = useState<WeddingStageKey[]>(() =>
     parseWeddingCategories(provider.weddingCategories),
   );
   const [savingTags, setSavingTags] = useState(false);
   const [tagMsg, setTagMsg] = useState('');
+
   const fileInput = useRef<HTMLInputElement>(null);
   const paymentsRefreshRunning = useRef(false);
-  const access = getProviderAccessState(provider);
-  const weddingActive = isProviderActiveOnWedding(provider);
+
+  const selectedPlan = composeSubscriptionPlan(baseSelection, includeWeddingAddon);
+
+  const refreshPayments = useCallback(async () => {
+    if (paymentsRefreshRunning.current) return;
+    paymentsRefreshRunning.current = true;
+    try {
+      const result = await adminFetch<{ payments: BillingPayment[] }>('/api/admin/billing/renewal');
+      setPayments(result.payments ?? []);
+    } catch {
+      // Keep last visible history if offline
+    } finally {
+      paymentsRefreshRunning.current = false;
+    }
+  }, []);
+
+  const refreshLiveBilling = useCallback(() => {
+    void fetch('/api/platform-settings', { cache: 'no-store' })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((value: PlatformSettings | null) => {
+        if (value) setSettings(value);
+      })
+      .catch(() => {});
+    void adminFetch<{ provider: Provider }>('/api/admin/provider')
+      .then((res) => {
+        if (res.provider) onUpdated(res.provider);
+      })
+      .catch(() => {});
+    void refreshPayments();
+  }, [onUpdated, refreshPayments]);
+
+  useEffect(() => {
+    void fetch('/api/platform-settings', { cache: 'no-store' })
+      .then((response) => response.json())
+      .then((value: PlatformSettings) => setSettings(value))
+      .catch(() => setSettings(null));
+    void refreshPayments();
+  }, [refreshPayments]);
+
+  useEffect(() => {
+    if (access.isExpired && baseSelection === 'none') {
+      setBaseSelection('monthly');
+    }
+  }, [access.isExpired, baseSelection]);
+
+  useEffect(() => {
+    setWeddingTags(parseWeddingCategories(provider.weddingCategories));
+  }, [provider.weddingCategories]);
+
+  useZahyaLiveSync({
+    tables: ['platform_settings', 'providers', 'subscription_payments'],
+    onSync: refreshLiveBilling,
+  });
+
+  function copyPaymentValue(id: string, value: string) {
+    if (!value) return;
+    void navigator.clipboard?.writeText(value).then(() => {
+      setCopiedHandle(id);
+      window.setTimeout(() => setCopiedHandle((cur) => (cur === id ? '' : cur)), 1600);
+    });
+  }
+
+  function handleSelectBase(next: BaseSelection) {
+    setBaseSelection(next);
+    if (next === 'none' && !includeWeddingAddon) {
+      setIncludeWeddingAddon(true);
+    }
+    setMessage('');
+    setError('');
+  }
+
+  function handleToggleWeddingAddon() {
+    const next = !includeWeddingAddon;
+    if (!next && baseSelection === 'none') {
+      setBaseSelection('monthly');
+    }
+    setIncludeWeddingAddon(next);
+    setMessage('');
+    setError('');
+  }
 
   async function toggleWeddingStageTag(tag: WeddingStageKey) {
     const next = weddingTags.includes(tag)
@@ -104,57 +296,6 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
     }
   }
 
-  const refreshPayments = useCallback(async () => {
-    if (paymentsRefreshRunning.current) return;
-    paymentsRefreshRunning.current = true;
-    try {
-      const result = await adminFetch<{ payments: BillingPayment[] }>('/api/admin/billing/renewal');
-      setPayments(result.payments);
-    } catch {
-      // Keep the last known history visible during a temporary request failure.
-    } finally {
-      paymentsRefreshRunning.current = false;
-    }
-  }, []);
-
-  useEffect(() => {
-    void fetch('/api/platform-settings', { cache: 'no-store' })
-      .then((response) => response.json())
-      .then((value: PlatformSettings) => setSettings(value))
-      .catch(() => setSettings(null));
-    void refreshPayments();
-  }, [refreshPayments]);
-
-  const refreshLiveBilling = useCallback(() => {
-    void fetch('/api/platform-settings', { cache: 'no-store' })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((value: PlatformSettings | null) => {
-        if (value) setSettings(value);
-      })
-      .catch(() => {});
-    void adminFetch<{ provider: Provider }>('/api/admin/provider')
-      .then((res) => {
-        if (res.provider) onUpdated(res.provider);
-      })
-      .catch(() => {});
-    void refreshPayments();
-  }, [onUpdated, refreshPayments]);
-
-  useZahyaLiveSync({
-    tables: ['platform_settings', 'providers', 'subscription_payments'],
-    onSync: refreshLiveBilling,
-  });
-
-  useEffect(() => {
-    void refreshPayments();
-  }, [
-    provider.subscriptionStatus,
-    provider.currentPeriodEnd,
-    provider.trialEndsAt,
-    provider.$updatedAt,
-    refreshPayments,
-  ]);
-
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const selected = event.target.files?.[0] ?? null;
     setFile(selected);
@@ -163,8 +304,12 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
   }
 
   async function submitReceipt() {
+    if (!selectedPlan) {
+      setError('Select a subscription plan or Wedding Add-on before uploading.');
+      return;
+    }
     if (!file) {
-      setError('Choose a receipt image before continuing.');
+      setError('Choose a transfer receipt image before continuing.');
       fileInput.current?.focus();
       return;
     }
@@ -178,7 +323,7 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
       const jwt = await createAdminJwt();
       const form = new FormData();
       form.set('receipt', file);
-      form.set('plan', plan);
+      form.set('plan', selectedPlan);
       const response = await fetch('/api/admin/billing/renewal?progress=1', {
         method: 'POST',
         headers: { Authorization: `Bearer ${jwt}`, Accept: 'application/x-ndjson, application/json' },
@@ -208,19 +353,40 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
         }
         consume(pending);
       } else {
-        const body = await response.json() as RenewalResponse & { error?: string };
+        const body = (await response.json()) as RenewalResponse & { error?: string };
         if (!response.ok) streamError = body.error || 'The receipt could not be submitted.';
         else payload = body;
       }
       if (streamError) throw new Error(streamError);
       if (!response.ok || !payload?.payment) {
-        throw new Error('The request ended without a saved receipt result. Check Billing before uploading again; if no receipt appears, contact Zahya support.');
+        throw new Error(
+          'The request ended without a saved receipt result. Check Billing history below before uploading again.',
+        );
       }
       if (payload.provider) onUpdated(payload.provider);
       const resultPayment = payload.payment;
-      if (resultPayment.status === 'approved') setMessage([resultPayment.userMessage || 'Your plan is active.', payload.warning].filter(Boolean).join(' '));
-      else if (resultPayment.status === 'rejected') setError([resultPayment.userMessage || 'Receipt not verified. Please upload a clearer receipt.', payload.warning].filter(Boolean).join(' '));
-      else setMessage([resultPayment.userMessage || 'Receipt received. The Zahya team will review it before activating your plan.', payload.warning].filter(Boolean).join(' '));
+      setLastSubmittedPayment(resultPayment);
+      if (resultPayment.status === 'approved') {
+        setMessage([resultPayment.userMessage || 'Your plan is active.', payload.warning].filter(Boolean).join(' '));
+      } else if (resultPayment.status === 'rejected') {
+        setError(
+          [
+            resultPayment.rejectionReason || resultPayment.userMessage || 'Receipt not verified. Please upload a clearer receipt.',
+            payload.warning,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+      } else {
+        setMessage(
+          [
+            resultPayment.userMessage || 'Receipt received and queued for manual review by the Zahya team.',
+            payload.warning,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        );
+      }
       setFile(null);
       if (fileInput.current) fileInput.current.value = '';
       await refreshPayments();
@@ -234,302 +400,413 @@ export default function AdminBillingV2({ provider, onUpdated }: { provider: Prov
     }
   }
 
-  const latestPayment = payments[0];
-  const priceText =
-    plan === 'wedding'
-      ? settings?.weddingPlanPriceText || '299 EGP / شهر'
-      : plan === 'monthly'
-        ? settings?.monthlyPriceText
-        : settings?.annualPriceText;
-  const providerUpdatedMs = provider.$updatedAt ? Date.parse(provider.$updatedAt) : Number.NaN;
-  const latestPaymentMs = latestPayment?.submittedAt ? Date.parse(latestPayment.submittedAt) : Number.NaN;
-  const supersededByPlanGrant = Boolean(
-    latestPayment &&
-    latestPayment.status === 'rejected' &&
-    access.isActive &&
-    Number.isFinite(providerUpdatedMs) &&
-    Number.isFinite(latestPaymentMs) &&
-    providerUpdatedMs > latestPaymentMs,
+  const monthlyLabel = formatPriceLabel(settings?.monthlyPriceText, settings?.monthlyPriceAmount, 'Monthly subscription');
+  const annualLabel = formatPriceLabel(settings?.annualPriceText, settings?.annualPriceAmount, 'Annual subscription');
+  const weddingAddonLabel = formatPriceLabel(
+    settings?.weddingPlanPriceText,
+    settings?.weddingPlanPriceAmount,
+    '299 EGP / month',
   );
-  const hasPendingReview = access.isPendingReview || (!access.isActive && latestPayment?.status === 'pending_review');
-  const accessMessage = hasPendingReview
-    ? 'Subscription Payment Pending Review'
-    : access.isExpired
-      ? 'Your current subscription period has ended.'
-      : access.isActive
-        ? `Your current access remains active${Number.isFinite(access.daysRemaining) ? ` for ${access.daysRemaining} more days` : ''}.`
-        : 'Subscription status is being checked.';
-  const highlightedPayment = latestPayment && !supersededByPlanGrant ? latestPayment : undefined;
-  const historyPayments = highlightedPayment ? payments.slice(1) : payments;
+
+  const monthlyNum = parsePlanAmount(settings?.monthlyPriceAmount || settings?.monthlyPriceText || '');
+  const annualNum = parsePlanAmount(settings?.annualPriceAmount || settings?.annualPriceText || '');
+  const weddingNum = parsePlanAmount(settings?.weddingPlanPriceAmount || settings?.weddingPlanPriceText || '');
+
+  const computedTotalLabel = (() => {
+    const baseNum =
+      baseSelection === 'monthly'
+        ? monthlyNum
+        : baseSelection === 'yearly'
+          ? annualNum
+          : 0;
+    const addonNum = includeWeddingAddon ? weddingNum : 0;
+    if (baseSelection === 'none' && includeWeddingAddon) {
+      return weddingAddonLabel;
+    }
+    if (baseNum !== null && (!includeWeddingAddon || addonNum !== null)) {
+      const sum = baseNum + (addonNum ?? 0);
+      return `${new Intl.NumberFormat('en').format(sum)} EGP`;
+    }
+    if (baseSelection === 'monthly') {
+      return includeWeddingAddon ? `${monthlyLabel} + ${weddingAddonLabel}` : monthlyLabel;
+    }
+    return includeWeddingAddon ? `${annualLabel} + ${weddingAddonLabel}` : annualLabel;
+  })();
+
+  const pendingOrActiveSubmission =
+    lastSubmittedPayment ??
+    payments.find((p) => p.status === 'pending_review' || p.status === 'processing');
 
   return (
-    <section className="space-y-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
-      <header>
-        <p className="text-xs font-bold uppercase tracking-[0.18em] text-stone-500">Subscription billing</p>
-        <h2 className="mt-2 text-2xl font-bold text-stone-950">Renew your Zahya plan</h2>
-        <p className="mt-2 text-sm text-stone-600">{accessMessage}</p>
+    <section className="space-y-6 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-stone-500">
+            Subscription &amp; Add-ons
+          </p>
+          <h2 className="mt-1 font-display text-3xl font-bold text-stone-950">
+            Manage Your Zahya Plan
+          </h2>
+          <p className="mt-1 text-sm text-stone-600">
+            Pick your main subscription (Monthly or Yearly) and optionally toggle on the{' '}
+            <strong>Wedding Marketplace Add-on</strong>.
+          </p>
+        </div>
       </header>
 
-      {highlightedPayment && (() => {
-        const style = statusStyle(highlightedPayment);
-        const Icon = style.icon;
-        return (
-          <div className={`rounded-2xl border p-4 ${style.className}`} role="status">
-            <div className="flex items-start gap-3">
-              <Icon size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
-              <div>
-                <h3 className="font-bold">{style.label}</h3>
-                <p className="mt-1 text-sm leading-6">{highlightedPayment.rejectionReason || highlightedPayment.userMessage}</p>
-                <p className="mt-2 text-xs opacity-80">
-                  {highlightedPayment.plan === 'wedding'
-                    ? 'Wedding Plan'
-                    : highlightedPayment.plan === 'monthly'
-                      ? 'Monthly'
-                      : 'Yearly'}{' '}
-                  plan · {new Date(highlightedPayment.submittedAt).toLocaleString()}
-                </p>
-                {(highlightedPayment.status === 'rejected' || highlightedPayment.aiDecision === 'rejected') && (
-                  <button
-                    type="button"
-                    onClick={() => fileInput.current?.click()}
-                    className="mt-3 rounded-full border border-rose-300 bg-white px-4 py-2 text-sm font-bold text-rose-900 hover:bg-rose-100"
-                  >
-                    Re-upload Clearer Receipt
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        {([
-          {
-            value: 'monthly' as const,
-            label: 'Monthly plan',
-            detail: settings?.monthlyPriceText || 'Monthly subscription',
-          },
-          {
-            value: 'yearly' as const,
-            label: 'Yearly plan',
-            detail: settings?.annualPriceText || 'Annual subscription',
-          },
-          {
-            value: 'wedding' as const,
-            label: '💍 Wedding Marketplace',
-            detail: settings?.weddingPlanPriceText || '299 EGP / شهر',
-          },
-        ]).map((item) => {
-          const isSelected = plan === item.value;
-          return (
-            <button
-              key={item.value}
-              type="button"
-              onClick={() => {
-                if (item.value === 'wedding' && plan === 'wedding') {
-                  setPlan('monthly');
-                } else {
-                  setPlan(item.value);
-                }
-              }}
-              aria-pressed={isSelected}
-              className={`rounded-2xl border p-4 text-left transition ${
-                isSelected
-                  ? item.value === 'wedding'
-                    ? 'border-rose-700 bg-rose-50 ring-2 ring-rose-700'
-                    : 'border-ink bg-stone-100 ring-2 ring-ink'
-                  : 'border-stone-200 hover:border-stone-400'
-              }`}
-            >
-              <span className="block font-bold text-stone-950">{item.label}</span>
-              <span className="mt-1 block text-sm text-stone-600">{item.detail}</span>
-              {isSelected && item.value === 'wedding' && (
-                <span className="mt-1.5 inline-block text-[11px] font-bold text-rose-800">
-                  ✓ Selected (click to deselect)
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-
-      <div className="rounded-2xl bg-stone-50 p-4">
-        <h3 className="font-bold text-stone-900">Zahya platform payment details</h3>
-        <div className="mt-2 grid gap-2 text-sm text-stone-700 sm:grid-cols-2">
-          {settings?.platformInstapay && <p><strong>InstaPay:</strong> {settings.platformInstapay}</p>}
-          {settings?.platformVodafoneCash && <p><strong>Vodafone Cash:</strong> {settings.platformVodafoneCash}</p>}
-          {settings?.platformBankak && <p><strong>Bankak:</strong> {settings.platformBankak}</p>}
-          {!settings?.platformInstapay && !settings?.platformVodafoneCash && !settings?.platformBankak && <p>Payment instructions are being updated. You can still submit a receipt for manual review.</p>}
-        </div>
-      </div>
-
-      <div className="space-y-3">
-        <label className="block text-sm font-semibold text-stone-800" htmlFor="subscription-receipt">Transfer receipt image</label>
-        <input
-          ref={fileInput}
-          id="subscription-receipt"
-          type="file"
-          accept="image/*"
-          disabled={busy}
-          onChange={chooseFile}
-          className="block w-full rounded-xl border border-stone-300 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:font-semibold"
-        />
-        {file && <p className="text-xs text-stone-600">Selected: {file.name}</p>}
-        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-600">
-          <span>
-            Paying for:{' '}
-            <strong className="text-stone-900">
-              {plan === 'wedding' ? '💍 Wedding Marketplace' : plan === 'monthly' ? 'Monthly Plan' : 'Yearly Plan'}
-            </strong>
-            {priceText ? ` (${priceText})` : ''}
-          </span>
-          {plan === 'wedding' && (
-            <button
-              type="button"
-              onClick={() => setPlan('monthly')}
-              className="rounded-full border border-rose-200 bg-rose-50 px-2.5 py-0.5 text-[11px] font-bold text-rose-800 hover:bg-rose-100"
-            >
-              × Deselect Wedding Plan
-            </button>
+      {/* Live Status Cards (Base Plan + Wedding Add-On) */}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div
+          className={`rounded-2xl border p-4 ${
+            access.isPendingReview
+              ? 'border-amber-200 bg-amber-50/70'
+              : access.isExpired
+                ? 'border-rose-200 bg-rose-50/70'
+                : 'border-emerald-200 bg-emerald-50/60'
+          }`}
+        >
+          <p className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
+            Main Store Subscription
+          </p>
+          <p className="mt-1 text-base font-extrabold text-stone-950">
+            {access.isPendingReview
+              ? '⏳ Payment Under Review'
+              : access.isExpired
+                ? '⚠️ Subscription Expired'
+                : provider.subscriptionStatus === 'active'
+                  ? `✅ Active (${Number.isFinite(access.daysRemaining) ? `${access.daysRemaining} days left` : 'Active'})`
+                  : `🎁 Free Trial (${Number.isFinite(access.daysRemaining) ? `${access.daysRemaining} days left` : 'Active'})`}
+          </p>
+          {provider.currentPeriodEnd && (
+            <p className="mt-0.5 text-xs text-stone-600">
+              Renews / expires: {new Date(provider.currentPeriodEnd).toLocaleDateString('en')}
+            </p>
           )}
         </div>
 
-        {busy && (
-          <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-950" role="status" aria-live="polite">
-            <div className="flex items-center gap-2 font-bold"><LoaderCircle className="animate-spin" size={18} />{STEP_COPY[step]}</div>
-            <div aria-hidden="true" className="mt-3 h-1 overflow-hidden rounded-full bg-blue-200">
-              <div
-                style={{
-                  width: `${step === 'uploading' ? 33 : step === 'verifying' ? 66 : 100}%`,
-                  transition: 'width 220ms cubic-bezier(0.22, 1, 0.36, 1)',
-                }}
-                className="h-full rounded-full bg-blue-700"
-              />
-            </div>
-            <ol className="mt-2.5 grid gap-1 text-xs sm:grid-cols-3">
-              {(['uploading', 'verifying', 'finalizing'] as const).map((current, idx) => {
-                const activeIdx = (['uploading', 'verifying', 'finalizing'] as const).indexOf(step);
-                const done = idx < activeIdx;
-                return (
-                  <li key={current} className={idx <= activeIdx ? 'font-bold text-blue-950' : 'text-blue-800/70'}>
-                    {done ? '✓ ' : idx === activeIdx ? '● ' : '○ '}{STEP_COPY[current].replace('...', '')}
-                  </li>
-                );
-              })}
-            </ol>
-            {slow && <p className="mt-3 text-sm">This is taking longer than usual. Keep this page open; do not upload again while the request is still running.</p>}
-          </div>
-        )}
-        {error && <p className="rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-900" role="alert">{error}</p>}
-        {message && <p className="rounded-xl bg-emerald-50 p-3 text-sm font-medium text-emerald-900" role="status">{message}</p>}
-        <button
-          type="button"
-          onClick={() => void submitReceipt()}
-          disabled={busy}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3 text-sm font-bold text-white disabled:cursor-not-allowed disabled:opacity-60"
+        <div
+          className={`rounded-2xl border p-4 ${
+            weddingActive
+              ? 'border-rose-200 bg-rose-50/70'
+              : provider.weddingPlanStatus === 'pending_review'
+                ? 'border-amber-200 bg-amber-50/70'
+                : 'border-stone-200 bg-stone-50/70'
+          }`}
         >
-          {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Upload size={18} />}
-          {busy ? STEP_COPY[step] : 'Upload receipt for verification'}
-        </button>
+          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-800">
+            <Heart size={12} className="fill-rose-600 text-rose-600" />
+            Wedding Marketplace Add-On (wedding.zahya.tech)
+          </p>
+          <p className="mt-1 text-base font-extrabold text-stone-950">
+            {weddingActive
+              ? `💍 Active until ${provider.weddingPlanExpiresAt ? new Date(provider.weddingPlanExpiresAt).toLocaleDateString('en') : 'Active'}`
+              : provider.weddingPlanStatus === 'pending_review'
+                ? '⏳ Add-on Receipt Pending Review'
+                : 'Not Added Yet'}
+          </p>
+          <p className="mt-0.5 text-xs text-stone-600">
+            {weddingActive
+              ? 'Your services appear to couples on wedding.zahya.tech & Telegram Wedding Mini App.'
+              : 'Optional add-on to appear in the Wedding Planner marketplace.'}
+          </p>
+        </div>
       </div>
 
-      {/* Wedding Provider Plan & Marketplace Add-On */}
-      <div className="rounded-3xl border border-rose-200 bg-rose-50/50 p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-rose-800">
-              <Heart size={13} className="fill-rose-600 text-rose-600" />
-              wedding.zahya.tech · باقة منصة الزفاف
-            </p>
-            <h3 className="mt-1 font-display text-xl font-bold text-stone-900">
-              Wedding Marketplace Listing
-            </h3>
-            <p className="mt-1 text-xs leading-5 text-stone-600">
-              تظهر خدماتك للعرسان في منصة الزفاف مع حجوزات وروابط دفع مباشرة للعريس.{' '}
-              ({settings?.weddingPlanPriceText || '299 EGP / شهر'})
-            </p>
-          </div>
-          <div className="flex flex-col items-end gap-1.5">
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-bold ${
-                weddingActive
-                  ? 'bg-emerald-100 text-emerald-900'
-                  : provider.weddingPlanStatus === 'pending_review'
-                    ? 'bg-amber-100 text-amber-900'
-                    : 'bg-stone-200 text-stone-700'
-              }`}
-            >
-              {weddingActive
-                ? `Active through ${provider.weddingPlanExpiresAt ? new Date(provider.weddingPlanExpiresAt).toLocaleDateString() : 'Active'}`
-                : provider.weddingPlanStatus === 'pending_review'
-                  ? 'Pending Review'
-                  : 'Not Listed Yet'}
-            </span>
+      {/* Step 1: Base Plan Selector */}
+      <div className="space-y-3">
+        <p className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
+          Step 1 · Choose Base Subscription Plan
+        </p>
+        <div className={`grid gap-3 ${canAddonOnly ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+          <button
+            type="button"
+            onClick={() => handleSelectBase('monthly')}
+            aria-pressed={baseSelection === 'monthly'}
+            className={`rounded-2xl border p-4 text-left transition ${
+              baseSelection === 'monthly'
+                ? 'border-ink bg-stone-100 ring-2 ring-ink'
+                : 'border-stone-200 hover:border-stone-400'
+            }`}
+          >
+            <span className="block text-sm font-extrabold text-stone-950">Monthly Plan</span>
+            <span className="mt-1 block text-lg font-black text-stone-900">{monthlyLabel}</span>
+            <span className="mt-0.5 block text-xs text-stone-500">30 days store access</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleSelectBase('yearly')}
+            aria-pressed={baseSelection === 'yearly'}
+            className={`relative rounded-2xl border p-4 text-left transition ${
+              baseSelection === 'yearly'
+                ? 'border-ink bg-stone-100 ring-2 ring-ink'
+                : 'border-stone-200 hover:border-stone-400'
+            }`}
+          >
+            {settings?.annualBadgeText && (
+              <span className="mb-1 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-900">
+                {settings.annualBadgeText}
+              </span>
+            )}
+            <span className="block text-sm font-extrabold text-stone-950">Yearly Plan</span>
+            <span className="mt-1 block text-lg font-black text-stone-900">{annualLabel}</span>
+            <span className="mt-0.5 block text-xs text-stone-500">365 days store access</span>
+          </button>
+
+          {canAddonOnly && (
             <button
               type="button"
-              onClick={() => {
-                if (plan === 'wedding') {
-                  setPlan('monthly');
-                } else {
-                  setPlan('wedding');
-                  fileInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-              }}
-              aria-pressed={plan === 'wedding'}
-              className={`rounded-full px-4 py-1.5 text-xs font-bold transition ${
-                plan === 'wedding'
-                  ? 'bg-rose-700 text-white ring-2 ring-rose-300'
-                  : 'border border-rose-300 bg-white text-rose-900 hover:bg-rose-100'
+              onClick={() => handleSelectBase('none')}
+              aria-pressed={baseSelection === 'none'}
+              className={`rounded-2xl border p-4 text-left transition ${
+                baseSelection === 'none'
+                  ? 'border-rose-700 bg-rose-50 ring-2 ring-rose-700'
+                  : 'border-stone-200 hover:border-stone-400'
               }`}
             >
-              {plan === 'wedding' ? '✓ Selected — Click to Deselect' : 'Select Wedding Plan to Pay'}
+              <span className="block text-sm font-extrabold text-stone-950">Keep Current Plan</span>
+              <span className="mt-1 block text-sm font-bold text-rose-800">Add-on Only</span>
+              <span className="mt-0.5 block text-xs text-stone-500">
+                Your store is already active — pay only for Wedding Add-on
+              </span>
             </button>
+          )}
+        </div>
+      </div>
+
+      {/* Step 2: Optional Wedding Marketplace Add-On */}
+      <div
+        className={`rounded-3xl border p-5 space-y-4 transition ${
+          includeWeddingAddon
+            ? 'border-rose-400 bg-rose-50/70 ring-1 ring-rose-300'
+            : 'border-stone-200 bg-stone-50/60'
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={includeWeddingAddon}
+              onChange={handleToggleWeddingAddon}
+              className="mt-1 h-5 w-5 rounded accent-rose-700"
+            />
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-rose-800">
+                <Sparkles size={13} />
+                Step 2 · Optional Add-On (+ {weddingAddonLabel})
+              </p>
+              <h3 className="mt-0.5 font-display text-xl font-bold text-stone-950">
+                Add Wedding Marketplace Listing (wedding.zahya.tech)
+              </h3>
+              <p className="mt-1 text-xs leading-5 text-stone-600">
+                Include your studio in Zahya Weddings so brides &amp; grooms discover you, book packages,
+                and share direct Groom Payment Links. Toggle off anytime if you only want your main plan.
+              </p>
+            </div>
+          </label>
+
+          <button
+            type="button"
+            onClick={handleToggleWeddingAddon}
+            aria-pressed={includeWeddingAddon}
+            className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
+              includeWeddingAddon
+                ? 'bg-rose-700 text-white hover:bg-rose-800'
+                : 'border border-rose-300 bg-white text-rose-900 hover:bg-rose-50'
+            }`}
+          >
+            {includeWeddingAddon ? '✓ Added — Click to Remove' : `+ Add Wedding (${weddingAddonLabel})`}
+          </button>
+        </div>
+
+        {(weddingActive || includeWeddingAddon) && (
+          <div className="border-t border-rose-200/70 pt-3">
+            <p className="text-xs font-bold text-stone-800">
+              أقسام الزفاف التي تظهر بها خدماتك / Wedding Categories ({savingTags ? 'Saving…' : weddingTags.length}):
+            </p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {WEDDING_STAGES.filter((s) => s.key !== 'invites').map((st) => {
+                const active = weddingTags.includes(st.key);
+                return (
+                  <button
+                    key={st.key}
+                    type="button"
+                    disabled={savingTags}
+                    onClick={() => void toggleWeddingStageTag(st.key)}
+                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                      active
+                        ? 'bg-[#271d1a] text-white'
+                        : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+                    }`}
+                  >
+                    {st.emoji} {st.labelAr}
+                  </button>
+                );
+              })}
+            </div>
+            {tagMsg && <p className="mt-2 text-xs font-semibold text-emerald-800">{tagMsg}</p>}
+          </div>
+        )}
+      </div>
+
+      {/* Step 3: Transfer Details + Upload New Receipt */}
+      <div className="space-y-4 rounded-3xl border border-stone-200 bg-stone-50 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-3">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
+              Step 3 · Transfer &amp; Upload Receipt
+            </p>
+            <p className="mt-0.5 text-base font-extrabold text-stone-950">
+              {selectedPlan ? formatSubscriptionPlanLabel(selectedPlan) : 'Select a plan above'}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="text-[11px] font-bold uppercase text-stone-500">Amount Due</p>
+            <p className="font-display text-2xl font-black text-stone-950">{computedTotalLabel}</p>
           </div>
         </div>
 
-        <div className="border-t border-rose-200/70 pt-3">
-          <p className="text-xs font-bold text-stone-800">
-            أقسام الزفاف التي تظهر بها خدماتك / Wedding Categories ({savingTags ? 'Saving…' : weddingTags.length}):
-          </p>
-          <div className="mt-2 flex flex-wrap gap-1.5">
-            {WEDDING_STAGES.filter((s) => s.key !== 'invites').map((st) => {
-              const active = weddingTags.includes(st.key);
-              return (
+        <div className="grid gap-2 text-xs sm:grid-cols-3">
+          {[
+            { id: 'instapay', label: 'InstaPay', value: settings?.platformInstapay },
+            { id: 'vf', label: 'Vodafone Cash', value: settings?.platformVodafoneCash },
+            { id: 'bankak', label: 'Bankak', value: settings?.platformBankak },
+          ]
+            .filter((item) => Boolean(item.value))
+            .map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-3 py-2.5"
+              >
+                <div className="min-w-0">
+                  <p className="font-bold text-stone-500">{item.label}</p>
+                  <p className="truncate font-mono text-xs font-extrabold text-stone-900">
+                    {item.value}
+                  </p>
+                </div>
                 <button
-                  key={st.key}
                   type="button"
-                  disabled={savingTags}
-                  onClick={() => void toggleWeddingStageTag(st.key)}
-                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
-                    active
-                      ? 'bg-[#271d1a] text-white'
-                      : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
-                  }`}
+                  onClick={() => copyPaymentValue(item.id, item.value || '')}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 font-bold text-stone-800 hover:bg-stone-200"
                 >
-                  {st.emoji} {st.labelAr}
+                  {copiedHandle === item.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
+                  {copiedHandle === item.id ? 'Copied' : 'Copy'}
                 </button>
+              </div>
+            ))}
+        </div>
+
+        {!settings?.platformInstapay && !settings?.platformVodafoneCash && !settings?.platformBankak && (
+          <p className="text-xs text-stone-600">
+            Payment instructions are being updated. You can still upload a receipt for manual review.
+          </p>
+        )}
+
+        <div className="space-y-3">
+          <label className="block text-sm font-bold text-stone-900" htmlFor="subscription-receipt">
+            Upload NEW transfer receipt image for {selectedPlan ? formatSubscriptionPlanLabel(selectedPlan) : 'selected plan'}
+          </label>
+          <input
+            ref={fileInput}
+            id="subscription-receipt"
+            type="file"
+            accept="image/*"
+            disabled={busy || !selectedPlan}
+            onChange={chooseFile}
+            className="block w-full rounded-xl border border-stone-300 bg-white p-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-stone-100 file:px-3 file:py-2 file:font-semibold"
+          />
+          {file && <p className="text-xs font-semibold text-stone-700">Ready to upload: {file.name}</p>}
+
+          {busy && (
+            <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-blue-950" role="status" aria-live="polite">
+              <div className="flex items-center gap-2 font-bold">
+                <LoaderCircle className="animate-spin" size={18} />
+                {STEP_COPY[step]}
+              </div>
+              <div aria-hidden="true" className="mt-3 h-1 overflow-hidden rounded-full bg-blue-200">
+                <div
+                  style={{
+                    width: `${step === 'uploading' ? 33 : step === 'verifying' ? 66 : 100}%`,
+                    transition: 'width 220ms cubic-bezier(0.22, 1, 0.36, 1)',
+                  }}
+                  className="h-full rounded-full bg-blue-700"
+                />
+              </div>
+              <p className="mt-2 text-xs text-blue-900">
+                {slow
+                  ? 'Verification is taking longer than usual; please wait while we confirm.'
+                  : settings?.autoApproveSubscriptions === false
+                    ? 'Sending receipt to Zahya Admin for manual verification.'
+                    : 'Uploading and running automatic AI verification.'}
+              </p>
+            </div>
+          )}
+
+          {error && (
+            <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm font-bold text-rose-900" role="alert">
+              <p>{error}</p>
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                className="mt-2 rounded-full border border-rose-300 bg-white px-3.5 py-1.5 text-xs font-bold text-rose-900 hover:bg-rose-100"
+              >
+                Re-upload Clearer Receipt
+              </button>
+            </div>
+          )}
+
+          {message && (
+            <p className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-900" role="status">
+              {message}
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void submitReceipt()}
+            disabled={busy || !file || !selectedPlan}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-45"
+          >
+            {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Upload size={18} />}
+            {busy
+              ? 'Submitting receipt…'
+              : `Upload & Submit for ${selectedPlan ? formatSubscriptionPlanLabel(selectedPlan) : 'Plan'}`}
+          </button>
+        </div>
+      </div>
+
+      {/* Live Current Submission / Recent Receipt History */}
+      {(pendingOrActiveSubmission || payments.length > 0) && (
+        <div className="space-y-3 border-t border-stone-200 pt-5">
+          <h3 className="text-sm font-extrabold uppercase tracking-wider text-stone-700">
+            Receipt Verification History
+          </h3>
+          <div className="space-y-2.5">
+            {payments.slice(0, 6).map((payment) => {
+              const badge = getHonestPaymentBadge(payment);
+              const Icon = badge.icon;
+              return (
+                <div
+                  key={payment.$id}
+                  className={`rounded-2xl border p-4 text-sm ${badge.className}`}
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex items-start gap-2.5">
+                      <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <div>
+                        <p className="font-bold">{badge.label}</p>
+                        <p className="mt-0.5 text-xs opacity-90">{badge.detail}</p>
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-bold text-stone-800">
+                      {formatSubscriptionPlanLabel(payment.plan)} ·{' '}
+                      {new Date(payment.submittedAt).toLocaleDateString('en')}
+                    </span>
+                  </div>
+                </div>
               );
             })}
           </div>
-          {tagMsg && <p className="mt-2 text-xs font-semibold text-emerald-800">{tagMsg}</p>}
-        </div>
-      </div>
-
-      {historyPayments.length > 0 && (
-        <div className="border-t border-stone-200 pt-4">
-          <h3 className="font-bold text-stone-900">Previous subscription receipts</h3>
-          <ul className="mt-2 space-y-2">
-            {historyPayments.map((payment) => (
-              <li key={payment.$id} className="flex items-center justify-between gap-3 text-sm text-stone-600">
-                <span>
-                  {payment.plan === 'wedding' ? 'Wedding Plan' : payment.plan === 'monthly' ? 'Monthly' : 'Yearly'} ·{' '}
-                  {new Date(payment.submittedAt).toLocaleDateString()}
-                </span>
-                <span className="font-semibold">{payment.status === 'approved' ? 'Approved' : payment.status === 'rejected' ? 'Rejected' : 'Pending review'}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </section>
