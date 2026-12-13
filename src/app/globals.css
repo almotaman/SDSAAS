@@ -6,6 +6,7 @@
   color-scheme: light;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  --accent: #271d1a;
   --font-body: "Avenir Next", Avenir, "Segoe UI", sans-serif;
   --font-display: "Iowan Old Style", "Baskerville", Georgia, serif;
 }

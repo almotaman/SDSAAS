@@ -1,31 +1,60 @@
 ﻿'use client';
-import { Check } from 'lucide-react';
+
+import { Eye, EyeOff } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { useZahyaLiveSync } from '@/lib/liveSync';
 import { Account } from 'appwrite';
-import {
-  LivePhoneFeedback,
-  PasswordStrengthMeter,
-  ThemeToggle,
-} from '@/components/MotionPrimitives';
 import { getAppwriteServices } from '@/lib/appwrite';
+import { useZahyaLiveSync } from '@/lib/liveSync';
 import { BUSINESS_VERTICALS, type BusinessVertical } from '@/lib/storefrontConfig';
+import { readSavedUiLang, saveUiLang, type UiLang } from '@/lib/storefrontI18n';
+
+interface PricingSummary {
+  monthlyPriceText?: string;
+  annualPriceText?: string;
+  monthlyPriceAmount?: string;
+  annualPriceAmount?: string;
+  annualBadgeText?: string;
+  defaultTrialDays?: number;
+}
+
+function formatPlanChunk(text?: string, amount?: string, suffix?: string): string {
+  const raw = (text ?? '').trim();
+  const num = (amount ?? '').trim();
+  const value = raw || num;
+  if (!value) return '';
+  if (/^\d[\d,.]*$/.test(value)) {
+    return `${value} EGP${suffix ? ` ${suffix}` : ''}`;
+  }
+  return value;
+}
 
 export default function SignupPage() {
   const router = useRouter();
+  const [lang, setLang] = useState<UiLang>('en');
   const [error, setError] = useState('');
+  const [conflictHref, setConflictHref] = useState('');
   const [busy, setBusy] = useState(false);
   const [businessType, setBusinessType] = useState<BusinessVertical>('general');
   const [businessName, setBusinessName] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState('');
-  const [pricing, setPricing] = useState<{ monthlyPriceText?: string; annualPriceText?: string; annualBadgeText?: string } | null>(null);
+  const [pricing, setPricing] = useState<PricingSummary | null>(null);
+
+  const isAr = lang === 'ar';
+
   const loadPricing = useCallback(() => {
-    void fetch('/api/platform-settings', { cache: 'no-store' }).then((r) => r.json()).then(setPricing).catch(() => undefined);
+    void fetch('/api/platform-settings', { cache: 'no-store' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: PricingSummary | null) => {
+        if (data) setPricing(data);
+      })
+      .catch(() => undefined);
   }, []);
 
   useEffect(() => {
+    setLang(readSavedUiLang());
     loadPricing();
   }, [loadPricing]);
 
@@ -33,105 +62,249 @@ export default function SignupPage() {
     tables: ['platform_settings'],
     onSync: loadPricing,
   });
+
+  function toggleLang() {
+    const next: UiLang = isAr ? 'en' : 'ar';
+    setLang(next);
+    saveUiLang(next);
+  }
+
+  const monthlyPart = formatPlanChunk(
+    pricing?.monthlyPriceText,
+    pricing?.monthlyPriceAmount,
+    isAr ? 'شهرياً' : '/ mo',
+  );
+  const annualPart = formatPlanChunk(
+    pricing?.annualPriceText,
+    pricing?.annualPriceAmount,
+    isAr ? 'سنوياً' : '/ yr',
+  );
+  const badgePart = (pricing?.annualBadgeText ?? '').trim();
+  const pricingLine = [
+    monthlyPart,
+    annualPart ? `${annualPart}${badgePart ? ` (${badgePart})` : ''}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError('');
+    setConflictHref('');
+
     const data = new FormData(event.currentTarget);
-    const name = String(data.get('name') || '');
-    const email = String(data.get('email') || '');
-    const password = String(data.get('password') || '');
-    const whatsappNumber = String(data.get('whatsappNumber') || '');
+    const name = String(data.get('name') || '').trim();
+    const email = String(data.get('email') || '').trim();
+    const submittedPassword = String(data.get('password') || '');
+    const submittedPhone = String(data.get('whatsappNumber') || '').trim();
+
     try {
       const response = await fetch('/api/signup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, email, password, whatsappNumber, businessType }),
+        body: JSON.stringify({
+          name,
+          email,
+          password: submittedPassword,
+          whatsappNumber: submittedPhone,
+          businessType,
+        }),
       });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not create your account.');
+      const result = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        redirectTo?: string;
+      };
+      if (!response.ok) {
+        if (result.redirectTo) setConflictHref(result.redirectTo);
+        throw new Error(result.error || 'Could not create your business account.');
+      }
+
       const account = new Account(getAppwriteServices().client);
       await account.deleteSession('current').catch(() => undefined);
-      await account.createEmailPasswordSession({ email, password });
+      await account.createEmailPasswordSession({ email, password: submittedPassword });
       router.replace('/admin?welcome=1');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not create your account.');
+      setError(e instanceof Error ? e.message : 'Could not create your business account.');
       setBusy(false);
     }
   }
+
+  const trialDays = pricing?.defaultTrialDays || 14;
+
   return (
-    <main className="min-h-screen bg-paper px-5 py-12 text-ink">
-      <section className="mx-auto max-w-md rounded-3xl bg-white p-7 shadow-sm">
-        <div className="flex items-center justify-between gap-2">
-          <a href="/" className="font-display text-xl">Zahya</a>
-          <ThemeToggle />
+    <main
+      dir={isAr ? 'rtl' : 'ltr'}
+      className="grid min-h-screen place-items-center bg-paper px-5 py-10 text-ink"
+    >
+      <section className="w-full max-w-md rounded-3xl border border-stone-200/80 bg-white p-7 shadow-sm sm:p-9">
+        <div className="flex items-center justify-between gap-3">
+          <a href="/" className="font-display text-xl tracking-tight text-ink hover:opacity-80">
+            Zahya
+          </a>
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="rounded-full border border-stone-200 px-3 py-1 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+          >
+            {isAr ? 'English' : 'العربية'}
+          </button>
         </div>
-        <h1 className="mt-8 font-display text-4xl">Start your free trial</h1>
-        <p className="mt-2 text-sm text-stone-600">Create your booking page in 1 minute — works for any appointment or rental business.</p>
-        <p className="mt-2 text-xs text-stone-500">{pricing?.monthlyPriceText} · {pricing?.annualPriceText} {pricing?.annualBadgeText}</p>
-        <form onSubmit={submit} className="mt-7 grid gap-4">
-          <label className="grid gap-1 text-sm font-medium">
-            Business Type
+
+        <p className="eyebrow mt-7">
+          {isAr ? 'زاهية · بوابة أصحاب الأعمال' : 'Zahya · Business registration'}
+        </p>
+        <h1 className="mt-2 font-display text-3xl tracking-tight text-ink sm:text-4xl">
+          {isAr ? `ابدأ تجربتك المجانية (${trialDays} يوماً)` : `Start your ${trialDays}-day free trial`}
+        </h1>
+        <p className="mt-2.5 text-sm leading-6 text-stone-600">
+          {isAr
+            ? 'أنشئ صفحة حجز متجرك واستقبل طلبات العملاء وتأكيد الإيصالات في دقيقة واحدة.'
+            : 'Launch your booking storefront in one minute — built for studios, clinics, rentals, and venues.'}
+        </p>
+
+        {pricingLine && (
+          <p className="mt-2 text-xs font-medium text-stone-500">{pricingLine}</p>
+        )}
+
+        <form onSubmit={submit} className="mt-6 space-y-4">
+          <div>
+            <label htmlFor="signup-business-type" className="field-label">
+              {isAr ? 'مجال النشاط' : 'Business Category'}
+            </label>
             <select
+              id="signup-business-type"
               value={businessType}
               onChange={(e) => setBusinessType(e.target.value as BusinessVertical)}
-              className="rounded-xl border bg-white p-3"
+              className="field-input"
             >
               {Object.values(BUSINESS_VERTICALS).map((preset) => (
                 <option key={preset.id} value={preset.id}>
-                  {preset.emoji} {preset.labelEn} — {preset.labelAr}
+                  {isAr ? preset.labelAr : preset.labelEn}
                 </option>
               ))}
             </select>
-          </label>
-          <label className="grid gap-1 text-sm font-medium">
-            <span className="flex items-center justify-between">
-              <span>Business Name</span>
-              {businessName.trim().length >= 2 && (
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 animate-fade-content">
-                  <Check size={12} /> Ready
-                </span>
-              )}
-            </span>
+          </div>
+
+          <div>
+            <label htmlFor="signup-business-name" className="field-label">
+              {isAr ? 'اسم المتجر أو الاستوديو' : 'Business Name'}
+            </label>
             <input
+              id="signup-business-name"
               required
+              minLength={2}
+              maxLength={128}
               name="name"
               value={businessName}
               onChange={(e) => setBusinessName(e.target.value)}
-              className="rounded-xl border p-3"
+              placeholder={isAr ? 'مثلاً: استوديو سارة للتجميل' : 'e.g. Nora Beauty Studio'}
+              className="field-input"
             />
-          </label>
-          <label className="grid gap-1 text-sm font-medium">Owner Email<input required type="email" name="email" className="rounded-xl border p-3" /></label>
-          <div className="grid gap-1 text-sm font-medium">
-            <label htmlFor="signup-password">Password</label>
-            <input
-              id="signup-password"
-              required
-              minLength={8}
-              type="password"
-              name="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="rounded-xl border p-3"
-            />
-            <PasswordStrengthMeter password={password} minLength={8} />
           </div>
-          <div className="grid gap-1 text-sm font-medium">
-            <label htmlFor="signup-whatsapp">WhatsApp Number</label>
+
+          <div>
+            <label htmlFor="signup-email" className="field-label">
+              {isAr ? 'بريد صاحب المتجر' : 'Owner Email'}
+            </label>
+            <input
+              id="signup-email"
+              required
+              type="email"
+              name="email"
+              autoComplete="email"
+              placeholder="owner@yourstudio.com"
+              className="field-input"
+            />
+          </div>
+
+          <div>
+            <label htmlFor="signup-password" className="field-label">
+              {isAr ? 'كلمة المرور' : 'Password'}
+            </label>
+            <div className="relative">
+              <input
+                id="signup-password"
+                required
+                minLength={8}
+                maxLength={128}
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className={`field-input ${isAr ? 'pl-11' : 'pr-11'}`}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className={`absolute top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-800 ${
+                  isAr ? 'left-3.5' : 'right-3.5'
+                }`}
+              >
+                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
+            <p className="mt-1 text-xs text-stone-500">
+              {isAr ? '٨ أحرف على الأقل' : 'At least 8 characters'}
+            </p>
+          </div>
+
+          <div>
+            <label htmlFor="signup-whatsapp" className="field-label">
+              {isAr ? 'رقم الواتساب' : 'WhatsApp Number'}
+            </label>
             <input
               id="signup-whatsapp"
               required
               type="tel"
               name="whatsappNumber"
+              autoComplete="tel"
               value={whatsappNumber}
               onChange={(e) => setWhatsappNumber(e.target.value)}
-              className="rounded-xl border p-3"
+              placeholder="+20 100 000 0000"
+              className="field-input"
             />
-            <LivePhoneFeedback phone={whatsappNumber} />
           </div>
-          {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-          <button disabled={busy} className="primary-button justify-center">{busy ? 'Creating your page…' : 'Start Your 14-Day Free Trial'}</button>
+
+          {error && (
+            <div role="alert" className="space-y-2 rounded-xl bg-rose-50 p-3.5 text-sm text-rose-900">
+              <p className="font-medium">{error}</p>
+              {conflictHref && (
+                <a
+                  href={conflictHref}
+                  className="inline-block text-xs font-semibold underline underline-offset-4"
+                >
+                  {conflictHref === '/admin/login'
+                    ? isAr ? 'الانتقال لتسجيل دخول المتاجر ←' : 'Go to Business Sign In →'
+                    : isAr ? 'الانتقال للصفحة المناسبة ←' : 'Open matching sign-in page →'}
+                </a>
+              )}
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={busy}
+            className="flex min-h-12 w-full items-center justify-center rounded-full bg-[#271d1a] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {busy
+              ? isAr ? 'جاري إنشاء صفحتك…' : 'Creating your page…'
+              : isAr ? `ابدأ التجربة المجانية (${trialDays} يوماً)` : `Start ${trialDays}-day free trial`}
+          </button>
         </form>
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-5 text-xs text-stone-600">
+          <a href="/admin/login" className="font-semibold text-ink hover:underline underline-offset-4">
+            {isAr ? 'لديك متجر بالفعل؟ تسجيل الدخول ←' : 'Already have a business? Sign in →'}
+          </a>
+          <a href="/" className="hover:text-ink hover:underline underline-offset-4">
+            {isAr ? 'العودة لزاهية' : 'Back to Zahya'}
+          </a>
+        </div>
       </section>
     </main>
   );
