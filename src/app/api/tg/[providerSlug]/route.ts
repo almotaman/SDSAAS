@@ -103,7 +103,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     const serviceId = String(body.serviceId ?? '');
     const bookingDate = String(body.bookingDate ?? '');
     const startTime = String(body.startTime ?? '');
-    const currency = String(body.currency ?? 'SDG');
+    const requestedCurrencyRaw = typeof body.currency === 'string' ? body.currency.trim().toUpperCase() : '';
     if (!isValidAppwriteId(serviceId)) {
       return NextResponse.json({ error: 'This service is unavailable.' }, { status: 404 });
     }
@@ -112,7 +112,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ pro
     if (!/^\d{4}-\d{2}-\d{2}$/.test(bookingDate) || bookingDate < cairoToday() || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(startTime)) {
       return NextResponse.json({ error: 'Choose a valid date and time.' }, { status: 400 });
     }
-    const priceLine = servicePriceLines(provider, service).find((line) => line.currency === currency);
+    const priceLines = servicePriceLines(provider, service);
+    const currency =
+      requestedCurrencyRaw || priceLines[0]?.currency || (provider.currencyMode === 'EGP' ? 'EGP' : 'SDG');
+    const priceLine = priceLines.find((line) => line.currency === currency);
     if (!priceLine) return NextResponse.json({ error: 'Choose a currency offered for this service.' }, { status: 400 });
 
     let rescheduleBooking: (Booking & Models.Row) | undefined;

@@ -1,5 +1,6 @@
-import type { Booking, Provider } from '@/types/booking';
-import { normalizeWhatsappDigits } from '@/lib/socialLinks';
+import type { Booking, Provider } from '../types/booking';
+// @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
+import { normalizeWhatsappDigits } from './socialLinks.ts';
 
 type WhatsAppBooking = Pick<
   Booking,
@@ -13,10 +14,34 @@ type WhatsAppBooking = Pick<
   | 'depositStatus'
   | 'locationMode'
   | 'clientAddress'
->;
+> & {
+  notes?: string;
+  currency?: 'EGP' | 'SDG';
+};
 
-function price(value: number): string {
-  return `${new Intl.NumberFormat('en').format(value)} SDG`;
+export function resolveBookingMessageCurrency(
+  booking: Pick<WhatsAppBooking, 'notes' | 'currency'>,
+  provider: Pick<Provider, 'currencyMode'>,
+  explicitCurrency?: 'EGP' | 'SDG',
+): 'EGP' | 'SDG' {
+  if (explicitCurrency === 'EGP' || explicitCurrency === 'SDG') {
+    return explicitCurrency;
+  }
+  if (booking.currency === 'EGP' || booking.currency === 'SDG') {
+    return booking.currency;
+  }
+  for (const line of (booking.notes ?? '').split(/\r?\n/)) {
+    if (/^Client notes:/i.test(line)) break;
+    const match = /^Telegram currency:\s*(EGP|SDG)\b/i.exec(line.trim());
+    if (match) {
+      return match[1].toUpperCase() === 'EGP' ? 'EGP' : 'SDG';
+    }
+  }
+  return provider.currencyMode === 'EGP' ? 'EGP' : 'SDG';
+}
+
+function price(value: number, currency: 'EGP' | 'SDG'): string {
+  return `${new Intl.NumberFormat('en').format(value)} ${currency}`;
 }
 
 export function formatWhatsAppPhone(phone: string): string {
@@ -28,7 +53,9 @@ export function buildBookingWhatsAppMessage(
   serviceTitle: string,
   provider: Provider,
   direction: 'clientToProvider' | 'providerToClient' = 'providerToClient',
+  currency?: 'EGP' | 'SDG',
 ): string {
+  const resolvedCurrency = resolveBookingMessageCurrency(booking, provider, currency);
   const dateTime = `${booking.bookingDate} (${booking.startTime}–${booking.endTime})`;
 
   if (booking.bookingStatus === 'confirmed') {
@@ -38,7 +65,7 @@ export function buildBookingWhatsAppMessage(
     const enLocation = booking.locationMode === 'home'
       ? `${direction === 'clientToProvider' ? 'my home' : 'your home'}${booking.clientAddress ? ` (${booking.clientAddress})` : ''}`
       : `${direction === 'clientToProvider' ? 'your studio' : 'our studio'}${provider.studioAddress ? ` (${provider.studioAddress})` : ''}`;
-    const balance = price(Math.max(0, booking.totalPrice - booking.depositRequired));
+    const balance = price(Math.max(0, booking.totalPrice - booking.depositRequired), resolvedCurrency);
 
     if (direction === 'clientToProvider') {
       return [
@@ -90,18 +117,18 @@ export function buildBookingWhatsAppMessage(
     if (direction === 'clientToProvider') {
       return [
         `أهلاً ${provider.name}! طلبت حجز لـ ${serviceTitle} يوم ${dateTime}.`,
-        `العربون المطلوب لتثبيت الموعد: ${price(booking.depositRequired)}.${paymentBlock}`,
+        `العربون المطلوب لتثبيت الموعد: ${price(booking.depositRequired, resolvedCurrency)}.${paymentBlock}`,
         'هحول العربون وأبعت الإيصال دلوقتي.',
         '',
-        `Hi ${provider.name}! I booked ${serviceTitle} for ${dateTime}. Deposit needed: ${price(booking.depositRequired)}. Sending the receipt next!`,
+        `Hi ${provider.name}! I booked ${serviceTitle} for ${dateTime}. Deposit needed: ${price(booking.depositRequired, resolvedCurrency)}. Sending the receipt next!`,
       ].join('\n');
     }
 
     return [
       `أهلاً ${booking.clientName}! وصلنا طلب حجزك لـ ${serviceTitle} يوم ${dateTime}.`,
-      `لتأكيد الموعد، حول العربون: ${price(booking.depositRequired)} وابعتلنا صورة الإيصال.${paymentBlock}`,
+      `لتأكيد الموعد، حول العربون: ${price(booking.depositRequired, resolvedCurrency)} وابعتلنا صورة الإيصال.${paymentBlock}`,
       '',
-      `Hi ${booking.clientName}! We got your booking request for ${serviceTitle} on ${dateTime}. Please send the ${price(booking.depositRequired)} deposit and share the receipt photo to lock your spot.`,
+      `Hi ${booking.clientName}! We got your booking request for ${serviceTitle} on ${dateTime}. Please send the ${price(booking.depositRequired, resolvedCurrency)} deposit and share the receipt photo to lock your spot.`,
     ].join('\n');
   }
 

@@ -63,16 +63,38 @@ export function resolveReceiptCurrency(
   services: Service[],
   provider: Pick<Provider, 'currencyMode'>,
 ): 'EGP' | 'SDG' {
+  let serviceIdsFromNotes: string[] = [];
   for (const line of (booking.notes ?? '').split(/\r?\n/)) {
     if (/^Client notes:/i.test(line)) break;
-    const match = /^Telegram currency:\s*(EGP|SDG)\b/i.exec(line.trim());
+    const trimmed = line.trim();
+    const match = /^Telegram currency:\s*(EGP|SDG)\b/i.exec(trimmed);
     if (match) {
       return match[1].toUpperCase() === 'EGP' ? 'EGP' : 'SDG';
+    }
+    const idsMatch = /^Service IDs:\s*(.+)$/i.exec(trimmed);
+    if (idsMatch) {
+      serviceIdsFromNotes = idsMatch[1]
+        .split(',')
+        .map((id) => id.trim())
+        .filter(Boolean);
     }
   }
   const matchedService = services.find((s) => s.$id === booking.serviceId);
   if (matchedService?.currencyMode === 'EGP') return 'EGP';
   if (matchedService?.currencyMode === 'SDG') return 'SDG';
+
+  const noteMatchedServices = serviceIdsFromNotes
+    .map((id) => services.find((s) => s.$id === id))
+    .filter((s): s is Service => Boolean(s));
+  if (noteMatchedServices.some((s) => s.currencyMode === 'EGP')) return 'EGP';
+  if (noteMatchedServices.some((s) => s.currencyMode === 'SDG')) return 'SDG';
+
+  if (
+    matchedService?.currencyMode === 'BOTH' ||
+    noteMatchedServices.some((s) => s.currencyMode === 'BOTH')
+  ) {
+    return provider.currencyMode === 'SDG' ? 'SDG' : 'EGP';
+  }
   return provider.currencyMode === 'EGP' ? 'EGP' : 'SDG';
 }
 

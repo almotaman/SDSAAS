@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { Query, type Models } from 'node-appwrite';
+import { resolveReceiptCurrency } from '@/lib/adminReceipts';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { formatCurrency, servicePriceLines } from '@/lib/currencyPricing';
 import { formatDurationLabel, parseBookingNotes } from '@/lib/multiServiceBooking';
 import { opsNoStoreErrorResponse, requireOpsMiniAppActor } from '@/lib/opsAuth';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -46,7 +48,7 @@ export async function GET(
       ]),
       listAllRows<Service & Models.Row>(app.tablesDB, app.databaseId, 'services', [
         Query.equal('providerId', actor.provider.$id),
-        Query.select(['$id', 'title', 'category', 'durationMinutes', 'fullPrice', 'isActive']),
+        Query.select(['$id', 'title', 'category', 'durationMinutes', 'fullPrice', 'currencyMode', 'priceEgp', 'priceSdg', 'isActive']),
       ]),
     ]);
 
@@ -102,6 +104,7 @@ export async function GET(
         qrStatus: booking.qrStatus,
         totalPrice: booking.totalPrice,
         depositRequired: booking.depositRequired,
+        currency: resolveReceiptCurrency(booking, serviceRows, actor.provider),
         hasReceipt: Boolean(booking.depositReceiptUrl),
         aiVerificationNote: booking.aiVerificationNote || '',
         serviceNames,
@@ -115,6 +118,13 @@ export async function GET(
     const todayConfirmed = bookingRows.filter(
       (b) => b.bookingDate === today && ['confirmed', 'checked_in', 'completed'].includes(b.bookingStatus),
     );
+    const todayRevenueByCurrency = { EGP: 0, SDG: 0 };
+    const todayDepositsByCurrency = { EGP: 0, SDG: 0 };
+    for (const b of todayConfirmed) {
+      const ccy = resolveReceiptCurrency(b, serviceRows, actor.provider);
+      todayRevenueByCurrency[ccy] += Number(b.totalPrice) || 0;
+      todayDepositsByCurrency[ccy] += Number(b.depositRequired) || 0;
+    }
 
     return NextResponse.json(
       {
@@ -126,6 +136,7 @@ export async function GET(
           name: actor.provider.name,
           slug: actor.provider.slug,
           accentColor: actor.provider.accentColor || '#8b5e68',
+          currencyMode: actor.provider.currencyMode,
         },
         bookings,
         ...(actor.role === 'owner'
@@ -135,6 +146,9 @@ export async function GET(
                 title: s.title,
                 durationMinutes: s.durationMinutes,
                 fullPrice: s.fullPrice,
+                priceLabel: servicePriceLines(actor.provider, s)
+                  .map((l) => formatCurrency(l.amount, l.currency))
+                  .join(' / '),
                 isActive: s.isActive,
               })),
               summary: {
@@ -142,6 +156,8 @@ export async function GET(
                 pendingCount: bookings.filter((b) => b.bookingStatus === 'pending').length,
                 todayRevenue: todayConfirmed.reduce((sum, b) => sum + (Number(b.totalPrice) || 0), 0),
                 todayDeposits: todayConfirmed.reduce((sum, b) => sum + (Number(b.depositRequired) || 0), 0),
+                todayRevenueByCurrency,
+                todayDepositsByCurrency,
               },
               shareLinks: {
                 clientMiniAppUrl: actor.provider.telegramBotUsername

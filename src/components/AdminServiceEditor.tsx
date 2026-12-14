@@ -114,6 +114,33 @@ export default function AdminServiceEditor({
     currencyMode === 'EGP' ? priceEgp : currencyMode === 'SDG' ? priceSdg : fullPrice;
   const activeCurrencyLabel =
     currencyMode === 'BOTH' ? 'EGP / SDG' : currencyMode;
+  const depositBaseCurrency =
+    currencyMode === 'EGP'
+      ? 'EGP'
+      : currencyMode === 'SDG'
+        ? 'SDG'
+        : priceSdg > 0
+          ? 'SDG'
+          : priceEgp > 0
+            ? 'EGP'
+            : 'SDG';
+
+  function handleCurrencyModeChange(nextMode: 'EGP' | 'SDG' | 'BOTH') {
+    const previousPrice = effectivePrimaryPrice || fullPrice || priceEgp || priceSdg;
+    setCurrencyMode(nextMode);
+    if (nextMode === 'EGP') {
+      const nextPrice = priceEgp > 0 ? priceEgp : previousPrice;
+      if (priceEgp <= 0 && previousPrice > 0) setPriceEgp(previousPrice);
+      if (nextPrice > 0) setFullPrice(nextPrice);
+    } else if (nextMode === 'SDG') {
+      const nextPrice = priceSdg > 0 ? priceSdg : previousPrice;
+      if (priceSdg <= 0 && previousPrice > 0) setPriceSdg(previousPrice);
+      if (nextPrice > 0) setFullPrice(nextPrice);
+    } else {
+      const nextFull = priceSdg || priceEgp || previousPrice;
+      if (nextFull > 0) setFullPrice(nextFull);
+    }
+  }
 
   function syncCurrencyPrice(val: number) {
     setFullPrice(val);
@@ -178,7 +205,7 @@ export default function AdminServiceEditor({
     setStepError('');
 
     const formData = new FormData();
-    const basePrice = currencyMode === 'BOTH' ? fullPrice || priceEgp || priceSdg : effectivePrimaryPrice;
+    const basePrice = currencyMode === 'BOTH' ? priceSdg || priceEgp || fullPrice : effectivePrimaryPrice;
     formData.set('title', title.trim());
     formData.set('category', serviceCategory || categories[0] || '');
     formData.set('durationMinutes', String(durationMinutes));
@@ -490,7 +517,7 @@ export default function AdminServiceEditor({
                   <button
                     key={mode}
                     type="button"
-                    onClick={() => setCurrencyMode(mode)}
+                    onClick={() => handleCurrencyModeChange(mode)}
                     className={`rounded-xl border py-2.5 transition ${
                       currencyMode === mode
                         ? 'border-ink bg-ink text-white'
@@ -605,12 +632,12 @@ export default function AdminServiceEditor({
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="service-deposit-input" className="text-xs font-bold text-stone-800">
                   {isAr
-                    ? `العربون المطلوب (${currencyMode === 'BOTH' ? 'SDG الأساسي' : currencyMode})`
-                    : `Deposit required (${currencyMode === 'BOTH' ? 'SDG base' : currencyMode})`}
+                    ? `العربون المطلوب (${currencyMode === 'BOTH' ? `${depositBaseCurrency} الأساسي` : currencyMode})`
+                    : `Deposit required (${currencyMode === 'BOTH' ? `${depositBaseCurrency} base` : currencyMode})`}
                 </label>
                 {effectivePrimaryPrice > 0 && (
                   <span className="text-[11px] font-semibold text-stone-500">
-                    {formatCurrency(depositAmount, currencyMode === 'EGP' ? 'EGP' : 'SDG')}
+                    {formatCurrency(depositAmount, depositBaseCurrency)}
                   </span>
                 )}
               </div>

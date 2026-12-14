@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import QRCode from 'qrcode';
 import { Query, type Models } from 'node-appwrite';
 import { InputFile } from 'node-appwrite/file';
+import { resolveReceiptCurrency } from '@/lib/adminReceipts';
 import { verifyDepositReceiptWithAI } from '@/lib/aiReceiptVerifier';
 import { deleteBookingReceipt } from '@/lib/cleanupExpiredBookings';
 import { getAppwriteServerServices, getReceiptViewUrl, ID, listAllRows } from '@/lib/appwriteServer';
 import { isValidBookingReceiptAccessToken } from '@/lib/bookingReceiptAccess';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
-import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import { notifyOpsOnBookingEvent } from '@/lib/opsBotNotify';
 import { isValidAppwriteId } from '@/lib/providerSlug';
 import { enforceRateLimit } from '@/lib/rateLimit';
@@ -18,10 +18,7 @@ import type { Booking, Provider, Service } from '@/types/booking';
 const MAX_RECEIPT_SIZE = 20 * 1024 * 1024;
 
 function receiptCurrency(booking: Booking, service: Service, provider: Provider): 'EGP' | 'SDG' {
-  const parsed = parseBookingNotes(booking.notes, [service], booking.serviceId);
-  if (parsed.telegramCurrency) return parsed.telegramCurrency;
-  const currencyMode = service.currencyMode || provider.currencyMode || 'SDG';
-  return currencyMode === 'EGP' || currencyMode === 'BOTH' ? 'EGP' : 'SDG';
+  return resolveReceiptCurrency(booking, [service], provider);
 }
 
 function manualReviewResult(): ReceiptDecisionResult {

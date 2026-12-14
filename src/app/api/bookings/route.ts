@@ -30,6 +30,7 @@ import {
   buildCompositeSlotService,
   computeMultiServiceQuote,
   formatBookingNotes,
+  resolveAvailableCurrencyLines,
   resolveSelectedServices,
   sanitizeSelectedServiceIds,
   type PublicSpecialist,
@@ -260,9 +261,13 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       }
     }
 
+    const availableCurrencyLines = resolveAvailableCurrencyLines(provider, selectedServices);
+    const quoteCurrency =
+      requestedCurrency ?? (availableCurrencyLines.length > 0 ? availableCurrencyLines[0].currency : undefined);
+
     let quote;
     try {
-      quote = computeMultiServiceQuote(provider, selectedServices, requestedCurrency);
+      quote = computeMultiServiceQuote(provider, selectedServices, quoteCurrency);
     } catch (quoteError) {
       return NextResponse.json(
         { error: quoteError instanceof Error ? quoteError.message : 'Selected services could not be priced together.' },
@@ -292,11 +297,16 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
     const primaryService = selectedServices[0];
     const effectiveCurrency: 'EGP' | 'SDG' =
       requestedCurrency ||
-      (primaryService.currencyMode === 'EGP' || primaryService.currencyMode === 'BOTH'
+      availableCurrencyLines[0]?.currency ||
+      (primaryService.currencyMode === 'EGP'
         ? 'EGP'
-        : provider.currencyMode === 'EGP'
-          ? 'EGP'
-          : 'SDG');
+        : primaryService.currencyMode === 'SDG'
+          ? 'SDG'
+          : provider.currencyMode === 'SDG'
+            ? 'SDG'
+            : provider.currencyMode === 'EGP'
+              ? 'EGP'
+              : 'EGP');
 
     // Enforce required prep checklist & custom intake questions defined on selected services.
     const requiredChecklists = selectedServices
@@ -358,7 +368,7 @@ async function processBooking(request: Request, report?: ReportBookingProgress):
       totalDurationMinutes: quote.totalDurationMinutes,
       specialist: chosenSpecialist,
       clientNotes: notes,
-      telegramCurrency: verifiedTelegramId || requestedCurrency ? effectiveCurrency : undefined,
+      telegramCurrency: effectiveCurrency,
       ...(hasConfiguredLineDetails ? { itemSummaries: configuredQuote.lines.map((l) => l.summaryText) } : {}),
       ...(onSiteFeeNote ? { onSiteFeeNote } : {}),
       ...(verifiedIntakePairs.length > 0 ? { intakeAnswers: verifiedIntakePairs } : {}),

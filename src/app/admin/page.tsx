@@ -20,7 +20,7 @@ import {
 } from '@/components/MotionPrimitives';
 import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
-import { classifyReceiptOutcome } from '@/lib/adminReceipts';
+import { classifyReceiptOutcome, resolveReceiptCurrency } from '@/lib/adminReceipts';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { formatConfiguredDepositPrice, formatConfiguredServiceAllPrices, formatCurrency } from '@/lib/currencyPricing';
@@ -2108,26 +2108,19 @@ function BookingDetails({
 }) {
   const parsedDetails = parseBookingNotes(booking.notes, services, booking.serviceId);
   const serviceSummaryTitle = parsedDetails.serviceNames.join(' + ') || service?.title || 'Service or rental';
+  const resolvedServices = service && !services.some((s) => s.$id === service.$id) ? [...services, service] : services;
+  const bookingCurrency = resolveReceiptCurrency(booking, resolvedServices, provider);
   const [pendingAction, setPendingAction] = useState<'completed' | 'cancelled' | null>(null);
   const [receiptImageLoading, setReceiptImageLoading] = useState(true);
   const [receiptImageError, setReceiptImageError] = useState(false);
   const [messageDraft, setMessageDraft] = useState(() =>
-    buildBookingWhatsAppMessage(booking, serviceSummaryTitle, provider),
+    buildBookingWhatsAppMessage(booking, serviceSummaryTitle, provider, 'providerToClient', bookingCurrency),
   );
   const [isMessageEdited, setIsMessageEdited] = useState(false);
   const [phoneCopied, setPhoneCopied] = useState(false);
   const [phoneCopyError, setPhoneCopyError] = useState('');
   const messageTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { bursts, triggerBurst } = useParticleBurst();
-  const bookingCurrency =
-    parsedDetails.telegramCurrency ??
-    (service?.currencyMode === 'EGP'
-      ? 'EGP'
-      : service?.currencyMode === 'SDG'
-        ? 'SDG'
-        : provider.currencyMode === 'EGP'
-          ? 'EGP'
-          : 'SDG');
   const remainingBalance = Math.max(0, booking.totalPrice - booking.depositRequired);
   const actionService = serviceSummaryTitle;
   const actionDate = dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
@@ -2139,13 +2132,24 @@ function BookingDetails({
   }, [booking.$id, receiptPreview?.url]);
 
   useEffect(() => {
-    const baseMessage=buildBookingWhatsAppMessage(booking, actionService, provider);
-    setMessageDraft(booking.depositStatus==='verified'&&booking.qrToken?`${baseMessage}\n\nYour single-use check-in QR code: ${window.location.origin}/check-in/${booking.qrToken}`:baseMessage);
+    const baseMessage = buildBookingWhatsAppMessage(
+      booking,
+      actionService,
+      provider,
+      'providerToClient',
+      bookingCurrency,
+    );
+    setMessageDraft(
+      booking.depositStatus === 'verified' && booking.qrToken
+        ? `${baseMessage}\n\nYour single-use check-in QR code: ${window.location.origin}/check-in/${booking.qrToken}`
+        : baseMessage,
+    );
     setIsMessageEdited(false);
   }, [
     booking.$id,
     booking.bookingStatus,
     booking.depositStatus,
+    bookingCurrency,
     actionService,
     provider.name,
     provider.studioAddress,
@@ -2386,7 +2390,9 @@ function BookingDetails({
                 <button
                   type="button"
                   onClick={() => {
-                    setMessageDraft(buildBookingWhatsAppMessage(booking, actionService, provider));
+                    setMessageDraft(
+                      buildBookingWhatsAppMessage(booking, actionService, provider, 'providerToClient', bookingCurrency),
+                    );
                     setIsMessageEdited(false);
                   }}
                   className="text-xs font-medium text-stone-600 underline underline-offset-2 hover:text-ink"

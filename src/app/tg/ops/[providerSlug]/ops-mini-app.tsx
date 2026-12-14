@@ -76,6 +76,7 @@ interface OpsBookingItem {
   qrStatus?: string;
   totalPrice?: number;
   depositRequired?: number;
+  currency?: 'EGP' | 'SDG';
   hasReceipt?: boolean;
   aiVerificationNote?: string;
   serviceNames: string[];
@@ -90,6 +91,7 @@ interface OpsServiceItem {
   title: string;
   durationMinutes: number;
   fullPrice: number;
+  priceLabel?: string;
   isActive: boolean;
 }
 
@@ -98,6 +100,12 @@ interface OpsDashboardPayload {
   displayName: string;
   today: string;
   tomorrow: string;
+  provider?: {
+    name: string;
+    slug: string;
+    accentColor: string;
+    currencyMode?: 'EGP' | 'SDG' | 'BOTH';
+  };
   bookings: OpsBookingItem[];
   services?: OpsServiceItem[];
   summary?: {
@@ -105,6 +113,8 @@ interface OpsDashboardPayload {
     pendingCount: number;
     todayRevenue: number;
     todayDeposits: number;
+    todayRevenueByCurrency?: { EGP: number; SDG: number };
+    todayDepositsByCurrency?: { EGP: number; SDG: number };
   };
   shareLinks?: {
     clientMiniAppUrl: string;
@@ -147,7 +157,7 @@ export default function OpsMiniApp({
   provider,
   initialTab,
 }: {
-  provider: { name: string; slug: string; accentColor: string; logoUrl?: string };
+  provider: { name: string; slug: string; accentColor: string; logoUrl?: string; currencyMode?: 'EGP' | 'SDG' | 'BOTH' };
   initialTab: 'schedule' | 'team' | 'qr';
 }) {
   const [lang, setLang] = useState<UiLang>('ar');
@@ -772,8 +782,20 @@ export default function OpsMiniApp({
               </div>
               <div className="rounded-xl border border-stone-200 bg-white p-3 text-center">
                 <p className="text-[11px] text-stone-500">{isAr ? 'مبيعات اليوم' : 'Today rev'}</p>
-                <p className="mt-0.5 text-lg font-semibold text-emerald-700 tabular-nums">
-                  {new Intl.NumberFormat('en').format(dashboard.summary.todayRevenue)}
+                <p className="mt-0.5 text-sm font-semibold leading-tight text-emerald-700 tabular-nums sm:text-base">
+                  {(() => {
+                    const byCcy = dashboard.summary.todayRevenueByCurrency;
+                    const fmt = new Intl.NumberFormat('en');
+                    if (byCcy) {
+                      const parts: string[] = [];
+                      if (byCcy.EGP > 0) parts.push(`${fmt.format(byCcy.EGP)} EGP`);
+                      if (byCcy.SDG > 0) parts.push(`${fmt.format(byCcy.SDG)} SDG`);
+                      if (parts.length > 0) return parts.join(' + ');
+                    }
+                    const fallbackCcy =
+                      (dashboard.provider?.currencyMode || provider.currencyMode) === 'EGP' ? 'EGP' : 'SDG';
+                    return `${fmt.format(dashboard.summary.todayRevenue)} ${fallbackCcy}`;
+                  })()}
                 </p>
               </div>
             </div>
@@ -940,7 +962,13 @@ export default function OpsMiniApp({
                         <p className="flex justify-between text-xs tabular-nums">
                           <span className="text-stone-500">{isAr ? 'الإجمالي / العربون' : 'Total / Deposit'}</span>
                           <span className="font-medium">
-                            {b.totalPrice ?? 0} ({b.depositRequired ?? 0} · {b.depositStatus})
+                            {new Intl.NumberFormat('en').format(b.totalPrice ?? 0)}{' '}
+                            {b.currency ??
+                              ((dashboard.provider?.currencyMode || provider.currencyMode) === 'EGP' ? 'EGP' : 'SDG')}{' '}
+                            ({new Intl.NumberFormat('en').format(b.depositRequired ?? 0)}{' '}
+                            {b.currency ??
+                              ((dashboard.provider?.currencyMode || provider.currencyMode) === 'EGP' ? 'EGP' : 'SDG')}{' '}
+                            · {b.depositStatus})
                           </span>
                         </p>
                         <div className="flex flex-wrap gap-2">
@@ -1078,7 +1106,7 @@ export default function OpsMiniApp({
                       <Scissors size={14} strokeWidth={1.5} /> {svc.title}
                     </p>
                     <p className="text-xs text-stone-500 tabular-nums">
-                      {svc.durationMinutes}m · {svc.fullPrice}
+                      {svc.durationMinutes}m · {svc.priceLabel || svc.fullPrice}
                     </p>
                   </div>
                   <button

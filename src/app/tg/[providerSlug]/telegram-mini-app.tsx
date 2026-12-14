@@ -788,10 +788,12 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             depositStatus: confirmation.depositStatus,
             locationMode: confirmation.locationMode,
             clientAddress: locationMode === 'home' ? clientAddress : undefined,
+            currency: confirmation.currency || activeCurrency,
           },
           confirmation.serviceTitles?.join(' + ') || selectedServices.map((s) => s.title).join(' + ') || 'Service',
           provider,
           'clientToProvider',
+          confirmation.currency || activeCurrency,
         ),
       )
     : '';

@@ -163,7 +163,9 @@ export default function BookingDrawer({
     () => resolveAvailableCurrencyLines(provider, selectedServices),
     [provider, selectedServices],
   );
-  const [currency, setCurrency] = useState<'EGP' | 'SDG'>(() => currencyLines[0]?.currency ?? 'SDG');
+  const [currency, setCurrency] = useState<'EGP' | 'SDG'>(
+    () => currencyLines[0]?.currency ?? (provider.currencyMode === 'EGP' ? 'EGP' : 'SDG'),
+  );
   useEffect(() => {
     if (currencyLines.length > 0 && !currencyLines.some((line) => line.currency === currency)) {
       setCurrency(currencyLines[0].currency);
@@ -242,7 +244,7 @@ export default function BookingDrawer({
 
   if (!open || selectedServices.length === 0 || !quote) return null;
 
-  const activeCurrency = quote.currency ?? 'SDG';
+  const activeCurrency = quote.currency ?? currencyLines[0]?.currency ?? (provider.currencyMode === 'EGP' ? 'EGP' : 'SDG');
 
   function handleRemove(id: string) {
     if (selectedServices.length <= 1) return;
@@ -432,10 +434,12 @@ export default function BookingDrawer({
             depositStatus: confirmation.depositStatus,
             locationMode: confirmation.locationMode,
             clientAddress: confirmation.clientAddress,
+            currency: confirmation.currency || activeCurrency,
           },
           confirmedSummaryTitle,
           provider,
           'clientToProvider',
+          confirmation.currency || activeCurrency,
         ),
       )
     : '';
@@ -630,7 +634,7 @@ export default function BookingDrawer({
                     shareUrl={confirmation.paymentShareUrl}
                     amountText={formatCurrency(
                       confirmation.depositRequired,
-                      confirmation.currency || quote.currency || 'EGP',
+                      confirmation.currency || activeCurrency,
                     )}
                     studioName={provider.name}
                     serviceTitle={confirmedSummaryTitle}

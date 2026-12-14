@@ -1,5 +1,6 @@
 import 'server-only';
 import QRCode from 'qrcode';
+import { resolveReceiptCurrency } from '@/lib/adminReceipts';
 import { getStudioLocationLinks } from '@/lib/studioLocationLinks';
 import { sendTelegramPhoto, sendTelegramMessage } from '@/lib/telegram';
 import type { Booking, Provider, Service } from '@/types/booking';
@@ -43,14 +44,14 @@ export async function sendTelegramBookingConfirmation(provider: Provider, bookin
   return true;
 }
 
-function paymentStatusText(booking: Booking): string {
+function paymentStatusText(booking: Booking, currency: 'EGP' | 'SDG'): string {
   if (booking.depositStatus === 'verified') {
     return 'العربون مؤكد ✅ / Deposit paid!';
   }
   if (booking.depositStatus === 'pending_review') {
     return 'وصلنا الإيصال وبنراجعه دلوقتي / We got your receipt and are checking it!';
   }
-  return `العربون المطلوب: ${booking.depositRequired} — ابعت صورة الإيصال هنا / Deposit needed: ${booking.depositRequired} — reply with receipt photo.`;
+  return `العربون المطلوب: ${booking.depositRequired} ${currency} — ابعت صورة الإيصال هنا / Deposit needed: ${booking.depositRequired} ${currency} — reply with receipt photo.`;
 }
 
 export async function notifyTelegramBookingStatusChange(
@@ -110,7 +111,7 @@ export async function notifyTelegramBookingStatusChange(
       [
         `${arHeader} — ${enHeader}`,
         `${service.title} · ${provider.name}: ${after.bookingDate} · ${after.startTime}–${after.endTime}`,
-        paymentStatusText(after),
+        paymentStatusText(after, resolveReceiptCurrency(after, [service], provider)),
       ].join('\n'),
     );
     return true;

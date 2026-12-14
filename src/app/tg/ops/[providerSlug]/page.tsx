@@ -51,6 +51,7 @@ export default async function TelegramOpsMiniAppPage({
           slug: provider.slug,
           accentColor: provider.accentColor || '#8b5e68',
           logoUrl: provider.logoUrl,
+          currencyMode: provider.currencyMode,
         }}
         initialTab={initialTab}
       />

@@ -1,6 +1,8 @@
 import 'server-only';
 import { Query, type Models } from 'node-appwrite';
+import { resolveReceiptCurrency } from '@/lib/adminReceipts';
 import { getAppwriteServerServices, listAllRows } from '@/lib/appwriteServer';
+import { formatCurrency } from '@/lib/currencyPricing';
 import { parseBookingNotes } from '@/lib/multiServiceBooking';
 import type { TeamMember } from '@/lib/teamAuth';
 import { sendTelegramMessage } from '@/lib/telegram';
@@ -18,6 +20,7 @@ export async function notifyOpsOnBookingEvent(input: {
   const botToken = provider.opsTelegramBotToken;
   const parsed = parseBookingNotes(booking.notes, services, booking.serviceId);
   const serviceSummary = parsed.serviceNames.join(' + ') || 'Appointment';
+  const currency = resolveReceiptCurrency(booking, services, provider);
   const opsMiniAppUrl = `https://www.zahya.tech/tg/ops/${encodeURIComponent(provider.slug)}`;
 
   const statusLineAr =
@@ -35,7 +38,7 @@ export async function notifyOpsOnBookingEvent(input: {
     `✨ ${serviceSummary}`,
     `🗓️ ${booking.bookingDate} · ${booking.startTime}–${booking.endTime}`,
     ...(parsed.specialistName ? [`👩‍🎨 ${parsed.specialistName}`] : []),
-    `💰 ${booking.totalPrice} (Deposit: ${booking.depositRequired}) · Status: ${booking.bookingStatus}`,
+    `💰 ${formatCurrency(booking.totalPrice, currency)} (Deposit: ${formatCurrency(booking.depositRequired, currency)}) · Status: ${booking.bookingStatus}`,
   ].join('\n');
 
   const ownerButtons: Record<string, unknown>[][] = [

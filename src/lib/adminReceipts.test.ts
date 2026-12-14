@@ -7,7 +7,7 @@ import {
   summarizeReceipts,
 // @ts-expect-error Node's strip-types test runner imports the TypeScript source directly.
 } from './adminReceipts.ts';
-import type { Service } from '../types/booking.ts';
+import type { Provider, Service } from '../types/booking.ts';
 
 test('classifies AI approved, manual approved, rejected, and pending review receipts accurately', () => {
   assert.equal(
@@ -123,5 +123,63 @@ test('resolves currency and safe ASCII download filename for lender receipts', (
       'application/pdf',
     ),
     'zahya-receipt-2026-12-10-TX99-8877.pdf',
+  );
+});
+
+
+test('resolves currency consistently for BOTH services and multi-service Service IDs notes', () => {
+  const bothService = {
+    $id: 'svc_both',
+    currencyMode: 'BOTH',
+  } as Service;
+  const egpService = {
+    $id: 'svc_egp_2',
+    currencyMode: 'EGP',
+  } as Service;
+  const sdgService = {
+    $id: 'svc_sdg_2',
+    currencyMode: 'SDG',
+  } as Service;
+
+  assert.equal(
+    resolveReceiptCurrency(
+      { serviceId: 'svc_both', notes: '' },
+      [bothService],
+      { currencyMode: 'BOTH' } as Provider,
+    ),
+    'EGP',
+  );
+
+  assert.equal(
+    resolveReceiptCurrency(
+      { serviceId: 'svc_both', notes: '' },
+      [bothService],
+      { currencyMode: 'SDG' } as Provider,
+    ),
+    'SDG',
+  );
+
+  assert.equal(
+    resolveReceiptCurrency(
+      {
+        serviceId: 'svc_both',
+        notes: 'Services: Combo\nService IDs: svc_both, svc_egp_2\nTotal duration: 60 minutes',
+      },
+      [bothService, egpService],
+      { currencyMode: 'BOTH' } as Provider,
+    ),
+    'EGP',
+  );
+
+  assert.equal(
+    resolveReceiptCurrency(
+      {
+        serviceId: 'svc_both',
+        notes: 'Services: Combo\nService IDs: svc_both, svc_sdg_2\nTotal duration: 60 minutes',
+      },
+      [bothService, sdgService],
+      { currencyMode: 'BOTH' } as Provider,
+    ),
+    'SDG',
   );
 });
