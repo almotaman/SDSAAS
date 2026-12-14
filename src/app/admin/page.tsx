@@ -5,7 +5,7 @@ import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
-import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Eye, EyeOff, Globe, Heart, HelpCircle, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Pin, Plus, QrCode, ReceiptText, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Eye, EyeOff, Globe, Heart, HelpCircle, Home, Images, Link2, LoaderCircle, MessageCircle, Pencil, Phone, Pin, Plus, QrCode, ReceiptText, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import {
   ElasticScrollContainer,
   EmptyStateTransition,
@@ -22,6 +22,11 @@ import { getAppwriteServices } from '@/lib/appwrite';
 import { AdminRequestError, adminFetch, createAdminJwt, isAdminSessionExpired, signOutAdmin } from '@/lib/adminClient';
 import { classifyReceiptOutcome, resolveReceiptCurrency } from '@/lib/adminReceipts';
 import { optimizeUploadImage } from '@/lib/optimizeUploadImage';
+import {
+  hasDisjointPortfolioCurrencies,
+  parsePortfolioServiceIds,
+  resolvePortfolioLinkedServices,
+} from '@/lib/portfolioLinks';
 import { categoryLabel, resolveProviderCategories } from '@/lib/categories';
 import { formatConfiguredDepositPrice, formatConfiguredServiceAllPrices, formatCurrency } from '@/lib/currencyPricing';
 import { notifyZahyaLiveSync } from '@/lib/liveSync';
@@ -686,6 +691,7 @@ export default function AdminDashboardPage() {
     setError('');
     try {
       await adminFetch('/api/admin/portfolio/', { method: 'POST', body: formData });
+      notifyZahyaLiveSync('providers');
       setNotice('Saved!');
       await refresh();
     } catch (saveError) {
@@ -706,6 +712,7 @@ export default function AdminDashboardPage() {
         method: 'PATCH',
         body: formData,
       });
+      notifyZahyaLiveSync('providers');
       setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
       setEditingPortfolioId(null);
       await refresh();
@@ -723,6 +730,7 @@ export default function AdminDashboardPage() {
   async function deletePortfolioItem(itemId: string) {
     try {
       const result = await adminFetch<{ warning?: string }>(`/api/admin/portfolio/${encodeURIComponent(itemId)}/`, { method: 'DELETE' });
+      notifyZahyaLiveSync('providers');
       setNotice(result.warning ? `Saved! ${result.warning}` : 'Saved!');
       await refresh();
     } catch (deleteError) {
@@ -1241,14 +1249,30 @@ export default function AdminDashboardPage() {
               <p className="eyebrow">Show your beautiful work</p>
               <h2 className="section-title">Photos & Lookbook</h2>
             </div>
-            <PortfolioUploadForm categories={serviceCategories} onUpload={uploadPortfolioImage} onAdd={addPortfolioItem} />
+            <PortfolioUploadForm
+              categories={serviceCategories}
+              services={data.services}
+              provider={data.provider}
+              onUpload={uploadPortfolioImage}
+              onAdd={addPortfolioItem}
+            />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {data.portfolio.map((item) => (
+              {data.portfolio.map((item) => {
+                const linkedServices = resolvePortfolioLinkedServices(item, data.services, true);
+                return (
                 <article key={item.$id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
                   <img src={item.imageUrl} alt={item.title} className="aspect-[1/1] w-full object-cover" />
                   <div className="p-4">
                     <span className="inline-flex rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">{categoryLabel(item.category)}</span>
                     <h3 className="mt-2 font-display text-xl">{item.title}</h3>
+                    {linkedServices.length > 0 ? (
+                      <p className="mt-2 inline-flex flex-wrap items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-900">
+                        <Link2 size={12} className="shrink-0" />
+                        <span>Click-to-book: {linkedServices.map((svc) => svc.title).join(' + ')}</span>
+                      </p>
+                    ) : (
+                      <p className="mt-2 text-[11px] text-stone-500">View only (no linked service)</p>
+                    )}
                     <div className="mt-3 grid grid-cols-3 gap-2">
                       <button type="button" onClick={() => void togglePortfolioFeatured(item.$id, !item.featured)} className={`flex min-h-11 items-center justify-center gap-1 rounded-[10px] border text-xs font-medium transition-colors ${item.featured ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-stone-200 hover:bg-stone-50'}`}><Star size={15} fill={item.featured ? 'currentColor' : 'none'} />{item.featured ? 'Featured' : 'Star'}</button>
                       <button type="button" onClick={() => setEditingPortfolioId(editingPortfolioId === item.$id ? null : item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-[10px] border border-stone-200 text-xs font-medium transition-colors hover:bg-stone-50"><Pencil size={14} /> Edit</button>
@@ -1268,7 +1292,11 @@ export default function AdminDashboardPage() {
                       <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" defaultValue={item.category} className="field-input mt-1">{serviceCategories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}</select></label>
                       <label className="text-sm font-semibold text-stone-700">Replace photo<input name="image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" className="field-input mt-1" /></label>
                       <label className="text-sm font-semibold text-stone-700">Or paste image link<input name="imageUrl" type="url" maxLength={2048} placeholder="Leave empty to keep this photo" className="field-input mt-1" /></label>
-                      <label className="text-sm font-semibold text-stone-700">Related service<select name="serviceId" defaultValue={item.serviceId ?? ''} className="field-input mt-1"><option value="">No related service</option>{data.services.map((service) => <option key={service.$id} value={service.$id}>{service.title}</option>)}</select></label>
+                      <PortfolioServiceLinker
+                        services={data.services}
+                        provider={data.provider}
+                        initialSelectedIds={parsePortfolioServiceIds(item)}
+                      />
                       <label className="text-sm font-semibold text-stone-700">Display order<input name="sortOrder" type="number" min="0" defaultValue={item.sortOrder} className="field-input mt-1" /></label>
                       <input type="hidden" name="featured" value="false" />
                       <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" defaultChecked={item.featured} /> Show this photo first</label>
@@ -1276,7 +1304,8 @@ export default function AdminDashboardPage() {
                     </form>
                   </div>}
                 </article>
-              ))}
+                );
+              })}
             </div>
           </section>
         )}
@@ -1653,12 +1682,112 @@ export default function AdminDashboardPage() {
   );
 }
 
+function PortfolioServiceLinker({
+  services,
+  provider,
+  initialSelectedIds = [],
+  resetKey = 0,
+}: {
+  services: Service[];
+  provider: Provider;
+  initialSelectedIds?: string[];
+  resetKey?: number;
+}) {
+  const initialSignature = initialSelectedIds.join(',');
+  const [selectedIds, setSelectedIds] = useState<string[]>(initialSelectedIds);
+
+  useEffect(() => {
+    setSelectedIds(initialSignature ? initialSignature.split(',') : []);
+  }, [initialSignature, resetKey]);
+
+  const selectedServices = selectedIds
+    .map((id) => services.find((svc) => svc.$id === id))
+    .filter((svc): svc is Service => Boolean(svc));
+  const currencyMismatch = hasDisjointPortfolioCurrencies(provider, selectedServices);
+
+  function toggle(id: string) {
+    setSelectedIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= 10) return current;
+      return [...current, id];
+    });
+  }
+
+  return (
+    <div className="rounded-xl border border-stone-200 bg-stone-50/80 p-3.5 sm:col-span-2">
+      <input type="hidden" name="serviceIds" value={selectedIds.join(',')} />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-800">
+            <Link2 size={14} className="text-emerald-700" /> Link services to this photo (optional)
+          </p>
+          <p className="mt-0.5 text-xs text-stone-500">
+            Tap 1 or more services so clients can click this photo on your page and book them straight away.
+          </p>
+        </div>
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setSelectedIds([])}
+            className="text-xs font-medium text-stone-600 underline underline-offset-2 hover:text-ink"
+          >
+            Clear ({selectedIds.length})
+          </button>
+        )}
+      </div>
+      {services.length === 0 ? (
+        <p className="mt-2.5 text-xs text-stone-500">Add a service first in the Services tab if you want to link one.</p>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {services.map((service) => {
+            const active = selectedIds.includes(service.$id);
+            const priceText = formatConfiguredServiceAllPrices(provider, service);
+            return (
+              <button
+                key={service.$id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => toggle(service.$id)}
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-left text-xs font-medium transition-colors ${
+                  active
+                    ? 'border-ink bg-ink text-white'
+                    : 'border-stone-200 bg-white text-stone-700 hover:border-stone-300'
+                }`}
+              >
+                {active && <Check size={12} strokeWidth={2.5} />}
+                <span>{service.title}</span>
+                {priceText && (
+                  <span className={active ? 'text-white/75' : 'text-stone-400'}>· {priceText}</span>
+                )}
+                {!service.isActive && (
+                  <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                    Paused
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {currencyMismatch && (
+        <p className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          Selected services use different exclusive currencies (EGP vs SDG). Pick services that share a currency so customers can book them together.
+        </p>
+      )}
+    </div>
+  );
+}
+
 function PortfolioUploadForm({
   categories,
+  services,
+  provider,
   onUpload,
   onAdd,
 }: {
   categories: string[];
+  services: Service[];
+  provider: Provider;
   onUpload: (file: File) => Promise<string>;
   onAdd: (formData: FormData) => Promise<void>;
 }) {
@@ -1666,6 +1795,7 @@ function PortfolioUploadForm({
   const [uploadedImageUrl, setUploadedImageUrl] = useState('');
   const [imageLink, setImageLink] = useState('');
   const [showImageLink, setShowImageLink] = useState(false);
+  const [linkerResetKey, setLinkerResetKey] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1729,6 +1859,7 @@ function PortfolioUploadForm({
       setUploadedImageUrl('');
       setImageLink('');
       setShowImageLink(false);
+      setLinkerResetKey((n) => n + 1);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'The photo could not be added. Please try again.');
     } finally {
@@ -1786,6 +1917,7 @@ function PortfolioUploadForm({
       )}
       <label className="text-sm font-semibold text-stone-700">Photo name<input name="title" required maxLength={128} placeholder="For example, Soft glam look" className="field-input mt-2" /></label>
       <label className="text-sm font-semibold text-stone-700">Photo type<select name="category" defaultValue={categories[0] ?? ''} required className="field-input mt-2">{categories.map((category) => <option key={category} value={category}>{categoryLabel(category)}</option>)}</select></label>
+      <PortfolioServiceLinker services={services} provider={provider} resetKey={linkerResetKey} />
       <label className="flex items-center gap-2 text-sm"><input name="featured" type="checkbox" value="true" /> Show this photo first</label>
       <input type="hidden" name="imageUrl" value={imageLink.trim() || uploadedImageUrl} />
       {error && <p role="alert" className="rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800 sm:col-span-2">{error}</p>}

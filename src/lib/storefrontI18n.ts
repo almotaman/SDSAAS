@@ -204,6 +204,11 @@ export interface StorefrontCopy {
   hasNoticesBadge: string;
   optionsAvailableBadge: string;
   checkAllLabel: string;
+  bookLookBadge: string;
+  bookServiceBadge: string;
+  viewPhotoLabel: string;
+  inspiredByPhotoLabel: string;
+  servicesIncludedCount: (count: number) => string;
 }
 
 const AR_COPY: StorefrontCopy = {
@@ -367,6 +372,11 @@ const AR_COPY: StorefrontCopy = {
   hasNoticesBadge: 'معلومات وتنبيهات',
   optionsAvailableBadge: 'خيارات وإضافات',
   checkAllLabel: 'تحديد الكل',
+  bookLookBadge: 'احجز اللوك',
+  bookServiceBadge: 'احجز الآن',
+  viewPhotoLabel: 'عرض الصورة',
+  inspiredByPhotoLabel: 'من الصورة:',
+  servicesIncludedCount: (count: number) => (count === 1 ? 'خدمة واحدة' : `${count} خدمات`),
 };
 
 const EN_COPY: StorefrontCopy = {
@@ -530,6 +540,11 @@ const EN_COPY: StorefrontCopy = {
   hasNoticesBadge: 'Info & Notices',
   optionsAvailableBadge: 'Options & Add-ons',
   checkAllLabel: 'Check all',
+  bookLookBadge: 'Book look',
+  bookServiceBadge: 'Book now',
+  viewPhotoLabel: 'View photo',
+  inspiredByPhotoLabel: 'From photo:',
+  servicesIncludedCount: (count: number) => (count === 1 ? '1 service' : `${count} services`),
 };
 
 export function getStorefrontCopy(lang: UiLang, storeConfigRaw?: string): StorefrontCopy {

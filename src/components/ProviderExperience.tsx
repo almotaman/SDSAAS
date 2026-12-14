@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUpRight, Bell, CalendarDays, Check, Clock3, Globe, Instagram, MessageCircle, SlidersHorizontal, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bell, CalendarDays, Check, Clock3, Globe, Instagram, Maximize2, MessageCircle, SlidersHorizontal, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -37,6 +37,7 @@ import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl } from '@/lib/whatsapp';
 import { getProviderAccessState } from '@/lib/subscription';
 import {servicePriceLines,formatCurrency,formatConfiguredServicePrice,formatConfiguredDepositPrice} from '@/lib/currencyPricing';
+import { resolveBookablePortfolioServices } from '@/lib/portfolioLinks';
 import { parseServiceConfig } from '@/lib/storefrontConfig';
 import type {
   PortfolioItem,
@@ -69,6 +70,8 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const [serviceCategory, setServiceCategory] = useState('__all_services__');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [inspiredPhoto, setInspiredPhoto] = useState<{ title: string; imageUrl: string } | null>(null);
+  const [lightboxItem, setLightboxItem] = useState<PortfolioItem | null>(null);
   const [loading, setLoading] = useState(!initialCatalog);
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
@@ -80,6 +83,15 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   useEffect(() => {
     setLang(readSavedUiLang());
   }, []);
+
+  useEffect(() => {
+    if (!lightboxItem) return;
+    const onKeyDown = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setLightboxItem(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [lightboxItem]);
 
   useEffect(() => {
     if (!initialCatalog) return;
@@ -284,9 +296,36 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   const access = getProviderAccessState(provider);
   const heroImage = featuredImage ? getOptimizedStorageImageUrl(featuredImage, { width: 1400 }) : '';
   const heroImageSrcSet = featuredImage ? responsiveStorageSrcSet(featuredImage, [700, 1400]) : undefined;
+  const heroPortfolioItem = portfolio[0];
+  const heroLinkedServices = heroPortfolioItem
+    ? resolveBookablePortfolioServices(heroPortfolioItem, services, provider)
+    : [];
+  const heroIsBookable = Boolean(heroPortfolioItem && heroLinkedServices.length > 0 && !access.isExpired);
+
+  function bookPortfolioItem(item: PortfolioItem, anchorEl?: HTMLElement | null) {
+    if (!provider) return;
+    const linked = resolveBookablePortfolioServices(item, services, provider);
+    if (linked.length === 0 || access.isExpired) {
+      setLightboxItem(item);
+      return;
+    }
+    triggerBurst(anchorEl, provider.accentColor || '#10b981');
+    setSelectedIds(linked.map((svc) => svc.$id));
+    setInspiredPhoto({ title: item.title, imageUrl: item.imageUrl });
+    setLightboxItem(null);
+    setDrawerOpen(true);
+  }
+
+  function handlePortfolioKeyDown(event: KeyboardEvent<HTMLElement>, item: PortfolioItem) {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      bookPortfolioItem(item, event.currentTarget);
+    }
+  }
 
   function toggleService(entry: Service, anchorEl?: HTMLElement | null) {
     if (access.isExpired) return;
+    setInspiredPhoto(null);
     const isAdding = !selectedIds.includes(entry.$id);
     if (isAdding) triggerBurst(anchorEl, provider?.accentColor || '#10b981');
     setSelectedIds((current) =>
@@ -376,10 +415,55 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           <p className="mt-5 text-xs text-stone-600">{t.depositShownNote}</p>
         </div>
         {featuredImage ? (
-          <div className="order-1 relative h-[22rem] overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-200 sm:h-[34rem] lg:order-2">
-            <img src={heroImage} srcSet={heroImageSrcSet} sizes="(max-width: 768px) 100vw, 700px" alt={`${provider.name} portfolio`} width={1400} height={900} fetchPriority="high" loading="eager" decoding="async" className="h-full w-full object-cover" />
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-black/45" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
-            {portfolio[0]?.title && <p className="absolute bottom-5 start-5 font-display text-xl font-medium text-white">{portfolio[0].title}</p>}
+          <div
+            role={heroPortfolioItem ? 'button' : undefined}
+            tabIndex={heroPortfolioItem ? 0 : undefined}
+            aria-label={
+              heroPortfolioItem
+                ? heroIsBookable
+                  ? `${heroPortfolioItem.title} — ${t.bookLookBadge}`
+                  : `${heroPortfolioItem.title} — ${t.viewPhotoLabel}`
+                : undefined
+            }
+            onClick={heroPortfolioItem ? (event) => bookPortfolioItem(heroPortfolioItem, event.currentTarget) : undefined}
+            onKeyDown={heroPortfolioItem ? (event) => handlePortfolioKeyDown(event, heroPortfolioItem) : undefined}
+            className={`group order-1 relative h-[22rem] overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-200 sm:h-[34rem] lg:order-2 ${
+              heroPortfolioItem ? 'cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]' : ''
+            }`}
+          >
+            <img
+              src={heroImage}
+              srcSet={heroImageSrcSet}
+              sizes="(max-width: 768px) 100vw, 700px"
+              alt={`${provider.name} portfolio`}
+              width={1400}
+              height={900}
+              fetchPriority="high"
+              loading="eager"
+              decoding="async"
+              className={`h-full w-full object-cover ${heroPortfolioItem ? 'transition-transform duration-300 group-hover:scale-[1.02]' : ''}`}
+            />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-black/50" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
+            <div className="absolute inset-x-5 bottom-5 flex flex-wrap items-end justify-between gap-2 text-white">
+              <div>
+                {heroPortfolioItem?.title && (
+                  <p className="font-display text-xl font-medium">{heroPortfolioItem.title}</p>
+                )}
+                {heroIsBookable && (
+                  <p className="mt-0.5 text-xs text-white/90">
+                    {heroLinkedServices.map((svc) => svc.title).join(' + ')}
+                  </p>
+                )}
+              </div>
+              {heroIsBookable && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-white/95 px-3 py-1.5 text-xs font-semibold text-ink shadow-sm backdrop-blur-sm">
+                  {heroLinkedServices.length > 1
+                    ? `${t.bookLookBadge} · ${t.servicesIncludedCount(heroLinkedServices.length)}`
+                    : t.bookServiceBadge}{' '}
+                  <ArrowUpRight size={13} strokeWidth={2} />
+                </span>
+              )}
+            </div>
           </div>
         ) : (
           <div className="order-1 grid h-[22rem] place-items-center rounded-2xl border border-stone-200/80 bg-white text-stone-600 sm:h-[34rem] lg:order-2">
@@ -405,16 +489,78 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
-            {visiblePortfolio.map((item, index) => (
-              <article key={item.$id} className={`group relative overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-200 ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}>
-                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} width={700} height={875} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-black/55" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
-                <div className="absolute bottom-4 end-4 start-4 text-start text-white">
+            {visiblePortfolio.map((item, index) => {
+              const linkedServices = resolveBookablePortfolioServices(item, services, provider);
+              const isBookableLook = linkedServices.length > 0 && !access.isExpired;
+              const priceLine =
+                linkedServices.length > 0
+                  ? resolveAvailableCurrencyLines(provider, linkedServices)[0]
+                  : undefined;
+
+              return (
+              <article
+                key={item.$id}
+                role="button"
+                tabIndex={0}
+                aria-label={
+                  isBookableLook
+                    ? `${item.title} — ${linkedServices.map((s) => s.title).join(' + ')}`
+                    : `${item.title} — ${t.viewPhotoLabel}`
+                }
+                onClick={(event) => bookPortfolioItem(item, event.currentTarget)}
+                onKeyDown={(event) => handlePortfolioKeyDown(event, item)}
+                className={`group relative cursor-pointer overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}
+              >
+                <img
+                  src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })}
+                  srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])}
+                  sizes="(max-width: 768px) 50vw, 400px"
+                  alt={item.title}
+                  width={700}
+                  height={875}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-black/60" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
+                {isBookableLook && (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={t.viewPhotoLabel}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setLightboxItem(item);
+                      }}
+                      className="absolute start-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-black/45 text-white backdrop-blur-sm transition-colors hover:bg-black/70"
+                    >
+                      <Maximize2 size={13} />
+                    </button>
+                    <span className="pointer-events-none absolute end-3 top-3 inline-flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold text-ink shadow-sm backdrop-blur-sm">
+                      {linkedServices.length > 1
+                        ? `${t.bookLookBadge} · ${t.servicesIncludedCount(linkedServices.length)}`
+                        : t.bookServiceBadge}
+                      <ArrowUpRight size={12} strokeWidth={2} />
+                    </span>
+                  </>
+                )}
+                <div className="absolute bottom-3.5 end-3.5 start-3.5 text-start text-white sm:bottom-4 sm:end-4 sm:start-4">
                   <p className="text-xs font-medium text-white/85">{localizedCategory(item.category, lang)}</p>
                   <h3 className="mt-0.5 font-display text-lg font-medium">{item.title}</h3>
+                  {linkedServices.length > 0 && (
+                    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-white/95">
+                      <span className="truncate">{linkedServices.map((s) => s.title).join(' + ')}</span>
+                      {priceLine && priceLine.totalPrice > 0 && (
+                        <span className="shrink-0 rounded bg-white/20 px-1.5 py-0.5 tabular-nums">
+                          {formatCurrency(priceLine.totalPrice, priceLine.currency)}
+                        </span>
+                      )}
+                    </p>
+                  )}
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
@@ -601,6 +747,78 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
         </div>
       )}
 
+      {lightboxItem && (() => {
+        const lightboxServices = resolveBookablePortfolioServices(lightboxItem, services, provider);
+        const lightboxPrice =
+          lightboxServices.length > 0
+            ? resolveAvailableCurrencyLines(provider, lightboxServices)[0]
+            : undefined;
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+            role="dialog"
+            aria-modal="true"
+            aria-label={lightboxItem.title}
+            onClick={() => setLightboxItem(null)}
+          >
+            <button
+              type="button"
+              aria-label={t.close}
+              className="absolute end-5 top-5 rounded-full bg-white/15 p-2.5 text-white hover:bg-white/25"
+              onClick={() => setLightboxItem(null)}
+            >
+              <X size={20} />
+            </button>
+            <div
+              className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl bg-paper text-ink shadow-2xl"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex max-h-[65vh] items-center justify-center bg-stone-950">
+                <img
+                  src={getOptimizedStorageImageUrl(lightboxItem.imageUrl, { width: 1200 })}
+                  alt={lightboxItem.title}
+                  className="max-h-[65vh] w-auto max-w-full object-contain"
+                />
+              </div>
+              <div className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-xs font-medium text-stone-500">
+                    {localizedCategory(lightboxItem.category, lang)}
+                  </p>
+                  <h3 className="font-display text-xl font-medium text-ink">{lightboxItem.title}</h3>
+                  {lightboxServices.length > 0 && (
+                    <p className="mt-1 text-xs text-stone-600">
+                      {lightboxServices.map((svc) => svc.title).join(' + ')}
+                      {lightboxPrice && lightboxPrice.totalPrice > 0
+                        ? ` · ${formatCurrency(lightboxPrice.totalPrice, lightboxPrice.currency)}`
+                        : ''}
+                    </p>
+                  )}
+                </div>
+                {lightboxServices.length > 0 && !access.isExpired ? (
+                  <button
+                    type="button"
+                    onClick={() => bookPortfolioItem(lightboxItem)}
+                    className="primary-button shrink-0"
+                  >
+                    {lightboxServices.length > 1 ? t.bookLookBadge : t.bookServiceBadge}{' '}
+                    <ArrowUpRight size={15} className="ms-1.5" />
+                  </button>
+                ) : (
+                  <a
+                    href="#services"
+                    onClick={() => setLightboxItem(null)}
+                    className="primary-button shrink-0"
+                  >
+                    {t.chooseServiceBtn}
+                  </a>
+                )}
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
       {drawerOpen && selectedServices.length > 0 && (
         <BookingDrawer
           key={selectedIds.join(',')}
@@ -609,7 +827,11 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           specialists={specialists}
           lang={lang}
           open
-          onClose={() => setDrawerOpen(false)}
+          inspiredByPhoto={inspiredPhoto}
+          onClose={() => {
+            setDrawerOpen(false);
+            setInspiredPhoto(null);
+          }}
           onRemoveService={removeSelectedService}
         />
       )}

@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider, requireOwnedProviderRow } from '@/lib/adminAuth';
-import { getAppwriteServerServices, ID } from '@/lib/appwriteServer';
+import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwriteServer';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
-import { isValidAppwriteId } from '@/lib/providerSlug';
+import {
+  sanitizeOptionalPortfolioServiceIds,
+  serializePortfolioServiceIds,
+} from '@/lib/portfolioLinks';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
 import type { PortfolioItem } from '@/types/booking';
 import type { Models } from 'node-appwrite';
@@ -50,24 +53,44 @@ export async function PATCH(
       }
       data.category = body.category.trim();
     }
-    if (body.serviceId !== undefined) {
-      if (typeof body.serviceId !== 'string') {
+    const hasServiceIdsField = isForm
+      ? formData!.has('serviceIds')
+      : Object.prototype.hasOwnProperty.call(body, 'serviceIds');
+    const hasServiceIdField = isForm
+      ? formData!.has('serviceId')
+      : Object.prototype.hasOwnProperty.call(body, 'serviceId');
+    if (hasServiceIdsField || hasServiceIdField) {
+      const rawServiceIds = hasServiceIdsField
+        ? isForm
+          ? formData!.getAll('serviceIds')
+          : body.serviceIds
+        : undefined;
+      const fallbackSingleId = hasServiceIdsField ? undefined : body.serviceId;
+      if (hasServiceIdsField && !Array.isArray(rawServiceIds) && typeof rawServiceIds !== 'string') {
+        return NextResponse.json({ error: 'Choose valid linked services.' }, { status: 400 });
+      }
+      if (!hasServiceIdsField && typeof fallbackSingleId !== 'string') {
         return NextResponse.json({ error: 'Choose a valid linked service.' }, { status: 400 });
       }
-      const serviceId = body.serviceId.trim();
-      if (serviceId) {
-        if (!isValidAppwriteId(serviceId)) {
-          return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
-        }
-        const { tablesDB, databaseId } = getAppwriteServerServices();
-        const service = await tablesDB.getRow(databaseId, 'services', serviceId);
-        if (service.providerId !== context.provider.$id) {
-          return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
-        }
-        data.serviceId = serviceId;
-      } else {
-        data.serviceId = '';
+      const parsedServiceIds = sanitizeOptionalPortfolioServiceIds(rawServiceIds, fallbackSingleId);
+      if (!parsedServiceIds.ok) {
+        return NextResponse.json({ error: parsedServiceIds.error }, { status: 400 });
       }
+      const linkedServiceIds = parsedServiceIds.ids;
+      if (linkedServiceIds.length > 0) {
+        const { tablesDB, databaseId } = getAppwriteServerServices();
+        const ownedServices = await listAllRows<Models.Row>(tablesDB, databaseId, 'services', [
+          Query.equal('providerId', context.provider.$id),
+          Query.select(['$id']),
+        ]);
+        const ownedIds = new Set(ownedServices.map((s) => s.$id));
+        if (linkedServiceIds.some((id) => !ownedIds.has(id))) {
+          return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
+        }
+      }
+      const serializedLinks = serializePortfolioServiceIds(linkedServiceIds);
+      data.serviceId = serializedLinks.serviceId;
+      data.serviceIds = serializedLinks.serviceIds;
     }
     if (body.featured !== undefined) {
       if (body.featured !== true && body.featured !== false && body.featured !== 'true' && body.featured !== 'false') {

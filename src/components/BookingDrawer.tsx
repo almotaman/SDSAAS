@@ -59,6 +59,7 @@ import {
   type ServiceItemSelectionInput,
 } from '@/lib/storefrontConfig';
 import { getStorefrontCopy, localizedCategory, type UiLang } from '@/lib/storefrontI18n';
+import { getOptimizedStorageImageUrl } from '@/lib/storageImageUrl';
 import { bookingWhatsAppUrl, buildBookingWhatsAppMessage } from '@/lib/whatsapp';
 import type { Provider, Service, TimeSlotOption } from '@/types/booking';
 
@@ -71,6 +72,10 @@ interface BookingDrawerProps {
   open: boolean;
   onClose: () => void;
   onRemoveService?: (serviceId: string) => void;
+  inspiredByPhoto?: {
+    title: string;
+    imageUrl: string;
+  } | null;
   weddingWorkspace?: {
     workspaceId: string;
     workspaceSlug: string;
@@ -105,6 +110,7 @@ export default function BookingDrawer({
   open,
   onClose,
   onRemoveService,
+  inspiredByPhoto,
   weddingWorkspace,
   onBookingSuccess,
 }: BookingDrawerProps) {
@@ -739,6 +745,21 @@ export default function BookingDrawer({
         ) : (
           <form id="booking-form" onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
             <ElasticScrollContainer className="flex-1 space-y-6 overflow-y-auto px-5 py-5 sm:px-7">
+              {inspiredByPhoto && (
+                <div className="flex items-center gap-3 rounded-xl border border-stone-200 bg-white px-3 py-2.5">
+                  <img
+                    src={getOptimizedStorageImageUrl(inspiredByPhoto.imageUrl, { width: 128 })}
+                    alt={inspiredByPhoto.title}
+                    width={40}
+                    height={40}
+                    className="h-10 w-10 shrink-0 rounded-lg object-cover"
+                  />
+                  <div className="min-w-0">
+                    <p className="text-[11px] font-medium text-stone-500">{t.inspiredByPhotoLabel}</p>
+                    <p className="truncate text-xs font-semibold text-ink">{inspiredByPhoto.title}</p>
+                  </div>
+                </div>
+              )}
               <div className="rounded-2xl bg-white p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex min-w-0 items-start gap-3">

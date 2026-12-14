@@ -91,6 +91,7 @@ export interface Service extends AppwriteRecord {
 export interface PortfolioItem extends AppwriteRecord {
   providerId: string;
   serviceId?: string;
+  serviceIds?: string;
   title: string;
   category: ServiceCategory;
   imageUrl: string;

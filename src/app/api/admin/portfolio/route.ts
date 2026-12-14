@@ -3,9 +3,12 @@ import { InputFile } from 'node-appwrite/file';
 import { adminErrorResponse, requireAdminProvider } from '@/lib/adminAuth';
 import { getAppwriteServerServices, ID, listAllRows, Query } from '@/lib/appwriteServer';
 import { validateUploadedMedia } from '@/lib/fileSecurity';
-import { isValidAppwriteId } from '@/lib/providerSlug';
+import {
+  sanitizeOptionalPortfolioServiceIds,
+  serializePortfolioServiceIds,
+} from '@/lib/portfolioLinks';
 import { revalidateProviderPublicCache } from '@/lib/publicCache';
-import type { PortfolioItem } from '@/types/booking';
+import type { PortfolioItem, Service } from '@/types/booking';
 import type { Models } from 'node-appwrite';
 
 const MAX_IMAGE_SIZE = 4 * 1024 * 1024;
@@ -54,7 +57,10 @@ export async function POST(request: Request) {
     const category = String(formData.get('category') ?? '').trim();
     const featuredValue = String(formData.get('featured') ?? 'false');
     const sortOrderValue = Number(formData.get('sortOrder') ?? 0);
-    const serviceId = String(formData.get('serviceId') ?? '').trim();
+    const parsedServiceIds = sanitizeOptionalPortfolioServiceIds(
+      formData.has('serviceIds') ? formData.getAll('serviceIds') : undefined,
+      formData.get('serviceId'),
+    );
     const imageEntry = formData.get('image');
     const imageUrl = String(formData.get('imageUrl') ?? '').trim();
     if (!title || title.length > 128 || !category || category.length > 64) {
@@ -66,6 +72,10 @@ export async function POST(request: Request) {
     if (!Number.isInteger(sortOrderValue) || sortOrderValue < 0 || sortOrderValue > 100000) {
       return NextResponse.json({ error: 'Sort order must be a non-negative whole number.' }, { status: 400 });
     }
+    if (!parsedServiceIds.ok) {
+      return NextResponse.json({ error: parsedServiceIds.error }, { status: 400 });
+    }
+    const linkedServiceIds = parsedServiceIds.ids;
     const hasUpload = imageEntry instanceof File && imageEntry.size > 0;
     if (!hasUpload && !validImageUrl(imageUrl)) {
       return NextResponse.json({ error: 'Upload an image or enter a valid HTTP(S) image URL.' }, { status: 400 });
@@ -88,15 +98,17 @@ export async function POST(request: Request) {
     }
 
     const { tablesDB, storage, databaseId, portfolioBucketId } = getAppwriteServerServices();
-    if (serviceId) {
-      if (!isValidAppwriteId(serviceId)) {
-        return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
-      }
-      const service = await tablesDB.getRow(databaseId, 'services', serviceId);
-      if (service.providerId !== provider.$id) {
+    if (linkedServiceIds.length > 0) {
+      const ownedServices = await listAllRows<Service & Models.Row>(tablesDB, databaseId, 'services', [
+        Query.equal('providerId', provider.$id),
+        Query.select(['$id']),
+      ]);
+      const ownedIds = new Set(ownedServices.map((s) => s.$id));
+      if (linkedServiceIds.some((id) => !ownedIds.has(id))) {
         return NextResponse.json({ error: 'Choose one of your business services.' }, { status: 400 });
       }
     }
+    const serializedLinks = serializePortfolioServiceIds(linkedServiceIds);
     let storedImageUrl = imageUrl;
     if (hasUpload && uploadBuffer && uploadExtension) {
       const file = await storage.createFile(
@@ -113,7 +125,12 @@ export async function POST(request: Request) {
       rowId: ID.unique(),
       data: {
         providerId: provider.$id,
-        ...(serviceId ? { serviceId } : {}),
+        ...(serializedLinks.serviceId
+          ? {
+              serviceId: serializedLinks.serviceId,
+              serviceIds: serializedLinks.serviceIds,
+            }
+          : {}),
         title,
         category,
         imageUrl: storedImageUrl,

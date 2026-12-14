@@ -156,7 +156,7 @@ export async function getProviderCatalog(provider: Provider): Promise<ProviderCa
     ]),
     listAllRows<PortfolioItem & Models.Row>(tablesDB, databaseId, 'portfolio_items', [
       Query.equal('providerId', provider.$id),
-      Query.select(['$id', 'providerId', 'serviceId', 'title', 'category', 'imageUrl', 'featured', 'sortOrder']),
+      Query.select(['$id', 'providerId', 'serviceId', 'serviceIds', 'title', 'category', 'imageUrl', 'featured', 'sortOrder']),
     ]),
     listProviderPublicSpecialists(provider.$id),
   ]);
