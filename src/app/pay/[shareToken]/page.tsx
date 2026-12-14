@@ -13,11 +13,11 @@ export const revalidate = 0;
 
 function InvalidPayLink() {
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f7f2ec] p-5 text-center">
-      <section className="w-full max-w-md rounded-[2rem] border border-stone-200 bg-white p-8 shadow-lg">
-        <p className="text-xs font-bold uppercase tracking-[0.2em] text-rose-700">Zahya · زاهية</p>
-        <h1 className="mt-3 font-display text-2xl font-bold text-stone-900">
-          رابط الدفع غير صالح · Payment Link Not Found
+    <main className="grid min-h-screen place-items-center bg-paper p-5 text-center">
+      <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8">
+        <p className="eyebrow text-[#8b1e2b]">Zahya · زاهية</p>
+        <h1 className="mt-3 font-display text-2xl font-semibold text-stone-900">
+          رابط الدفع غير صالح · Payment link not found
         </h1>
         <p className="mt-2 text-sm text-stone-600">
           تأكد من نسخ الرابط بالكامل أو اطلب رابطاً جديداً من صاحب الحجز.
@@ -26,7 +26,7 @@ function InvalidPayLink() {
         </p>
         <a
           href="/"
-          className="mt-6 inline-flex rounded-full bg-stone-900 px-5 py-2.5 text-xs font-bold text-white"
+          className="mt-6 inline-flex rounded-[10px] bg-stone-900 px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-stone-800"
         >
           العودة للرئيسية · Back to Zahya
         </a>

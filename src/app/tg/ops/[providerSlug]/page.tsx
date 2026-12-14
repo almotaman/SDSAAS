@@ -15,9 +15,9 @@ export default async function TelegramOpsMiniAppPage({
   const [{ providerSlug }, query] = await Promise.all([params, searchParams]);
   if (!isValidProviderSlug(providerSlug)) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#fbf8f4] p-6 text-center text-stone-900">
-        <section className="max-w-sm rounded-3xl bg-white p-6 shadow-sm">
-          <h1 className="font-display text-2xl">لوحة الإدارة غير متاحة · Ops App Unavailable</h1>
+      <main className="grid min-h-screen place-items-center bg-paper p-6 text-center text-stone-900">
+        <section className="max-w-sm rounded-2xl border border-stone-200 bg-white p-6">
+          <h1 className="font-display text-2xl">لوحة الإدارة غير متاحة · Ops app unavailable</h1>
           <p className="mt-2 text-sm text-stone-600">
             تأكد من الرابط أو افتح البوت من تيليجرام. / Open this page from your studio Ops Telegram bot.
           </p>
@@ -29,9 +29,9 @@ export default async function TelegramOpsMiniAppPage({
   const provider = await findProviderForOpsBySlug(providerSlug);
   if (!provider) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#fbf8f4] p-6 text-center text-stone-900">
-        <section className="max-w-sm rounded-3xl bg-white p-6 shadow-sm">
-          <h1 className="font-display text-2xl">لوحة الإدارة غير مفعّلة · Ops Not Configured</h1>
+      <main className="grid min-h-screen place-items-center bg-paper p-6 text-center text-stone-900">
+        <section className="max-w-sm rounded-2xl border border-stone-200 bg-white p-6">
+          <h1 className="font-display text-2xl">لوحة الإدارة غير مفعّلة · Ops not configured</h1>
           <p className="mt-2 text-sm text-stone-600">
             فعّل بوت الإدارة الأول من لوحة تحكم الصالون. / Connect the Ops Bot in /admin Settings first.
           </p>

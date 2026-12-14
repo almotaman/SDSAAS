@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AlertTriangle,
   Calendar,
   Check,
   CheckCircle2,
@@ -11,8 +12,8 @@ import {
   Heart,
   ImageUp,
   MessageCircle,
+  Receipt,
   ShieldCheck,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import { useCallback, useState, type ChangeEvent, type CSSProperties, type FormEvent } from 'react';
@@ -244,7 +245,7 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span
-              className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full text-lg font-bold text-white shadow-sm"
+              className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl text-lg font-medium text-white"
               style={{ backgroundColor: data.provider.accentColor || '#8b5e68' }}
             >
               {data.provider.logoUrl ? (
@@ -258,49 +259,49 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
               )}
             </span>
             <div>
-              <p className="text-[11px] font-bold uppercase tracking-widest text-stone-500">
+              <p className="text-xs font-medium text-stone-500">
                 {isAr ? 'رابط دفع حجز زاهية' : 'Zahya Direct Pay Link'}
               </p>
-              <h1 className="font-display text-xl font-bold text-stone-900">{data.provider.name}</h1>
+              <h1 className="font-display text-xl font-medium text-stone-900">{data.provider.name}</h1>
             </div>
           </div>
           <button
             type="button"
             onClick={toggleLang}
-            className="rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+            className="rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50"
           >
             {isAr ? 'English' : 'العربية'}
           </button>
         </div>
 
         {/* Main Card */}
-        <section className="overflow-hidden rounded-[2rem] border border-stone-200/80 bg-white shadow-xl">
+        <section className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
           {/* Step 1: Booking & Amount Banner */}
-          <div className="border-b border-stone-100 bg-gradient-to-br from-[#271d1a] to-[#3f2c27] p-6 text-white">
+          <div className="border-b border-stone-100 bg-[#271d1a] p-6 text-white">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <p className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-bold text-[#f3d9b5]">
-                  <Sparkles size={12} />
-                  {isAr ? `طلب حجز باسم: ${data.clientName}` : `Booking for ${data.clientName}`}
+                <p className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-[#f3d9b5]">
+                  <Receipt size={12} strokeWidth={1.5} />
+                  {isAr ? `طلب حجز باسم ${data.clientName}` : `Booking for ${data.clientName}`}
                 </p>
-                <h2 className="mt-3 font-display text-2xl font-bold leading-snug">{data.serviceTitle}</h2>
-                <div className="mt-2 flex flex-wrap gap-3 text-xs text-stone-200">
+                <h2 className="mt-3 font-display text-2xl font-medium leading-snug">{data.serviceTitle}</h2>
+                <div className="mt-2 flex flex-wrap gap-3 text-xs tabular-nums text-stone-200">
                   <span className="inline-flex items-center gap-1">
-                    <Calendar size={13} /> {data.bookingDate}
+                    <Calendar size={13} strokeWidth={1.5} /> <bdi dir="ltr">{data.bookingDate}</bdi>
                   </span>
                   <span className="inline-flex items-center gap-1">
-                    <Clock size={13} /> {data.startTime}–{data.endTime}
+                    <Clock size={13} strokeWidth={1.5} /> <bdi dir="ltr">{data.startTime}–{data.endTime}</bdi>
                   </span>
                 </div>
               </div>
-              <div className="rounded-2xl bg-white/10 px-4 py-3 text-center backdrop-blur">
-                <p className="text-[11px] font-semibold text-stone-300">
-                  {isAr ? 'المطلوب دفعه الآن (العربون)' : 'Amount Due Now'}
+              <div className="rounded-xl border border-white/15 bg-white/10 px-4 py-3 text-center">
+                <p className="text-[11px] font-medium text-stone-300">
+                  {isAr ? 'المطلوب دفعه الآن (العربون)' : 'Amount due now'}
                 </p>
-                <p className="mt-0.5 text-2xl font-extrabold text-[#f8dfb9]">
+                <p className="mt-0.5 text-2xl font-semibold tabular-nums text-[#f8dfb9]" dir="ltr">
                   {formatCurrency(data.depositRequired, data.currency)}
                 </p>
-                <p className="text-[11px] text-stone-300">
+                <p className="text-[11px] tabular-nums text-stone-300">
                   {isAr
                     ? `من إجمالي ${formatCurrency(data.totalPrice, data.currency)}`
                     : `of ${formatCurrency(data.totalPrice, data.currency)} total`}
@@ -313,15 +314,15 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
             {/* Confirmed Status + QR */}
             {isConfirmed && (
               <div
-                className={`rounded-3xl border border-emerald-200 bg-emerald-50 p-5 text-center ${
-                  celebrate ? 'animate-[fade-in_240ms_ease-out]' : ''
+                className={`rounded-2xl border border-emerald-200/80 bg-emerald-50/70 p-5 text-center ${
+                  celebrate ? 'animate-fade-content' : ''
                 }`}
               >
-                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-600 text-white shadow-md">
-                  <CheckCircle2 size={28} />
+                <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-emerald-600 text-white">
+                  <CheckCircle2 size={24} strokeWidth={1.75} />
                 </div>
-                <h3 className="mt-3 font-display text-2xl font-bold text-emerald-950">
-                  {isAr ? 'تم تأكيد الدفع والحجز بنجاح! 🎉' : 'Payment Verified & Confirmed! 🎉'}
+                <h3 className="mt-3 font-display text-2xl font-medium text-emerald-950">
+                  {isAr ? 'تم تأكيد الدفع والحجز بنجاح' : 'Payment verified and confirmed'}
                 </h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-emerald-900">
                   {feedback ||
@@ -331,7 +332,7 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                 </p>
 
                 {data.qrDataUrl && (
-                  <div className="mt-5 inline-block rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
+                  <div className="mt-5 inline-block rounded-xl border border-emerald-200/80 bg-white p-4">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={data.qrDataUrl}
@@ -343,10 +344,10 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                     {data.qrPassUrl && (
                       <a
                         href={data.qrPassUrl}
-                        className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-stone-900 px-4 py-2 text-xs font-bold text-white hover:bg-stone-800"
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-stone-900 px-4 py-2 text-xs font-medium text-white hover:bg-stone-800"
                       >
-                        {isAr ? 'فتح تذكرة الدخول (QR)' : 'Open Entry Pass'}
-                        <ExternalLink size={12} />
+                        {isAr ? 'فتح تذكرة الدخول (QR)' : 'Open entry pass'}
+                        <ExternalLink size={12} strokeWidth={1.5} />
                       </a>
                     )}
                   </div>
@@ -356,24 +357,26 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
 
             {/* Pending Owner Manual Review */}
             {isPendingReview && (
-              <div className="rounded-3xl border border-amber-200 bg-amber-50 p-5 text-center">
-                <p className="text-base font-extrabold text-amber-950">
-                  {isAr ? '🧾 الإيصال قيد المراجعة الآن' : '🧾 Receipt Under Owner Review'}
+              <div className="rounded-2xl border border-amber-200/80 bg-amber-50/70 p-5 text-center">
+                <p className="inline-flex items-center gap-1.5 text-base font-semibold text-amber-950">
+                  <Receipt size={16} strokeWidth={1.5} />
+                  {isAr ? 'الإيصال قيد المراجعة الآن' : 'Receipt under owner review'}
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed text-amber-900">
                   {feedback ||
                     (isAr
                       ? 'تم استلام الإيصال بنجاح. سيقوم صاحب المتجر بمراجعته وتأكيد الحجز خلال دقائق.'
-                      : 'Your receipt was received safely and sent to the studio owner for manual approval.')}
+                      : 'Your receipt was received and sent to the studio owner for manual approval.')}
                 </p>
               </div>
             )}
 
             {/* Rejected Notice Before Re-Upload */}
             {data.canUpload && data.hasReceipt && data.aiVerificationNote && (
-              <div className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-900">
-                <p className="font-bold">
-                  {isAr ? '⚠️ يرجى رفع صورة أوضح للتحويل' : '⚠️ Please upload a clearer transfer screenshot'}
+              <div className="rounded-xl border border-rose-200/80 bg-rose-50/70 p-4 text-sm text-rose-900">
+                <p className="flex items-center gap-1.5 font-semibold">
+                  <AlertTriangle size={15} strokeWidth={1.5} />
+                  {isAr ? 'يرجى رفع صورة أوضح للتحويل' : 'Please upload a clearer transfer screenshot'}
                 </p>
                 <p className="mt-1 text-xs opacity-90">{data.aiVerificationNote}</p>
               </div>
@@ -382,10 +385,10 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
             {/* Step 2 & Step 3 when upload is allowed */}
             {data.canUpload && (
               <>
-                <div className="rounded-2xl bg-stone-50 p-4">
-                  <p className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
-                    <span className="grid h-6 w-6 place-items-center rounded-full bg-stone-900 text-xs text-white">1</span>
-                    {isAr ? 'انسخ حساب التحويل وحوّل المبلغ' : 'Tap to copy & send the transfer'}
+                <div className="rounded-xl border border-stone-200/80 bg-stone-50 p-4">
+                  <p className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+                    <span className="grid h-6 w-6 place-items-center rounded-md bg-stone-900 text-xs font-medium tabular-nums text-white">1</span>
+                    {isAr ? 'انسخ حساب التحويل وحوّل المبلغ' : 'Copy account details and send transfer'}
                   </p>
 
                   {handles.length === 0 ? (
@@ -399,22 +402,22 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                       {handles.map((handle) => (
                         <div
                           key={handle.id}
-                          className={`flex items-center justify-between gap-3 rounded-2xl border p-3.5 ${handle.tone}`}
+                          className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 ${handle.tone}`}
                         >
                           <div className="min-w-0">
-                            <p className="text-[11px] font-bold opacity-75">{handle.label}</p>
-                            <p className="mt-0.5 truncate font-mono text-sm font-extrabold" dir="ltr">
+                            <p className="text-[11px] font-medium opacity-75">{handle.label}</p>
+                            <p className="mt-0.5 truncate font-mono text-sm font-semibold tabular-nums" dir="ltr">
                               {handle.value}
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => copyText(handle.id, handle.value)}
-                            className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-xs font-bold text-stone-900 shadow-sm transition active:scale-95"
+                            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-900 transition-colors duration-150 hover:bg-stone-50"
                           >
-                            {copiedKey === handle.id ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
+                            {copiedKey === handle.id ? <Check size={13} strokeWidth={1.75} className="text-emerald-600" /> : <Copy size={13} strokeWidth={1.5} />}
                             {copiedKey === handle.id
-                              ? isAr ? 'تم النسخ' : 'Copied!'
+                              ? isAr ? 'تم النسخ' : 'Copied'
                               : isAr ? 'نسخ' : 'Copy'}
                           </button>
                         </div>
@@ -423,23 +426,23 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                   )}
                 </div>
 
-                <form onSubmit={submitReceipt} className="space-y-4 rounded-2xl border border-stone-200 p-4">
+                <form onSubmit={submitReceipt} className="space-y-4 rounded-xl border border-stone-200 p-4">
                   <div className="flex items-start justify-between gap-2">
-                    <p className="flex items-center gap-2 text-sm font-extrabold text-stone-900">
-                      <span className="grid h-6 w-6 place-items-center rounded-full bg-stone-900 text-xs text-white">2</span>
-                      {isAr ? 'ارفع صورة الإيصال للتأكيد الفوري' : 'Upload receipt photo for confirmation'}
+                    <p className="flex items-center gap-2 text-sm font-semibold text-stone-900">
+                      <span className="grid h-6 w-6 place-items-center rounded-md bg-stone-900 text-xs font-medium tabular-nums text-white">2</span>
+                      {isAr ? 'ارفع صورة الإيصال للتأكيد' : 'Upload receipt photo for confirmation'}
                     </p>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold text-emerald-800">
-                      <ShieldCheck size={12} />
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200/80 bg-emerald-50/70 px-2 py-1 text-[11px] font-medium text-emerald-800">
+                      <ShieldCheck size={12} strokeWidth={1.5} />
                       {data.autoApproveDeposits
-                        ? isAr ? 'تأكيد فوري بالذكاء الاصطناعي' : 'AI Auto-Verify'
-                        : isAr ? 'مراجعة يدوية' : 'Manual Review'}
+                        ? isAr ? 'تحقق آلي فوري' : 'AI auto-verify'
+                        : isAr ? 'مراجعة يدوية' : 'Manual review'}
                     </span>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-600">
-                      {isAr ? 'اسم الدافع (اختياري — مثلاً: العريس / أحمد)' : 'Your name (optional — e.g. Groom)'}
+                    <label className="block text-xs font-medium text-stone-700">
+                      {isAr ? 'اسم الدافع (اختياري — مثلاً العريس أو أحمد)' : 'Sender name (optional, e.g. Groom)'}
                     </label>
                     <input
                       type="text"
@@ -447,21 +450,27 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                       onChange={(e) => setPayerName(e.target.value)}
                       maxLength={64}
                       placeholder={isAr ? 'العريس / اسم المحوّل' : 'e.g. Groom / Sender name'}
-                      className="mt-1.5 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm outline-none focus:border-stone-900 focus:bg-white"
+                      className="mt-1.5 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-stone-900"
                     />
                   </div>
 
-                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-stone-300 bg-stone-50/70 p-5 text-center transition hover:border-stone-500 hover:bg-stone-50">
-                    <ImageUp size={26} className="text-stone-600" />
-                    <span className="mt-2 text-sm font-bold text-stone-900">
+                  <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-5 text-center transition-colors duration-150 hover:border-stone-400 hover:bg-stone-50">
+                    <ImageUp size={24} strokeWidth={1.5} className="text-stone-600" />
+                    <span className="mt-2 text-sm font-medium text-stone-900">
                       {file
                         ? file.name
                         : isAr
-                          ? 'اضغط هنا لاختيار صورة الإيصال (أو PDF)'
-                          : 'Tap to choose transfer screenshot (or PDF)'}
+                          ? 'اضغط هنا لاختيار صورة الإيصال أو PDF'
+                          : 'Choose transfer screenshot or PDF'}
                     </span>
-                    <span className="mt-1 text-xs text-stone-500">
-                      {isAr ? 'يقبل صور الموبايل وملفات PDF حتى 20MB' : 'Supports mobile screenshots & PDF up to 20MB'}
+                    <span className="mt-1 text-xs tabular-nums text-stone-500">
+                      {isAr ? (
+                        <>
+                          يقبل صور الموبايل وملفات <bdi dir="ltr">PDF</bdi> حتى <bdi dir="ltr">20MB</bdi>
+                        </>
+                      ) : (
+                        'Supports mobile screenshots and PDF up to 20MB'
+                      )}
                     </span>
                     <input
                       type="file"
@@ -472,9 +481,9 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                   </label>
 
                   {previewUrl && (
-                    <div className="overflow-hidden rounded-2xl border border-stone-200 bg-stone-50 p-2 text-center">
+                    <div className="overflow-hidden rounded-xl border border-stone-200 bg-stone-50 p-2 text-center">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={previewUrl} alt="Receipt preview" className="mx-auto max-h-56 rounded-xl object-contain" />
+                      <img src={previewUrl} alt="Receipt preview" className="mx-auto max-h-56 rounded-lg object-contain" />
                     </div>
                   )}
 
@@ -483,7 +492,7 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                   )}
 
                   {error && (
-                    <p role="alert" className="rounded-2xl bg-rose-50 p-3 text-xs font-bold text-rose-900">
+                    <p role="alert" className="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-900">
                       {error}
                     </p>
                   )}
@@ -491,12 +500,12 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                   <button
                     type="submit"
                     disabled={!file || submitting}
-                    className="primary-button flex min-h-12 w-full items-center justify-center gap-2 bg-[#1c1917] text-sm font-bold text-white disabled:opacity-40"
+                    className="primary-button flex min-h-11 w-full items-center justify-center gap-2 bg-[#271d1a] text-sm font-medium text-white disabled:opacity-40"
                   >
-                    <Upload size={16} />
+                    <Upload size={15} strokeWidth={1.5} />
                     {submitting
                       ? isAr ? 'جاري التحقق من الإيصال…' : 'Verifying receipt…'
-                      : isAr ? 'إرسال الإيصال وتأكيد الحجز' : 'Submit Receipt & Confirm'}
+                      : isAr ? 'إرسال الإيصال وتأكيد الحجز' : 'Submit receipt & confirm'}
                   </button>
                 </form>
               </>
@@ -506,9 +515,9 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4 text-xs text-stone-500">
               <a
                 href={`/${encodeURIComponent(data.provider.slug)}/`}
-                className="inline-flex items-center gap-1.5 font-bold text-stone-700 hover:underline"
+                className="inline-flex items-center gap-1.5 font-medium text-stone-700 hover:underline"
               >
-                <CreditCard size={13} />
+                <CreditCard size={13} strokeWidth={1.5} />
                 {isAr ? `صفحة ${data.provider.name}` : `Visit ${data.provider.name}`}
               </a>
               {data.provider.whatsappNumber && (
@@ -516,9 +525,9 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
                   href={`https://wa.me/${data.provider.whatsappNumber.replace(/\D/g, '')}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 font-bold text-emerald-700 hover:underline"
+                  className="inline-flex items-center gap-1.5 font-medium text-emerald-700 hover:underline"
                 >
-                  <MessageCircle size={13} />
+                  <MessageCircle size={13} strokeWidth={1.5} />
                   {isAr ? 'واتساب المتجر' : 'Studio WhatsApp'}
                 </a>
               )}
@@ -527,9 +536,9 @@ export default function PayLinkClient({ initial }: { initial: PayLinkSnapshot })
         </section>
 
         <div className="text-center text-xs text-stone-500">
-          <a href="/wedding" className="inline-flex items-center gap-1 font-semibold text-stone-700 hover:underline">
-            <Heart size={12} className="text-rose-500" />
-            {isAr ? 'بتجهزوا لفرح؟ جربوا منصة زفاف زاهية المجانية ✨' : 'Planning a wedding? Try Zahya Wedding Planner ✨'}
+          <a href="/wedding" className="inline-flex items-center gap-1.5 font-medium text-stone-700 hover:underline">
+            <Heart size={12} strokeWidth={1.5} className="text-[#8b1e2b]" />
+            {isAr ? 'بتجهزوا لفرح؟ جربوا منصة زفاف زاهية المجانية' : 'Planning a wedding? Try Zahya Wedding Planner'}
           </a>
         </div>
       </div>

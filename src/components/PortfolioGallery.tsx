@@ -54,15 +54,15 @@ export default function PortfolioGallery({ brand }: PortfolioGalleryProps) {
             <img
               src={entry.imageUrl}
               alt={entry.title}
-              className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+              className="h-full w-full object-cover"
             />
-            <span className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-            <span className="absolute bottom-4 left-4 right-4 flex items-end justify-between text-white">
+            <span className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-black/60" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
+            <span className="absolute bottom-4 end-4 start-4 flex items-end justify-between text-start text-white">
               <span>
-                <span className="block text-[10px] uppercase tracking-[.18em] text-white/75">{entry.category}</span>
-                <span className="mt-1 block font-display text-lg">{entry.title}</span>
+                <span className="block text-xs font-medium text-white/80">{entry.category}</span>
+                <span className="mt-0.5 block font-display text-lg font-medium">{entry.title}</span>
               </span>
-              <ArrowUpRight size={17} className="mb-1 shrink-0" />
+              <ArrowUpRight size={17} strokeWidth={1.5} className="mb-1 shrink-0" />
             </span>
           </button>
         ))}
@@ -78,7 +78,7 @@ export default function PortfolioGallery({ brand }: PortfolioGalleryProps) {
           <button
             type="button"
             aria-label="Close preview"
-            className="absolute right-5 top-5 rounded-full bg-white/15 p-3 text-white"
+            className="absolute end-5 top-5 rounded-lg bg-white/15 p-2.5 text-white hover:bg-white/25"
             onClick={() => setSelectedId(null)}
           >
             <X size={20} />

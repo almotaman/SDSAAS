@@ -59,30 +59,30 @@ export default function CatalogGrid({ brand, onAdd }: CatalogGridProps) {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
         {visible.map((item) => (
           <article key={item.id} className="group min-w-0">
-            <div className="relative aspect-[.82/1] overflow-hidden rounded-2xl bg-stone-200 sm:rounded-3xl">
+            <div className="relative aspect-[.82/1] overflow-hidden rounded-2xl bg-stone-200">
               <img
                 src={item.imageUrl}
                 alt={item.title}
-                className="h-full w-full object-cover transition duration-700 group-hover:scale-105"
+                className="h-full w-full object-cover"
               />
-              <span className="absolute left-3 top-3 rounded-full bg-paper/90 px-3 py-1 text-[9px] font-semibold uppercase tracking-[.15em] text-stone-700 backdrop-blur">
+              <span className="absolute start-3 top-3 rounded-md bg-paper/95 px-2.5 py-1 text-[11px] font-medium text-stone-700">
                 {labels[item.type]}
               </span>
               <button
                 type="button"
                 aria-label={`Add ${item.title}`}
                 onClick={() => add(item.id)}
-                className="absolute bottom-3 right-3 grid h-10 w-10 place-items-center rounded-full bg-white shadow-lg transition hover:scale-105"
+                className="absolute bottom-3 end-3 grid h-9 w-9 place-items-center rounded-lg border border-stone-200/80 bg-white transition-colors duration-150 hover:bg-stone-50"
               >
-                {added === item.id ? <Check size={17} /> : <ArrowUpRight size={17} />}
+                {added === item.id ? <Check size={16} strokeWidth={1.5} /> : <ArrowUpRight size={16} strokeWidth={1.5} />}
               </button>
             </div>
             <div className="px-1 pt-3">
-              <p className="text-[10px] uppercase tracking-[.16em] text-stone-500">{item.category}</p>
+              <p className="text-xs font-medium text-stone-500">{item.category}</p>
               <div className="mt-1 flex items-start justify-between gap-2">
-                <h3 className="font-display text-base leading-tight sm:text-xl">{item.title}</h3>
-                <span className="shrink-0 text-xs font-medium sm:text-sm">
-                  {new Intl.NumberFormat('en').format(item.price)} <span className="text-[10px] text-stone-500">{brand.currency}</span>
+                <h3 className="font-display text-base font-medium leading-tight sm:text-xl">{item.title}</h3>
+                <span className="shrink-0 text-xs font-medium tabular-nums sm:text-sm">
+                  {new Intl.NumberFormat('en').format(item.price)} <span className="text-[11px] text-stone-500">{brand.currency}</span>
                 </span>
               </div>
               <p className="mt-2 line-clamp-2 text-xs leading-5 text-stone-500">{item.description}</p>
@@ -94,7 +94,7 @@ export default function CatalogGrid({ brand, onAdd }: CatalogGridProps) {
                       key={variant}
                       aria-pressed={variants[item.id] === variant}
                       onClick={() => setVariants((current) => ({ ...current, [item.id]: variant }))}
-                      className={`rounded-full border px-2.5 py-1 text-[10px] transition ${
+                      className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
                         variants[item.id] === variant
                           ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                           : 'border-stone-200 text-stone-600 hover:border-stone-400'
@@ -108,10 +108,10 @@ export default function CatalogGrid({ brand, onAdd }: CatalogGridProps) {
               <button
                 type="button"
                 onClick={() => add(item.id)}
-                className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--accent)]"
+                className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)]"
               >
-                {added === item.id ? <Check size={14} /> : <Plus size={14} />}
-                {item.type === 'product' ? 'Add to Cart' : 'Book Service'}
+                {added === item.id ? <Check size={14} strokeWidth={1.5} /> : <Plus size={14} strokeWidth={1.5} />}
+                {item.type === 'product' ? 'Add to cart' : 'Book service'}
               </button>
             </div>
           </article>

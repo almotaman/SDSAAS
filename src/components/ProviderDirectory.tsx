@@ -105,21 +105,23 @@ export default function ProviderDirectory({
 
   return (
     <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-stone-200/80 bg-white/85 px-4 py-3 shadow-sm backdrop-blur">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white px-4 py-3">
         <div className="flex flex-wrap items-center gap-2">
           <a
             href="/wedding"
-            className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3.5 py-1.5 text-xs font-bold text-rose-800 ring-1 ring-rose-200 transition hover:bg-rose-100"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200/80 bg-rose-50/70 px-3 py-1.5 text-xs font-medium text-[#8b1e2b] transition-colors duration-150 hover:bg-rose-50"
           >
-            <Heart size={13} className="fill-rose-500 text-rose-500" />
-            منصة الزفاف · wedding.zahya.tech
+            <Heart size={13} strokeWidth={1.5} className="text-[#8b1e2b]" />
+            <span>
+              منصة الزفاف · <bdi dir="ltr">wedding.zahya.tech</bdi>
+            </span>
           </a>
           <a
             href="/admin/login"
-            className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50"
           >
-            <Store size={13} />
-            دخول أصحاب المتاجر · Business Login
+            <Store size={13} strokeWidth={1.5} />
+            دخول أصحاب المتاجر · Business login
           </a>
         </div>
         <CustomerAuthBar lang="ar" />
@@ -135,26 +137,26 @@ export default function ProviderDirectory({
 
       {/* Category Search & Directory Filters */}
       {!loading && providers.length > 0 && (
-        <div className="mb-6 space-y-3 rounded-3xl border border-stone-200/80 bg-white/90 p-4 shadow-sm">
+        <div className="mb-6 space-y-3 rounded-2xl border border-stone-200/80 bg-white p-4">
           <div className="flex flex-wrap items-center gap-2">
             <div className="relative min-w-[220px] flex-1">
-              <Search size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
+              <Search size={15} strokeWidth={1.5} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
               <input
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by business name, category, or city / ابحث بالاسم أو التصنيف أو المدينة…"
+                placeholder="Search by business name, category, or city / ابحث بالاسم أو التصنيف أو المدينة"
                 aria-label="Search businesses and categories"
-                className="w-full rounded-full border border-stone-200 bg-stone-50 py-2.5 pl-10 pr-9 text-sm text-stone-900 outline-none transition focus:border-stone-900 focus:bg-white"
+                className="w-full rounded-lg border border-stone-200 bg-stone-50/70 py-2.5 pe-9 ps-10 text-sm text-stone-900 outline-none transition-colors duration-150 focus:border-stone-900 focus:bg-white"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Clear search"
-                  className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
                 >
-                  <X size={15} />
+                  <X size={15} strokeWidth={1.5} />
                 </button>
               )}
             </div>
@@ -162,7 +164,7 @@ export default function ProviderDirectory({
               <button
                 type="button"
                 onClick={resetFilters}
-                className="rounded-full border border-stone-200 bg-stone-100 px-3.5 py-2 text-xs font-bold text-stone-700 hover:bg-stone-200"
+                className="rounded-lg border border-stone-200 bg-stone-100 px-3 py-2 text-xs font-medium tabular-nums text-stone-700 transition-colors duration-150 hover:bg-stone-200"
               >
                 Reset ({filteredProviders.length})
               </button>
@@ -176,13 +178,13 @@ export default function ProviderDirectory({
                 setVerticalFilter('all');
                 setCustomCategoryFilter('all');
               }}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-colors duration-150 ${
                 verticalFilter === 'all' && customCategoryFilter === 'all'
-                  ? 'bg-ink text-white shadow-sm'
+                  ? 'bg-ink text-white'
                   : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
               }`}
             >
-              All Categories ({providers.length})
+              All categories ({providers.length})
             </button>
             {activeVerticals.map(({ preset, count }) => {
               const active = verticalFilter === preset.id;
@@ -194,13 +196,13 @@ export default function ProviderDirectory({
                     setVerticalFilter(active ? 'all' : preset.id);
                     setCustomCategoryFilter('all');
                   }}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-colors duration-150 ${
                     active
-                      ? 'bg-ink text-white shadow-sm'
+                      ? 'bg-ink text-white'
                       : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
-                  {preset.emoji} {preset.labelEn} ({count})
+                  {preset.labelEn} ({count})
                 </button>
               );
             })}
@@ -208,9 +210,7 @@ export default function ProviderDirectory({
 
           {customTags.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 border-t border-stone-100 pt-2.5">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
-                Tags:
-              </span>
+              <span className="text-xs font-medium text-stone-400">Tags</span>
               {customTags.map((tag) => {
                 const active = customCategoryFilter.toLowerCase() === tag.toLowerCase();
                 return (
@@ -218,9 +218,9 @@ export default function ProviderDirectory({
                     key={tag}
                     type="button"
                     onClick={() => setCustomCategoryFilter(active ? 'all' : tag)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                    className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors duration-150 ${
                       active
-                        ? 'bg-rose-700 text-white'
+                        ? 'bg-ink text-white'
                         : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
                     }`}
                   >
@@ -238,9 +238,9 @@ export default function ProviderDirectory({
         skeleton={
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((slot) => (
-              <div key={slot} className="rounded-3xl bg-white p-6">
+              <div key={slot} className="rounded-2xl border border-stone-200/80 bg-white p-6">
                 <div className="flex items-center gap-4">
-                  <SkeletonBlock className="h-16 w-16 shrink-0 rounded-full" />
+                  <SkeletonBlock className="h-14 w-14 shrink-0 rounded-xl" />
                   <div className="min-w-0 flex-1 space-y-2">
                     <SkeletonBlock className="h-3 w-28" />
                     <SkeletonBlock className="h-6 w-40" />
@@ -259,17 +259,17 @@ export default function ProviderDirectory({
           <EmptyStateTransition
             isEmpty={filteredProviders.length === 0}
             emptyContent={
-              <div className="rounded-3xl bg-white p-8 text-center">
-                <p className="font-display text-xl font-bold text-stone-800">
+              <div className="rounded-2xl border border-stone-200/80 bg-white p-8 text-center">
+                <p className="font-display text-xl font-medium text-stone-800">
                   {providers.length === 0
-                    ? 'No providers are available right now. Please check back soon.'
+                    ? 'No providers are available right now. Check back soon.'
                     : 'No businesses matched your category or search.'}
                 </p>
                 {hasActiveFilters && (
                   <button
                     type="button"
                     onClick={resetFilters}
-                    className="mt-3 rounded-full bg-ink px-4 py-2 text-xs font-bold text-white"
+                    className="mt-4 rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white"
                   >
                     Show all businesses
                   </button>
@@ -292,20 +292,20 @@ export default function ProviderDirectory({
                   <a
                     key={provider.$id}
                     href={`/${provider.slug}/`}
-                    className="group flex flex-col justify-between rounded-3xl bg-white p-6 transition hover:-translate-y-0.5 hover:shadow-lg"
+                    className="group flex flex-col justify-between rounded-2xl border border-stone-200/80 bg-white p-6 transition-colors duration-200 hover:border-stone-300"
                   >
                     <div>
                       <div className="flex items-center gap-4">
                         <span
-                          className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full font-display text-2xl font-semibold text-white"
+                          className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl font-display text-xl font-medium text-white"
                           style={{ backgroundColor: provider.accentColor || '#8b5e68' }}
                         >
                           {provider.logoUrl ? (
                             <img
                               src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })}
                               alt={`${provider.name} logo`}
-                              width={64}
-                              height={64}
+                              width={56}
+                              height={56}
                               loading="lazy"
                               decoding="async"
                               className="h-full w-full object-cover"
@@ -315,11 +315,11 @@ export default function ProviderDirectory({
                           )}
                         </span>
                         <div className="min-w-0">
-                          <p className="truncate text-[10px] uppercase tracking-[.16em] text-stone-500">
-                            {vertical.emoji} {customCategory || vertical.labelEn} ·{' '}
+                          <p className="truncate text-xs font-medium text-stone-500">
+                            {customCategory || vertical.labelEn} ·{' '}
                             {provider.offersHomeService ? 'Location + On-site' : vertical.placeAtEn}
                           </p>
-                          <h3 className="mt-1 truncate font-display text-2xl">{provider.name}</h3>
+                          <h3 className="mt-0.5 truncate font-display text-2xl font-medium">{provider.name}</h3>
                           <p className="mt-1 line-clamp-2 text-sm leading-6 text-stone-600">
                             {provider.tagline}
                           </p>
@@ -331,7 +331,7 @@ export default function ProviderDirectory({
                           {previewTags.map((tag) => (
                             <span
                               key={tag}
-                              className="rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-semibold text-stone-700"
+                              className="rounded-md bg-stone-100 px-2.5 py-0.5 text-[11px] font-medium text-stone-700"
                             >
                               {tag}
                             </span>
@@ -341,10 +341,10 @@ export default function ProviderDirectory({
                     </div>
 
                     <span
-                      className="mt-5 inline-flex items-center gap-2 text-xs font-semibold text-[var(--accent)]"
+                      className="mt-5 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--accent)]"
                       style={{ '--accent': provider.accentColor } as React.CSSProperties}
                     >
-                      View services &amp; available slots <ArrowUpRight size={14} />
+                      View services &amp; available slots <ArrowUpRight size={14} strokeWidth={1.5} />
                     </span>
                   </a>
                 );

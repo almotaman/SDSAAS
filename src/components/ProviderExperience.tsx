@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowDown, ArrowUpRight, CalendarDays, Check, Clock3, Globe, Instagram, MessageCircle, X } from 'lucide-react';
+import { ArrowDown, ArrowUpRight, Bell, CalendarDays, Check, Clock3, Globe, Instagram, MessageCircle, SlidersHorizontal, X } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -228,16 +228,16 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
         <div className="mx-auto max-w-7xl space-y-10">
           <div className="grid gap-8 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:gap-14">
             <div className="space-y-4">
-              <SkeletonBlock className="h-20 w-20 rounded-full" />
+              <SkeletonBlock className="h-20 w-20 rounded-xl" />
               <SkeletonBlock className="h-12 w-3/4" />
               <SkeletonBlock className="h-5 w-full" />
-              <SkeletonBlock className="h-12 w-44 rounded-full" />
+              <SkeletonBlock className="h-11 w-44 rounded-[10px]" />
             </div>
-            <SkeletonBlock className="h-[22rem] w-full rounded-[1.7rem] sm:h-[34rem]" />
+            <SkeletonBlock className="h-[22rem] w-full rounded-2xl sm:h-[34rem]" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map((slot) => (
-              <div key={slot} className="overflow-hidden rounded-3xl border border-stone-200/80 bg-white">
+              <div key={slot} className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
                 <SkeletonBlock className="aspect-[1.2/1] w-full rounded-none" />
                 <div className="space-y-3 p-5">
                   <SkeletonBlock className="h-4 w-24" />
@@ -255,7 +255,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
   if (error || notFound || !provider) {
     return (
       <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
-        <div className="max-w-lg rounded-3xl bg-white p-8 text-center">
+        <div className="max-w-lg rounded-2xl border border-stone-200 bg-white p-8 text-center">
           <p className="eyebrow">{error ? 'Connection issue' : 'Studio not found'}</p>
           <h1 className="mt-3 font-display text-3xl">{error ? 'We could not load this page.' : 'This studio is not available.'}</h1>
           <p className="mt-3 text-sm leading-6 text-stone-600">
@@ -312,12 +312,12 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
       <header className="sticky top-0 z-30 border-b border-stone-200/70 bg-paper/90 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-8">
           <a href={`/${provider.slug}/`} className="flex min-w-0 items-center gap-3">
-            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-full font-display text-lg font-semibold text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+            <span className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-xl font-display text-lg font-medium text-white" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
               {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 128 })} alt={`${provider.name} logo`} width={44} height={44} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
             <span className="min-w-0">
-              <span className="block truncate font-display text-xl">{provider.name}</span>
-              <span className="block truncate text-[10px] text-stone-600">{provider.tagline}</span>
+              <span className="block truncate font-display text-xl font-medium">{provider.name}</span>
+              <span className="block truncate text-[11px] text-stone-600">{provider.tagline}</span>
             </span>
           </a>
           <div className="flex items-center gap-2">
@@ -326,9 +326,9 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
               type="button"
               onClick={toggleLang}
               aria-label="Switch language"
-              className="inline-flex h-9 items-center gap-1 rounded-full border border-stone-200 bg-white px-3 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50"
             >
-              <Globe size={13} /> {t.langToggleLabel}
+              <Globe size={13} strokeWidth={1.5} /> {t.langToggleLabel}
             </button>
             {instagramHandle && (
               <a className="icon-button h-9 w-9" href={`https://instagram.com/${instagramHandle}`} target="_blank" rel="noopener noreferrer" aria-label="Instagram">
@@ -346,17 +346,17 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
       <section className="mx-auto grid max-w-7xl gap-8 px-4 py-8 sm:px-8 sm:py-14 lg:grid-cols-[.85fr_1.15fr] lg:items-center lg:gap-14">
         <div className="order-2 max-w-xl lg:order-1">
           <div className="mb-5 flex items-center gap-4">
-            <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-full font-display text-3xl font-semibold text-white shadow-sm sm:h-24 sm:w-24" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+            <span className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-2xl font-display text-3xl font-medium text-white sm:h-24 sm:w-24" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
               {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 256 })} alt={`${provider.name} logo`} width={96} height={96} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
             <div className="min-w-0">
               <p className="eyebrow">{t.welcomeTo}</p>
-              <p className="truncate font-display text-2xl sm:text-3xl">{provider.name}</p>
+              <p className="truncate font-display text-2xl font-medium sm:text-3xl">{provider.name}</p>
               <p className="mt-1 line-clamp-2 text-sm text-stone-600">{provider.tagline}</p>
             </div>
           </div>
-          <p className="eyebrow flex items-center gap-2"><CalendarDays size={13} /> {t.eyebrowBeauty}</p>
-          <h1 className="mt-5 font-display text-5xl leading-[.98] tracking-[-.04em] sm:text-7xl">{provider.name}</h1>
+          <p className="eyebrow flex items-center gap-1.5"><CalendarDays size={13} strokeWidth={1.5} /> {t.eyebrowBeauty}</p>
+          <h1 className="mt-4 font-display text-4xl font-medium leading-[1.02] tracking-[-0.03em] sm:text-6xl">{provider.name}</h1>
           <p className="mt-5 text-base leading-7 text-stone-600">{provider.tagline}</p>
           <p className="mt-4 text-sm leading-6 text-stone-600">
             {provider.offersHomeService ? t.studioAndHomeNote : t.studioAppointmentsNote}
@@ -376,13 +376,13 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           <p className="mt-5 text-xs text-stone-600">{t.depositShownNote}</p>
         </div>
         {featuredImage ? (
-          <div className="order-1 relative h-[22rem] overflow-hidden rounded-[1.7rem] bg-stone-200 sm:h-[34rem] lg:order-2">
+          <div className="order-1 relative h-[22rem] overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-200 sm:h-[34rem] lg:order-2">
             <img src={heroImage} srcSet={heroImageSrcSet} sizes="(max-width: 768px) 100vw, 700px" alt={`${provider.name} portfolio`} width={1400} height={900} fetchPriority="high" loading="eager" decoding="async" className="h-full w-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
-            {portfolio[0]?.title && <p className="absolute bottom-5 left-5 font-display text-xl text-white">{portfolio[0].title}</p>}
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-black/45" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
+            {portfolio[0]?.title && <p className="absolute bottom-5 start-5 font-display text-xl font-medium text-white">{portfolio[0].title}</p>}
           </div>
         ) : (
-          <div className="order-1 grid h-[22rem] place-items-center rounded-[1.7rem] bg-white text-stone-600 sm:h-[34rem] lg:order-2">
+          <div className="order-1 grid h-[22rem] place-items-center rounded-2xl border border-stone-200/80 bg-white text-stone-600 sm:h-[34rem] lg:order-2">
             {t.portfolioTitle}
           </div>
         )}
@@ -406,12 +406,12 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
           </div>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
             {visiblePortfolio.map((item, index) => (
-              <article key={item.$id} className={`group relative overflow-hidden rounded-2xl bg-stone-200 ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}>
-                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} width={700} height={875} loading="lazy" decoding="async" className="h-full w-full object-cover transition duration-700 group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent" />
-                <div className="absolute bottom-4 left-4 text-white">
-                  <p className="text-[10px] uppercase tracking-[.15em] text-white/90">{localizedCategory(item.category, lang)}</p>
-                  <h3 className="mt-1 font-display text-lg">{item.title}</h3>
+              <article key={item.$id} className={`group relative overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-200 ${index === 0 ? 'col-span-2 row-span-2 aspect-square' : 'aspect-[.8/1]'}`}>
+                <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} srcSet={responsiveStorageSrcSet(item.imageUrl, [400, 700])} sizes="(max-width: 768px) 50vw, 400px" alt={item.title} width={700} height={875} loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-black/55" style={{ maskImage: 'linear-gradient(to top, black, transparent)' }} />
+                <div className="absolute bottom-4 end-4 start-4 text-start text-white">
+                  <p className="text-xs font-medium text-white/85">{localizedCategory(item.category, lang)}</p>
+                  <h3 className="mt-0.5 font-display text-lg font-medium">{item.title}</h3>
                 </div>
               </article>
             ))}
@@ -460,52 +460,54 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 aria-disabled={access.isExpired}
                 onClick={(event) => toggleService(service, event.currentTarget)}
                 onKeyDown={(event) => handleCardKeyDown(event, service)}
-                className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+                className={`relative cursor-pointer overflow-hidden rounded-2xl border bg-white transition-colors select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                   isSelected
-                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] bg-rose-50/15 shadow-md'
-                    : 'border-stone-200/80 hover:border-stone-300'
+                    ? 'border-[var(--accent)] ring-2 ring-[var(--accent)] bg-rose-50/15'
+                    : 'border-stone-200 hover:border-stone-300'
                 }`}
               >
                 <div className="relative aspect-[1.2/1] bg-stone-100">
                   {service.imageUrl ? <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 700 })} alt={service.title} width={700} height={583} loading="lazy" decoding="async" className="h-full w-full object-cover" /> : <div className="grid h-full place-items-center text-stone-600">{localizedCategory(service.category, lang)}</div>}
                   <span
                     aria-hidden="true"
-                    className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
+                    className={`absolute end-3 top-3 grid h-8 w-8 place-items-center rounded-lg border transition-colors duration-150 ${
                       isSelected
                         ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                         : 'border-white/80 bg-white/90 text-transparent'
                     }`}
                   >
-                    <Check size={15} />
+                    <Check size={15} strokeWidth={2} />
                   </span>
                 </div>
                 <div className="px-5 pt-5">
-                  <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">{localizedCategory(service.category, lang)}</p>
-                  <h3 className="mt-2 font-display text-2xl">{service.title}</h3>
+                  <p className="text-xs font-medium text-stone-500">{localizedCategory(service.category, lang)}</p>
+                  <h3 className="mt-1.5 font-display text-2xl font-medium">{service.title}</h3>
                   <p className="mt-2 min-h-10 whitespace-pre-line text-sm leading-5 text-stone-600">{service.description}</p>
                   {(svcCfg.variants.length > 0 || svcCfg.addons.length > 0 || svcCfg.rentalReturnNote || svcCfg.collateralRequired || svcCfg.prepChecklist || svcCfg.intakeQuestions.length > 0) && (
-                    <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                    <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-medium">
                       {(svcCfg.variants.length + svcCfg.addons.length) > 0 && (
-                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
-                          🎛️ {svcCfg.variants.length + svcCfg.addons.length} {t.optionsAvailableBadge}
+                        <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 tabular-nums text-stone-700">
+                          <SlidersHorizontal size={11} strokeWidth={1.5} />
+                          {svcCfg.variants.length + svcCfg.addons.length} {t.optionsAvailableBadge}
                         </span>
                       )}
                       {svcCfg.unitLabel && (
-                        <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                        <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">
                           / {svcCfg.unitLabel}
                         </span>
                       )}
                       {(svcCfg.prepChecklist || svcCfg.rentalReturnNote || svcCfg.collateralRequired || svcCfg.intakeQuestions.length > 0) && (
-                        <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
-                          🔔 {t.hasNoticesBadge}
+                        <span className="inline-flex items-center gap-1 rounded-md border border-amber-200/80 bg-amber-50/70 px-2 py-0.5 text-amber-900">
+                          <Bell size={11} strokeWidth={1.5} />
+                          {t.hasNoticesBadge}
                         </span>
                       )}
                     </div>
                   )}
                 </div>
                 <div className="px-5 pb-5">
-                  <div className="mt-4 space-y-1 text-xs text-stone-600">
-                    <p className="flex items-center gap-1.5"><Clock3 size={13} /> {formatDurationLabel(service.durationMinutes)} {t.slotDurationSuffix}{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes}m ${t.prepWord}` : ''}</p>
+                  <div className="mt-4 space-y-1 text-xs tabular-nums text-stone-600">
+                    <p className="flex items-center gap-1.5"><Clock3 size={13} strokeWidth={1.5} /> {formatDurationLabel(service.durationMinutes)} {t.slotDurationSuffix}{service.bufferMinutes > 0 ? ` · ${service.bufferMinutes}m ${t.prepWord}` : ''}</p>
                     <p>{t.depositLabel}: <span className="font-semibold text-ink">{formatConfiguredDepositPrice(provider, service)}</span></p>
                   </div>
                   <div
@@ -513,11 +515,11 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                     onClick={(event) => event.stopPropagation()}
                     onKeyDown={(event) => event.stopPropagation()}
                   >
-                    <span className="text-sm font-semibold">{priceLabel}</span>
+                    <span className="text-sm font-semibold tabular-nums">{priceLabel}</span>
                     <div className="flex items-center gap-2">
                       <Link
                         href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(service.$id)}/`}
-                        className="rounded-full border border-stone-200 px-3 py-2 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+                        className="rounded-lg border border-stone-200 px-3 py-2 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50"
                       >
                         {t.details}
                       </Link>
@@ -526,13 +528,13 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                         disabled={access.isExpired}
                         aria-pressed={isSelected}
                         onClick={(event) => toggleService(service, event.currentTarget)}
-                        className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 ${
                           isSelected
                             ? 'bg-stone-900 text-white'
                             : 'bg-[var(--accent)] text-white hover:brightness-90'
                         }`}
                       >
-                        {isSelected ? <><Check size={13} /> {t.selected}</> : <>{t.select} <ArrowUpRight size={13} /></>}
+                        {isSelected ? <><Check size={13} strokeWidth={1.75} /> {t.selected}</> : <>{t.select} <ArrowUpRight size={13} strokeWidth={1.5} /></>}
                       </button>
                     </div>
                   </div>
@@ -553,7 +555,7 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
       </footer>
 
       {selectedServices.length >= 1 && selectionQuote && !drawerOpen && (
-        <div className="animate-fade-content fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-10px_30px_rgba(0,0,0,0.08)] backdrop-blur-xl sm:px-8">
+        <div className="animate-fade-content fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-xl sm:px-8">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
               <SelectedItemsStack
@@ -568,10 +570,10 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 }}
               />
               <div className="min-w-0">
-                <p className="text-sm font-bold text-ink">
+                <p className="text-sm font-semibold tabular-nums text-ink">
                   {t.serviceWord(selectedServices.length)} · {formatDurationLabel(selectionQuote.totalDurationMinutes)}
                 </p>
-                <p className="mt-0.5 truncate text-xs text-stone-600">
+                <p className="mt-0.5 truncate text-xs tabular-nums text-stone-600">
                   {t.total} <b>{formatCurrency(selectionQuote.totalPrice, selectionQuote.currency || 'SDG')}</b> · {t.depositLabel}{' '}
                   <b>{formatCurrency(selectionQuote.depositRequired, selectionQuote.currency || 'SDG')}</b>
                 </p>
@@ -582,9 +584,9 @@ export default function ProviderExperience({ providerSlug, initialCatalog }: Pro
                 type="button"
                 onClick={() => setSelectedIds([])}
                 aria-label={t.clear}
-                className="inline-flex items-center gap-1 rounded-full border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
               >
-                <X size={13} /> {t.clear}
+                <X size={13} strokeWidth={1.5} /> {t.clear}
               </button>
               <button
                 type="button"

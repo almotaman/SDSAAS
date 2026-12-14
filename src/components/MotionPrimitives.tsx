@@ -60,7 +60,7 @@ export function ThemeToggle({
       onClick={(event) => void toggleThemeWithOrigin(event.currentTarget, nextTheme, setTheme)}
       aria-label={nextTheme === 'dark' ? 'Switch to dark theme' : 'Switch to light theme'}
       aria-pressed={theme === 'dark'}
-      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-stone-200 bg-white px-2.5 text-xs font-semibold text-stone-700 transition hover:bg-stone-50 ${className}`}
+      className={`inline-flex h-9 items-center justify-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50 ${className}`}
     >
       {theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}
       {showLabel && <span>{label}</span>}
@@ -102,12 +102,12 @@ export function CrossfadeContent({
 /* 04. Live Input Feedback (Password Rules, Passcode & Phone Validation)      */
 /* -------------------------------------------------------------------------- */
 
-const STRENGTH_LABELS: Record<string, { text: string; bar: string; badge: string }> = {
-  empty: { text: '—', bar: 'bg-stone-200', badge: 'text-stone-400' },
-  weak: { text: 'Weak', bar: 'bg-rose-500', badge: 'text-rose-700' },
-  fair: { text: 'Fair', bar: 'bg-amber-500', badge: 'text-amber-700' },
-  good: { text: 'Good', bar: 'bg-lime-500', badge: 'text-lime-700' },
-  strong: { text: 'Strong', bar: 'bg-emerald-600', badge: 'text-emerald-700' },
+const STRENGTH_LABELS: Record<string, { en: string; ar: string; bar: string; badge: string }> = {
+  empty: { en: '—', ar: '—', bar: 'bg-stone-200', badge: 'text-stone-400' },
+  weak: { en: 'Weak', ar: 'ضعيفة', bar: 'bg-rose-500', badge: 'text-rose-700' },
+  fair: { en: 'Fair', ar: 'متوسطة', bar: 'bg-amber-500', badge: 'text-amber-700' },
+  good: { en: 'Good', ar: 'جيدة', bar: 'bg-lime-600', badge: 'text-lime-700' },
+  strong: { en: 'Strong', ar: 'قوية', bar: 'bg-emerald-600', badge: 'text-emerald-700' },
 };
 
 export function PasswordStrengthMeter({
@@ -144,16 +144,16 @@ export function PasswordStrengthMeter({
   return (
     <div className="mt-2 space-y-1.5 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-stone-500">{isAr ? 'قوة كلمة المرور:' : 'Strength:'}</span>
-        <span className={`font-bold transition-colors duration-200 ${style.badge}`}>
-          {style.text}
+        <span className="text-stone-500">{isAr ? 'قوة كلمة المرور' : 'Strength'}</span>
+        <span className={`font-medium transition-colors duration-150 ${style.badge}`}>
+          {isAr ? style.ar : style.en}
         </span>
       </div>
       <div className="grid grid-cols-4 gap-1" aria-hidden="true">
         {[1, 2, 3, 4].map((segment) => (
           <span
             key={segment}
-            className={`h-1.5 rounded-full transition-all duration-200 ${
+            className={`h-1.5 rounded-full transition-colors duration-150 ${
               feedback.score >= segment ? style.bar : 'bg-stone-200'
             }`}
           />
@@ -164,17 +164,17 @@ export function PasswordStrengthMeter({
           <li
             key={rule.label}
             className={`flex items-center gap-1.5 transition-colors duration-150 ${
-              rule.ok ? 'font-semibold text-emerald-700' : 'text-stone-500'
+              rule.ok ? 'font-medium text-emerald-700' : 'text-stone-500'
             }`}
           >
             <span
-              className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-all duration-150 ${
+              className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border transition-colors duration-150 ${
                 rule.ok
-                  ? 'scale-100 border-emerald-600 bg-emerald-600 text-white'
-                  : 'scale-95 border-stone-300 bg-transparent text-transparent'
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-stone-300 bg-transparent text-transparent'
               }`}
             >
-              <Check size={10} strokeWidth={3} />
+              <Check size={10} strokeWidth={2.5} />
             </span>
             <span>{rule.label}</span>
           </li>
@@ -189,12 +189,15 @@ export function PasscodeLiveFeedback({ passcode }: { passcode: string }) {
   if (!passcode) return null;
 
   return (
-    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
-      <span className={feedback.minLengthMet ? 'font-semibold text-emerald-700' : 'text-amber-700'}>
-        {feedback.minLengthMet ? '✓' : '○'} {feedback.length}/12 chars (4+ needed)
+    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px] tabular-nums">
+      <span
+        className={`inline-flex items-center gap-1 ${feedback.minLengthMet ? 'font-medium text-emerald-700' : 'text-amber-700'}`}
+      >
+        {feedback.minLengthMet ? <Check size={11} strokeWidth={2} /> : null}
+        {feedback.length}/12 chars (4+ needed)
       </span>
       {!feedback.notTrivial && (
-        <span className="font-semibold text-rose-700">• Avoid identical repeated characters</span>
+        <span className="font-medium text-rose-700">Avoid identical repeated characters</span>
       )}
     </div>
   );
@@ -213,20 +216,26 @@ export function LivePhoneFeedback({
 
   if (status.state === 'invalid') {
     return (
-      <p className="mt-1 text-[11px] font-semibold text-rose-700 transition-opacity duration-150">
-        {isAr ? 'استخدم أرقام فقط مع رمز الدولة (مثل +249)' : 'Use digits and country code only (e.g. +249)'}
+      <p className="mt-1 text-[11px] font-medium text-rose-700">
+        {isAr ? (
+          <>
+            استخدم أرقاماً فقط مع رمز الدولة (مثل <bdi dir="ltr">+249</bdi>)
+          </>
+        ) : (
+          'Use digits and country code only (e.g. +249)'
+        )}
       </p>
     );
   }
   if (status.state === 'valid') {
     return (
-      <p className="mt-1 flex items-center gap-1 text-[11px] font-semibold text-emerald-700 transition-opacity duration-150">
-        <Check size={12} /> {isAr ? 'رقم صالح' : 'Valid number'}
+      <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-emerald-700">
+        <Check size={12} strokeWidth={1.75} /> {isAr ? 'رقم صالح' : 'Valid number'}
       </p>
     );
   }
   return (
-    <p className="mt-1 text-[11px] text-stone-500 transition-opacity duration-150">
+    <p className="mt-1 text-[11px] text-stone-500 tabular-nums">
       {isAr ? `أدخل ${Math.max(1, 8 - status.digitsCount)} أرقام إضافية على الأقل` : `Enter ${Math.max(1, 8 - status.digitsCount)} more digits`}
     </p>
   );
@@ -447,7 +456,7 @@ export function SwipeActionRow({
               setOffsetX(0);
               action.onTrigger();
             }}
-            className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-xl px-2 text-[11px] font-bold transition disabled:opacity-50 ${SWIPE_TONE_CLASS[action.tone]}`}
+            className={`flex flex-1 flex-col items-center justify-center gap-1 rounded-lg px-2 text-[11px] font-medium transition-colors disabled:opacity-50 ${SWIPE_TONE_CLASS[action.tone]}`}
           >
             {action.icon}
             <span className="truncate">{action.label}</span>
@@ -749,7 +758,7 @@ export function SelectionFloatingToolbar({
         top: `${selectionState.y}px`,
         transform: 'translate(-50%, -100%)',
       }}
-      className="z-[80] flex items-center gap-1 rounded-full border border-stone-700 bg-stone-900 px-2 py-1 text-[11px] font-semibold text-white shadow-xl animate-fade-content"
+      className="z-[80] flex items-center gap-1 rounded-lg border border-stone-700 bg-stone-900 px-2 py-1 text-[11px] font-medium text-white shadow-sm animate-fade-content"
     >
       <button
         type="button"
@@ -759,7 +768,7 @@ export function SelectionFloatingToolbar({
             window.setTimeout(() => setCopied(false), 1200);
           });
         }}
-        className="inline-flex items-center gap-1 rounded-full px-2 py-1 hover:bg-white/15"
+        className="inline-flex items-center gap-1 rounded-md px-2 py-1 hover:bg-white/15"
       >
         {copied ? <Check size={12} /> : <Copy size={12} />}
         <span>{copied ? 'Copied' : 'Copy'}</span>
@@ -770,7 +779,7 @@ export function SelectionFloatingToolbar({
             type="button"
             aria-label="Bold selection"
             onClick={() => wrapSelection('*')}
-            className="rounded-full p-1.5 hover:bg-white/15"
+            className="rounded-md p-1.5 hover:bg-white/15"
           >
             <Bold size={12} />
           </button>
@@ -778,7 +787,7 @@ export function SelectionFloatingToolbar({
             type="button"
             aria-label="Italic selection"
             onClick={() => wrapSelection('_')}
-            className="rounded-full p-1.5 hover:bg-white/15"
+            className="rounded-md p-1.5 hover:bg-white/15"
           >
             <Italic size={12} />
           </button>
@@ -789,7 +798,7 @@ export function SelectionFloatingToolbar({
           key={chip.label}
           type="button"
           onClick={() => replaceSelection(chip.insertText)}
-          className="rounded-full bg-white/15 px-2 py-1 text-[10px] hover:bg-white/25"
+          className="rounded-md bg-white/15 px-2 py-1 text-[10px] hover:bg-white/25"
         >
           {chip.label}
         </button>
@@ -906,7 +915,7 @@ export function SelectedItemsStack({
       type="button"
       onClick={onClick}
       aria-label={`${items.length} selected items`}
-      className="animate-stack-pop relative flex h-12 w-12 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
+      className="relative flex h-12 w-12 shrink-0 items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)]"
     >
       {preview.map((item, idx) => {
         const depth = preview.length - 1 - idx;
@@ -922,19 +931,19 @@ export function SelectedItemsStack({
               zIndex: idx + 1,
               backgroundColor: accentColor || '#8b5e68',
             }}
-            className="absolute inset-0 overflow-hidden rounded-xl border-2 border-white shadow-sm transition-transform duration-200"
+            className="absolute inset-0 overflow-hidden rounded-lg border-2 border-white shadow-sm transition-transform duration-200"
           >
             {item.imageUrl ? (
               <img src={item.imageUrl} alt="" className="h-full w-full object-cover" />
             ) : (
-              <span className="grid h-full w-full place-items-center text-xs font-bold text-white">
+              <span className="grid h-full w-full place-items-center text-xs font-medium text-white">
                 {item.title.trim().charAt(0).toUpperCase()}
               </span>
             )}
           </span>
         );
       })}
-      <span className="absolute -right-1.5 -top-1.5 z-20 grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[10px] font-bold text-white ring-2 ring-white">
+      <span className="absolute -right-1.5 -top-1.5 z-20 grid h-5 min-w-5 place-items-center rounded-md bg-ink px-1 text-[10px] font-medium tabular-nums text-white ring-2 ring-white">
         {items.length}
       </span>
     </button>
@@ -955,7 +964,7 @@ export function EmptyStateTransition({
   children: ReactNode;
 }) {
   return (
-    <div className="transition-all duration-200">
+    <div>
       {isEmpty ? (
         <div className="animate-empty-rise">{emptyContent}</div>
       ) : (

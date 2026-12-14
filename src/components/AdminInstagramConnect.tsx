@@ -63,7 +63,7 @@ export default function AdminInstagramConnect({
         method: 'POST',
       });
       onUpdated(res.provider);
-      setMessage(isAr ? 'تم تجديد صلاحية الربط لـ 60 يوم جديدة ✅' : 'Instagram connection refreshed for another 60 days.');
+      setMessage(isAr ? 'تم تجديد صلاحية الربط لـ 60 يوماً إضافياً' : 'Instagram connection refreshed for another 60 days');
     } catch (err) {
       setError(err instanceof Error ? err.message : isAr ? 'تعذر تجديد الصلاحية.' : 'Could not refresh token.');
     } finally {
@@ -90,14 +90,14 @@ export default function AdminInstagramConnect({
   }
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
+    <section className="rounded-2xl border border-stone-200/80 bg-white p-5 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-tr from-amber-500 via-rose-500 to-purple-600 text-white shadow-sm">
-            <Instagram size={20} />
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-[#271d1a] text-white">
+            <Instagram size={18} strokeWidth={1.5} />
           </span>
           <div>
-            <h3 className="font-display text-2xl">
+            <h3 className="font-display text-2xl font-medium">
               {isAr ? 'الحجز التلقائي عبر رسائل إنستجرام (DM)' : 'Instagram DM Auto-Booking'}
             </h3>
             <p className="text-xs text-stone-500">
@@ -107,12 +107,12 @@ export default function AdminInstagramConnect({
         </div>
 
         {isConnected ? (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
-            <CheckCircle2 size={14} /> @{provider.instagramUsername || provider.instagramAccountId}
+          <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200/70 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-900">
+            <CheckCircle2 size={13} strokeWidth={1.5} /> <bdi dir="ltr">@{provider.instagramUsername || provider.instagramAccountId}</bdi>
           </span>
         ) : (
-          <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-600">
-            {isAr ? 'غير متصل' : 'Not Connected'}
+          <span className="rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">
+            {isAr ? 'غير متصل' : 'Not connected'}
           </span>
         )}
       </div>
@@ -124,23 +124,23 @@ export default function AdminInstagramConnect({
       </p>
 
       {isConnected && (
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-stone-50 p-3.5 text-xs">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200/70 bg-stone-50 p-3.5 text-xs">
           <div>
-            <p className="font-bold text-stone-800">
+            <p className="font-semibold text-stone-800">
               {isAr ? 'الحساب المرتبط:' : 'Connected account:'}{' '}
               <span dir="ltr" className="font-mono">
                 @{provider.instagramUsername || provider.instagramAccountId}
               </span>
             </p>
             {isPermanent ? (
-              <p className="mt-0.5 font-semibold text-emerald-700">
+              <p className="mt-0.5 font-medium text-emerald-700">
                 {isAr
-                  ? 'حالة التوكن: دائم ولا ينتهي ✅'
+                  ? 'حالة التوكن: دائم ولا ينتهي'
                   : 'Token status: Never expires (System User Token)'}
               </p>
             ) : (
               daysLeft !== null && (
-                <p className={`mt-0.5 font-semibold ${daysLeft <= 10 ? 'text-amber-800' : 'text-stone-500'}`}>
+                <p className={`mt-0.5 font-medium tabular-nums ${daysLeft <= 10 ? 'text-amber-800' : 'text-stone-500'}`}>
                   {isAr
                     ? `صلاحية التوكن: متبقي ${daysLeft} يوم (يتجدد تلقائياً قبل الانتهاء)`
                     : `Token expires in ${daysLeft} days (auto-refreshes before expiry)`}
@@ -154,10 +154,10 @@ export default function AdminInstagramConnect({
                 type="button"
                 disabled={busy !== null}
                 onClick={() => void refreshToken()}
-                className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-4 text-xs font-bold text-stone-800 hover:bg-stone-100 disabled:opacity-50"
+                className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-4 text-xs font-medium text-stone-800 hover:bg-stone-100 disabled:opacity-50"
               >
-                {busy === 'refresh' ? <LoaderCircle size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                {isAr ? 'تجديد الصلاحية' : 'Refresh Token'}
+                {busy === 'refresh' ? <LoaderCircle size={13} className="animate-spin" /> : <RefreshCw size={13} strokeWidth={1.5} />}
+                {isAr ? 'تجديد الصلاحية' : 'Refresh token'}
               </button>
             )}
             <HoldToConfirmButton
@@ -165,10 +165,10 @@ export default function AdminInstagramConnect({
               onConfirm={disconnect}
               holdLabel={isAr ? 'استمر للفصل' : 'Hold'}
               fillClassName="bg-rose-700/20"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-rose-200 bg-white px-4 text-xs font-bold text-rose-800 hover:bg-rose-50 disabled:opacity-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-rose-200 bg-white px-4 text-xs font-medium text-rose-800 hover:bg-rose-50 disabled:opacity-50"
             >
-              {busy === 'disconnect' ? <LoaderCircle size={13} className="animate-spin" /> : <Unlink size={13} />}
-              {isAr ? 'اضغط مطولاً للفصل' : 'Hold to Disconnect'}
+              {busy === 'disconnect' ? <LoaderCircle size={13} className="animate-spin" /> : <Unlink size={13} strokeWidth={1.5} />}
+              {isAr ? 'اضغط مطولاً للفصل' : 'Hold to disconnect'}
             </HoldToConfirmButton>
           </div>
         </div>
@@ -181,20 +181,20 @@ export default function AdminInstagramConnect({
           onClick={() => void startConnect()}
           className="primary-button mt-4 inline-flex min-h-11 items-center gap-2 bg-ink px-5 text-sm disabled:opacity-50"
         >
-          {busy === 'connect' ? <LoaderCircle size={16} className="animate-spin" /> : <Instagram size={16} />}
+          {busy === 'connect' ? <LoaderCircle size={16} className="animate-spin" /> : <Instagram size={16} strokeWidth={1.5} />}
           {busy === 'connect'
             ? isAr ? 'جاري التحويل لإنستجرام…' : 'Opening Instagram…'
-            : isAr ? 'ربط حساب إنستجرام (ضغطة واحدة)' : 'Connect Instagram (One Click)'}
+            : isAr ? 'ربط حساب إنستجرام' : 'Connect Instagram'}
         </button>
       )}
 
       {message && (
-        <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-bold text-emerald-900">
+        <p role="status" className="mt-3 rounded-xl bg-emerald-50 p-3 text-xs font-medium text-emerald-900">
           {message}
         </p>
       )}
       {error && (
-        <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-900">
+        <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-900">
           {error}
         </p>
       )}

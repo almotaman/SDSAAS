@@ -15,7 +15,6 @@ import {
   Plus,
   Search,
   Share2,
-  Sparkles,
   Store,
   Trash2,
   Users,
@@ -398,7 +397,7 @@ export default function WeddingPlatformApp({
       setRsvps(result.rsvps ?? []);
       setLinkedBookings(result.linkedBookings ?? []);
       persistLocalRef(result.workspace);
-      showToast(isAr ? 'تم تجهيز خطة فرحكم بنجاح! 💍' : 'Your wedding plan is ready! 💍');
+      showToast(isAr ? 'تم تجهيز خطة فرحكم' : 'Your wedding plan is ready');
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Could not create plan.');
     } finally {
@@ -447,7 +446,7 @@ export default function WeddingPlatformApp({
     setTasks(updated);
     setNewTaskTitle('');
     setNewTaskCost('');
-    void saveWorkspacePatch({ tasks: updated }, isAr ? 'تمت إضافة المهمة ✓' : 'Task added ✓');
+    void saveWorkspacePatch({ tasks: updated }, isAr ? 'تمت إضافة المهمة' : 'Task added');
   }
 
   function handleAddEvent(event: FormEvent<HTMLFormElement>) {
@@ -466,7 +465,7 @@ export default function WeddingPlatformApp({
     setEvents(updated);
     setNewEventTitle('');
     setNewEventLocation('');
-    void saveWorkspacePatch({ events: updated }, isAr ? 'تمت إضافة الموعد للتقويم 🗓️' : 'Added to wedding calendar 🗓️');
+    void saveWorkspacePatch({ events: updated }, isAr ? 'تمت إضافة الموعد للتقويم' : 'Added to wedding calendar');
   }
 
   function handleDeleteEvent(eventId: string) {
@@ -500,8 +499,8 @@ export default function WeddingPlatformApp({
     }
     showToast(
       isAr
-        ? `تم تأكيد / تسجيل طلب الحجز${result.paymentShareToken ? ' مع رابط الدفع للعريس 💳' : ''}!`
-        : `Booking saved${result.paymentShareToken ? ' with Groom Payment Link 💳' : ''}!`,
+        ? `تم تسجيل طلب الحجز${result.paymentShareToken ? ' مع رابط الدفع للعريس' : ''}`
+        : `Booking saved${result.paymentShareToken ? ' with Groom Payment Link' : ''}`,
     );
   }
 
@@ -627,10 +626,10 @@ export default function WeddingPlatformApp({
 
   if (booting) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#fdf7f2] p-6">
-        <div className="w-full max-w-md space-y-3 rounded-3xl bg-white p-8 text-center shadow">
-          <Sparkles className="mx-auto animate-pulse text-rose-500" size={32} />
-          <p className="font-display text-xl font-bold text-stone-900">
+      <main className="grid min-h-screen place-items-center bg-[#f8f6f1] p-6">
+        <div className="w-full max-w-md space-y-3 rounded-2xl border border-stone-200/80 bg-white p-8 text-center">
+          <Heart className="mx-auto text-[#8b1e2b]" size={26} strokeWidth={1.5} />
+          <p className="font-display text-xl font-medium text-stone-900">
             {isAr ? 'جاري تجهيز منصة فرحكم…' : 'Loading Zahya Weddings…'}
           </p>
         </div>
@@ -641,20 +640,20 @@ export default function WeddingPlatformApp({
   return (
     <main
       dir={isAr ? 'rtl' : 'ltr'}
-      className="min-h-screen bg-gradient-to-b from-[#fdf7f3] via-[#f9f1eb] to-[#f4ebe3] pb-16 text-stone-900"
+      className="min-h-screen bg-[#f8f6f1] pb-16 text-stone-900"
     >
       {/* Top Navigation */}
-      <header className="sticky top-0 z-30 border-b border-rose-200/60 bg-white/85 backdrop-blur-xl">
+      <header className="sticky top-0 z-30 border-b border-stone-200/80 bg-[#f8f6f1]/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
           <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-2xl bg-gradient-to-br from-[#8b1e2b] to-[#b8860b] text-white shadow-sm">
-              <Heart size={18} className="fill-white" />
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-[#8b1e2b] text-white">
+              <Heart size={16} strokeWidth={1.5} className="fill-white/90" />
             </span>
             <div>
-              <p className="text-[10px] font-bold uppercase tracking-widest text-rose-700">
+              <p className="text-[11px] font-medium text-[#8b1e2b]" dir="ltr">
                 wedding.zahya.tech
               </p>
-              <h1 className="font-display text-lg font-bold leading-none text-stone-900 sm:text-xl">
+              <h1 className="font-display text-lg font-medium leading-none text-stone-900 sm:text-xl">
                 {isAr ? 'زاهية للأفراح' : 'Zahya Weddings'}
               </h1>
             </div>
@@ -664,15 +663,15 @@ export default function WeddingPlatformApp({
             {!telegramMode && (
               <a
                 href="https://www.zahya.tech/"
-                className="hidden rounded-full border border-stone-200 bg-white px-3 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50 sm:inline-flex"
+                className="hidden rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50 sm:inline-flex"
               >
-                {isAr ? 'متاجر زاهية' : 'Zahya Directory'}
+                {isAr ? 'متاجر زاهية' : 'Zahya directory'}
               </a>
             )}
             <button
               type="button"
               onClick={toggleLang}
-              className="rounded-full border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-bold text-stone-700 hover:bg-stone-50"
+              className="rounded-lg border border-stone-200 bg-white px-3.5 py-1.5 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50"
             >
               {isAr ? 'English' : 'العربية'}
             </button>
@@ -687,7 +686,7 @@ export default function WeddingPlatformApp({
       </header>
 
       {saveToast && (
-        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[#271d1a] px-5 py-2.5 text-xs font-bold text-white shadow-xl">
+        <div className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg border border-stone-700 bg-[#271d1a] px-4 py-2 text-xs font-medium text-white shadow-sm">
           {saveToast}
         </div>
       )}
@@ -696,72 +695,72 @@ export default function WeddingPlatformApp({
         {!workspace ? (
           /* 5-Year-Old Simple Onboarding */
           <section className="mx-auto grid max-w-4xl gap-6 lg:grid-cols-[1.1fr_.9fr]">
-            <div className="rounded-[2.2rem] border border-rose-200/80 bg-white p-6 shadow-xl sm:p-8">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-50 px-3.5 py-1 text-xs font-bold text-rose-800">
-                <Sparkles size={13} />
+            <div className="rounded-2xl border border-stone-200/80 bg-white p-6 sm:p-8">
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-rose-50 px-3 py-1 text-xs font-medium text-[#8b1e2b]">
+                <Heart size={13} strokeWidth={1.5} />
                 {customerUser
                   ? isAr
-                    ? `مسجل بحساب العميل: ${customerUser.name} — خطتكم هتحفظ تلقائياً`
-                    : `Signed in as ${customerUser.name} — your plan auto-saves`
+                    ? `مسجل بحساب العميل: ${customerUser.name} — خطتكم تحفظ تلقائياً`
+                    : `Signed in as ${customerUser.name} — plan auto-saves`
                   : isAr
-                    ? 'بخطوة واحدة — أو سجّل بحساب عميل/عرسان بالأعلى للحفظ'
-                    : '1-Step Setup — No Required Login'}
+                    ? 'إعداد بخطوة واحدة — دون الحاجة لتسجيل الدخول'
+                    : '1-step setup — no login required'}
               </span>
-              <h2 className="mt-4 font-display text-3xl font-bold leading-snug text-stone-900 sm:text-4xl">
+              <h2 className="mt-4 font-display text-3xl font-medium leading-snug text-stone-900 sm:text-4xl">
                 {isAr
-                  ? 'رتّبوا فرحكم كله من مكان واحد 💍'
-                  : 'Plan Every Step of Your Wedding Together 💍'}
+                  ? 'رتّبوا فرحكم كله من مكان واحد'
+                  : 'Plan every step of your wedding together'}
               </h2>
               <p className="mt-2 text-sm leading-6 text-stone-600">
                 {isAr
-                  ? 'أدخل اسم العروس والعريس وتاريخ الفرح — وهتجهز ليكم قائمة المهام، التقويم، الميزانية، روابط الدفع للعريس، ودعوة الفرح الإلكترونية المتحركة فوراً!'
-                  : 'Enter bride & groom names and wedding date to unlock your checklist, calendar, groom payment links, recommended studios, and an animated E-Invite instantly.'}
+                  ? 'أدخل اسم العروس والعريس وتاريخ الفرح لتجهيز قائمة المهام والتقويم والميزانية وروابط الدفع والدعوة الإلكترونية مباشرة.'
+                  : 'Enter bride & groom names and wedding date to unlock your checklist, calendar, groom payment links, curated studios, and E-Invite.'}
               </p>
 
               <form onSubmit={handleStartWedding} className="mt-6 space-y-3.5">
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
-                      {isAr ? 'اسم العروس *' : 'Bride Name *'}
+                    <label className="block text-xs font-medium text-stone-700">
+                      {isAr ? 'اسم العروس *' : 'Bride name *'}
                     </label>
                     <input
                       required
                       type="text"
                       value={brideName}
                       onChange={(e) => setBrideName(e.target.value)}
-                      placeholder={isAr ? 'مثلاً: سارة' : 'e.g. Sara'}
-                      className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none focus:border-rose-700 focus:bg-white"
+                      placeholder={isAr ? 'مثلاً سارة' : 'e.g. Sara'}
+                      className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#8b1e2b]"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
-                      {isAr ? 'اسم العريس *' : 'Groom Name *'}
+                    <label className="block text-xs font-medium text-stone-700">
+                      {isAr ? 'اسم العريس *' : 'Groom name *'}
                     </label>
                     <input
                       required
                       type="text"
                       value={groomName}
                       onChange={(e) => setGroomName(e.target.value)}
-                      placeholder={isAr ? 'مثلاً: أحمد' : 'e.g. Ahmed'}
-                      className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-4 py-3 text-sm outline-none focus:border-rose-700 focus:bg-white"
+                      placeholder={isAr ? 'مثلاً أحمد' : 'e.g. Ahmed'}
+                      className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm outline-none focus:border-[#8b1e2b]"
                     />
                   </div>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-3">
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
-                      {isAr ? 'تاريخ الفرح المتوقع' : 'Wedding Date'}
+                    <label className="block text-xs font-medium text-stone-700">
+                      {isAr ? 'تاريخ الفرح المتوقع' : 'Wedding date'}
                     </label>
                     <input
                       type="date"
                       value={weddingDate}
                       onChange={(e) => setWeddingDate(e.target.value)}
-                      className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm"
+                      className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm tabular-nums"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
+                    <label className="block text-xs font-medium text-stone-700">
                       {isAr ? 'المدينة' : 'City'}
                     </label>
                     <input
@@ -769,17 +768,17 @@ export default function WeddingPlatformApp({
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder={isAr ? 'القاهرة / الخرطوم' : 'Cairo / Khartoum'}
-                      className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm"
+                      className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
+                    <label className="block text-xs font-medium text-stone-700">
                       {isAr ? 'العملة' : 'Currency'}
                     </label>
                     <select
                       value={currency}
                       onChange={(e) => setCurrency(e.target.value === 'SDG' ? 'SDG' : 'EGP')}
-                      className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-3 text-sm font-bold"
+                      className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm font-medium"
                     >
                       <option value="EGP">EGP (ج.م)</option>
                       <option value="SDG">SDG (ج.س)</option>
@@ -788,47 +787,47 @@ export default function WeddingPlatformApp({
                 </div>
 
                 {createError && (
-                  <p className="rounded-xl bg-rose-50 p-3 text-xs font-bold text-rose-900">{createError}</p>
+                  <p className="rounded-xl bg-rose-50 p-3 text-xs font-medium text-rose-900">{createError}</p>
                 )}
 
                 <button
                   type="submit"
                   disabled={creating}
-                  className="primary-button flex w-full items-center justify-center gap-2 bg-gradient-to-r from-[#8b1e2b] to-[#a65c1b] py-4 text-sm font-bold text-white shadow-lg transition hover:opacity-95 disabled:opacity-50"
+                  className="primary-button flex w-full items-center justify-center gap-2 bg-[#8b1e2b] py-3.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#721722] disabled:opacity-50"
                 >
-                  <Sparkles size={16} />
+                  <Heart size={15} strokeWidth={1.5} />
                   {creating
-                    ? isAr ? 'جاري تجهيز خطة الزفاف…' : 'Creating Wedding Hub…'
-                    : isAr ? 'ابدأ رحلة الفرح الآن مجاناً' : 'Start Free Wedding Planner'}
+                    ? isAr ? 'جاري تجهيز خطة الزفاف…' : 'Creating wedding hub…'
+                    : isAr ? 'ابدأ رحلة الفرح الآن مجاناً' : 'Start free wedding planner'}
                 </button>
               </form>
             </div>
 
             <aside className="space-y-4">
-              <div className="rounded-[2rem] border border-stone-200 bg-white p-6 shadow-sm">
-                <h3 className="font-display text-xl font-bold text-stone-900">
-                  {isAr ? 'إيه اللي هتاخدوه في المنصة؟' : 'Everything Included Free:'}
+              <div className="rounded-2xl border border-stone-200/80 bg-white p-6">
+                <h3 className="font-display text-xl font-medium text-stone-900">
+                  {isAr ? 'المميزات المتوفرة في المنصة' : 'Included in your planner'}
                 </h3>
                 <ul className="mt-4 space-y-3 text-xs leading-5 text-stone-700">
                   <li className="flex gap-2.5">
-                    <span>✅</span>
+                    <Check size={14} strokeWidth={1.75} className="mt-0.5 shrink-0 text-[#8b1e2b]" />
                     <span>
-                      <strong>{isAr ? 'خطة مهام خطوة بخطوة:' : 'Step-by-Step Checklist:'}</strong>{' '}
-                      {isAr ? 'القاعة، الميكب، الحنة والجرتق، التصوير، الفستان، وشهر العسل.' : 'Hall, glam, henna, photography, attire, honeymoon.'}
+                      <strong className="font-semibold">{isAr ? 'خطة مهام خطوة بخطوة:' : 'Step-by-step checklist:'}</strong>{' '}
+                      {isAr ? 'القاعة، الميكب، الحنة والجرتق، التصوير، الفستان، وشهر العسل.' : 'Hall, glam, henna, photography, attire, and honeymoon.'}
                     </span>
                   </li>
                   <li className="flex gap-2.5">
-                    <span>💳</span>
+                    <Link2 size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#8b1e2b]" />
                     <span>
-                      <strong>{isAr ? 'روابط دفع مخصصة للعريس:' : 'One-Tap Groom Payment Links:'}</strong>{' '}
-                      {isAr ? 'احجزي الخدمة وانسخي رابط دفع مباشر يبعته العريس والذكاء الاصطناعي يأكد الإيصال!' : 'Reserve any service, send the payment link to the groom, and let AI auto-verify receipts.'}
+                      <strong className="font-semibold">{isAr ? 'روابط دفع مخصصة للعريس:' : 'Groom payment links:'}</strong>{' '}
+                      {isAr ? 'احجزي الخدمة وانسخي رابط دفع مباشر للعريس مع تحقق آلي من الإيصال.' : 'Reserve a service, share a direct pay link with the groom, and verify receipts.'}
                     </span>
                   </li>
                   <li className="flex gap-2.5">
-                    <span>💌</span>
+                    <Heart size={14} strokeWidth={1.5} className="mt-0.5 shrink-0 text-[#8b1e2b]" />
                     <span>
-                      <strong>{isAr ? 'دعوة إلكترونية متحركة بتأكيد حضور:' : 'Animated E-Wedding Invite:'}</strong>{' '}
-                      {isAr ? '٤ تصميمات فاخرة برابط خاص وعداد تنازلي وتهاني الضيوف وتاريخ انتهاء مرن.' : '4 animated themes, live countdown, Google Maps directions & real-time RSVP wall.'}
+                      <strong className="font-semibold">{isAr ? 'دعوة إلكترونية متحركة:' : 'Animated E-Invite:'}</strong>{' '}
+                      {isAr ? '4 قوالب برابط خاص وعداد تنازلي وتأكيد حضور الضيوف.' : '4 themes, live countdown, Google Maps directions, and RSVP wall.'}
                     </span>
                   </li>
                 </ul>
@@ -839,22 +838,22 @@ export default function WeddingPlatformApp({
           /* Active Wedding Command Center */
           <div className="space-y-6">
             {/* Couple Hero Banner */}
-            <section className="overflow-hidden rounded-[2.2rem] bg-gradient-to-br from-[#2b181c] via-[#4a1d26] to-[#6f2c33] p-6 text-white shadow-xl sm:p-8">
+            <section className="overflow-hidden rounded-2xl bg-[#2b181c] p-6 text-white sm:p-8">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-[11px] font-bold text-rose-100 backdrop-blur">
-                    <Heart size={12} className="fill-rose-300 text-rose-300" />
+                  <span className="inline-flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1 text-xs font-medium text-rose-100">
+                    <Heart size={12} strokeWidth={1.5} className="text-rose-200" />
                     {progress.daysRemaining !== null
                       ? isAr
-                        ? `باقي ${progress.daysRemaining} يوم على الفرح 🎉`
-                        : `${progress.daysRemaining} Days Until Wedding 🎉`
-                      : isAr ? 'منصة التجهيز المشتركة' : 'Shared Couple Workspace'}
+                        ? `باقي ${progress.daysRemaining} يوم على الفرح`
+                        : `${progress.daysRemaining} days until wedding`
+                      : isAr ? 'منصة التجهيز المشتركة' : 'Shared couple workspace'}
                   </span>
-                  <h2 className="mt-3 font-display text-3xl font-bold sm:text-4xl">
+                  <h2 className="mt-3 font-display text-3xl font-medium sm:text-4xl">
                     {workspace.brideName} &amp; {workspace.groomName}
                   </h2>
-                  <p className="mt-1 text-xs text-rose-100/90">
-                    📅 {workspace.weddingDate} {workspace.city ? `· ${workspace.city}` : ''} ·{' '}
+                  <p className="mt-1.5 text-xs tabular-nums text-rose-100/85">
+                    <bdi dir="ltr">{workspace.weddingDate}</bdi> {workspace.city ? `· ${workspace.city}` : ''} ·{' '}
                     {progress.doneTasks} / {progress.totalTasks}{' '}
                     {isAr ? 'مهام مكتملة' : 'tasks complete'} ({progress.progressPercent}%)
                   </p>
@@ -864,7 +863,7 @@ export default function WeddingPlatformApp({
                   <button
                     type="button"
                     onClick={() => copyValue('partner', partnerShareUrl)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-stone-900 shadow transition hover:bg-rose-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-medium text-stone-900 transition-colors duration-150 hover:bg-rose-50"
                   >
                     {copiedId === 'partner' ? <Check size={13} className="text-emerald-600" /> : <Share2 size={13} />}
                     {copiedId === 'partner'
@@ -875,18 +874,18 @@ export default function WeddingPlatformApp({
                     href={`/wedding/i/${encodeURIComponent(workspace.workspaceSlug)}`}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 px-4 py-2 text-xs font-bold text-stone-950 shadow transition hover:bg-amber-200"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3.5 py-2 text-xs font-medium text-white transition-colors duration-150 hover:bg-white/20"
                   >
-                    <Sparkles size={13} />
+                    <ExternalLink size={13} strokeWidth={1.5} />
                     {isAr ? 'معاينة الدعوة المتحركة' : 'View E-Invite'}
                   </a>
                 </div>
               </div>
 
               {/* Clean Progress Bar */}
-              <div className="mt-5 h-2.5 w-full overflow-hidden rounded-full bg-white/15">
+              <div className="mt-5 h-2 w-full overflow-hidden rounded-full bg-white/15">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-amber-300 via-rose-300 to-emerald-300 transition-all duration-500"
+                  className="h-full rounded-full bg-[#e8c690] transition-[width] duration-300"
                   style={{ width: `${Math.max(4, progress.progressPercent)}%` }}
                 />
               </div>
@@ -896,24 +895,24 @@ export default function WeddingPlatformApp({
             <nav className="grid grid-cols-2 gap-2 sm:grid-cols-5">
               {(
                 [
-                  ['journey', '✅', isAr ? 'المهام' : 'Checklist'],
-                  ['calendar', '🗓️', isAr ? 'التقويم' : 'Calendar'],
-                  ['services', '✨', isAr ? 'الخدمات والترشيحات' : 'Services & Picks'],
-                  ['budget', '💳', isAr ? 'روابط الدفع والميزانية' : 'Pay Links & Budget'],
-                  ['invite', '💌', isAr ? 'الدعوة الإلكترونية' : 'E-Invite'],
+                  ['journey', '', isAr ? 'المهام' : 'Checklist'],
+                  ['calendar', '', isAr ? 'التقويم' : 'Calendar'],
+                  ['services', '', isAr ? 'الخدمات والترشيحات' : 'Services & Picks'],
+                  ['budget', '', isAr ? 'روابط الدفع والميزانية' : 'Pay Links & Budget'],
+                  ['invite', '', isAr ? 'الدعوة الإلكترونية' : 'E-Invite'],
                 ] as const
               ).map(([key, icon, label]) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setTab(key)}
-                  className={`flex items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-xs font-bold transition ${
+                  className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2.5 text-xs font-medium transition-colors duration-150 ${
                     tab === key
-                      ? 'border-stone-900 bg-[#271d1a] text-white shadow-md'
+                      ? 'border-stone-900 bg-[#271d1a] text-white'
                       : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
-                  <span>{icon}</span>
+                  {icon && <span>{icon}</span>}
                   <span className="truncate">{label}</span>
                 </button>
               ))}
@@ -928,13 +927,13 @@ export default function WeddingPlatformApp({
                     setStageFilter('all');
                     setSelectedStudioId(null);
                   }}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-bold transition ${
+                  className={`rounded-lg px-3.5 py-1.5 text-xs font-medium tabular-nums transition-colors duration-150 ${
                     stageFilter === 'all'
-                      ? 'bg-rose-700 text-white shadow-sm'
+                      ? 'bg-[#8b1e2b] text-white'
                       : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                   }`}
                 >
-                  {isAr ? 'كل المراحل' : 'All Stages'}
+                  {isAr ? 'كل المراحل' : 'All stages'}
                   {tab === 'services' ? ` (${providers.length})` : ''}
                 </button>
                 {WEDDING_STAGES.map((stage) => {
@@ -947,20 +946,19 @@ export default function WeddingPlatformApp({
                         setStageFilter(stage.key);
                         setSelectedStudioId(null);
                       }}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                         stageFilter === stage.key
-                          ? 'bg-rose-700 text-white shadow-sm'
+                          ? 'bg-[#8b1e2b] text-white'
                           : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                       }`}
                     >
-                      <span>{stage.emoji}</span>
                       <span>{isAr ? stage.labelAr : stage.labelEn}</span>
                       {tab === 'services' && stageCount > 0 && (
                         <span
-                          className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                          className={`rounded-md px-1.5 py-0.5 text-[11px] tabular-nums ${
                             stageFilter === stage.key
                               ? 'bg-white/25 text-white'
-                              : 'bg-rose-100 text-rose-800'
+                              : 'bg-rose-50 text-[#8b1e2b]'
                           }`}
                         >
                           {stageCount}
@@ -977,23 +975,23 @@ export default function WeddingPlatformApp({
               <section className="space-y-4">
                 <form
                   onSubmit={handleAddTask}
-                  className="flex flex-wrap items-center gap-2 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm"
+                  className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-white p-4"
                 >
                   <input
                     type="text"
                     value={newTaskTitle}
                     onChange={(e) => setNewTaskTitle(e.target.value)}
                     placeholder={isAr ? 'اكتب مهمة جديدة (مثلاً: حجز كوشة القاعة)...' : 'Add a wedding task...'}
-                    className="min-w-48 flex-1 rounded-2xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-stone-900 focus:bg-white"
+                    className="min-w-48 flex-1 rounded-[10px] border border-stone-200 bg-stone-50 px-4 py-2.5 text-sm outline-none focus:border-stone-900 focus:bg-white"
                   />
                   <select
                     value={newTaskStage}
                     onChange={(e) => setNewTaskStage(e.target.value as WeddingStageKey)}
-                    className="rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-bold"
+                    className="rounded-[10px] border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-medium"
                   >
                     {WEDDING_STAGES.map((st) => (
                       <option key={st.key} value={st.key}>
-                        {st.emoji} {isAr ? st.labelAr : st.labelEn}
+                        {isAr ? st.labelAr : st.labelEn}
                       </option>
                     ))}
                   </select>
@@ -1003,11 +1001,11 @@ export default function WeddingPlatformApp({
                     value={newTaskCost}
                     onChange={(e) => setNewTaskCost(e.target.value)}
                     placeholder={isAr ? `التكلفة (${workspace.currency})` : `Cost (${workspace.currency})`}
-                    className="w-32 rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm"
+                    className="w-32 rounded-[10px] border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm tabular-nums"
                   />
                   <button
                     type="submit"
-                    className="inline-flex items-center gap-1.5 rounded-2xl bg-[#271d1a] px-4 py-2.5 text-xs font-bold text-white"
+                    className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#271d1a] px-4 py-2.5 text-xs font-medium text-white"
                   >
                     <Plus size={14} /> {isAr ? 'إضافة' : 'Add'}
                   </button>
@@ -1016,7 +1014,7 @@ export default function WeddingPlatformApp({
                 <EmptyStateTransition
                   isEmpty={visibleTasks.length === 0}
                   emptyContent={
-                    <div className="rounded-3xl bg-white p-8 text-center text-sm text-stone-500">
+                    <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
                       {isAr ? 'لا توجد مهام في هذه المرحلة.' : 'No tasks in this stage yet.'}
                     </div>
                   }
@@ -1027,7 +1025,7 @@ export default function WeddingPlatformApp({
                       return (
                         <article
                           key={task.id}
-                          className={`rounded-3xl border bg-white p-4 shadow-sm transition ${
+                          className={`rounded-2xl border bg-white p-4 transition-colors ${
                             task.done ? 'border-emerald-200 bg-emerald-50/30' : 'border-stone-200'
                           }`}
                         >
@@ -1038,27 +1036,27 @@ export default function WeddingPlatformApp({
                               className="flex items-start gap-3 text-start"
                             >
                               <span
-                                className={`mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 transition ${
+                                className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-md border transition-colors duration-150 ${
                                   task.done
                                     ? 'border-emerald-600 bg-emerald-600 text-white'
                                     : 'border-stone-300 bg-white'
                                 }`}
                               >
-                                {task.done && <Check size={14} strokeWidth={3} />}
+                                {task.done && <Check size={13} strokeWidth={2.5} />}
                               </span>
                               <div>
-                                <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-800">
-                                  {stageMeta?.emoji} {isAr ? stageMeta?.labelAr : stageMeta?.labelEn}
+                                <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-[#8b1e2b]">
+                                  {isAr ? stageMeta?.labelAr : stageMeta?.labelEn}
                                 </span>
                                 <h3
-                                  className={`mt-1 text-sm font-bold ${
+                                  className={`mt-1 text-sm font-medium ${
                                     task.done ? 'line-through text-stone-400' : 'text-stone-900'
                                   }`}
                                 >
                                   {isAr ? task.titleAr : task.titleEn}
                                 </h3>
                                 {task.dueDate && (
-                                  <p className="text-[11px] text-stone-500">📅 {task.dueDate}</p>
+                                  <p className="text-[11px] tabular-nums text-stone-500" dir="ltr">{task.dueDate}</p>
                                 )}
                               </div>
                             </button>
@@ -1070,16 +1068,16 @@ export default function WeddingPlatformApp({
                                   setStageFilter(task.stage);
                                   setTab('services');
                                 }}
-                                className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 hover:bg-rose-100"
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-3 py-1.5 text-xs font-medium text-[#8b1e2b] hover:bg-rose-100"
                               >
-                                <Store size={12} />
-                                {isAr ? 'تصفح الخدمات والترشيحات' : 'Browse Services'}
+                                <Store size={12} strokeWidth={1.5} />
+                                {isAr ? 'تصفح الخدمات والترشيحات' : 'Browse services'}
                               </button>
                               <HoldToConfirmButton
                                 onConfirm={() => handleDeleteTask(task.id)}
                                 holdLabel={isAr ? 'استمر' : 'Hold'}
                                 fillClassName="bg-rose-600/20"
-                                className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-500 hover:text-rose-700"
+                                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-[#8b1e2b]"
                               >
                                 <Trash2 size={12} />
                               </HoldToConfirmButton>
@@ -1125,50 +1123,50 @@ export default function WeddingPlatformApp({
               <section className="space-y-4">
                 <form
                   onSubmit={handleAddEvent}
-                  className="grid gap-3 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:grid-cols-5"
+                  className="grid gap-3 rounded-2xl border border-stone-200 bg-white p-5 sm:grid-cols-5"
                 >
                   <input
                     required
                     type="text"
                     value={newEventTitle}
                     onChange={(e) => setNewEventTitle(e.target.value)}
-                    placeholder={isAr ? 'اسم الحدث (مثلاً: بروفة الفستان)...' : 'Event title (e.g. Dress Fitting)...'}
-                    className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm sm:col-span-2"
+                    placeholder={isAr ? 'اسم الحدث (مثلاً: بروفة الفستان)...' : 'Event title (e.g. Dress fitting)...'}
+                    className="rounded-[10px] border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm sm:col-span-2"
                   />
                   <input
                     required
                     type="date"
                     value={newEventDate}
                     onChange={(e) => setNewEventDate(e.target.value)}
-                    className="rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm"
+                    className="rounded-[10px] border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm tabular-nums"
                   />
                   <input
                     type="time"
                     value={newEventTime}
                     onChange={(e) => setNewEventTime(e.target.value)}
-                    className="rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm"
+                    className="rounded-[10px] border border-stone-200 bg-stone-50 px-3 py-2.5 text-sm tabular-nums"
                   />
                   <button
                     type="submit"
-                    className="inline-flex items-center justify-center gap-1.5 rounded-2xl bg-[#271d1a] px-4 py-2.5 text-xs font-bold text-white"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#271d1a] px-4 py-2.5 text-xs font-medium text-white"
                   >
-                    <Plus size={14} /> {isAr ? 'إضافة موعد' : 'Add Event'}
+                    <Plus size={14} /> {isAr ? 'إضافة موعد' : 'Add event'}
                   </button>
                   <input
                     type="text"
                     value={newEventLocation}
                     onChange={(e) => setNewEventLocation(e.target.value)}
                     placeholder={isAr ? 'المكان (اختياري)' : 'Location (optional)'}
-                    className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs sm:col-span-3"
+                    className="rounded-[10px] border border-stone-200 bg-stone-50 px-3.5 py-2 text-xs sm:col-span-3"
                   />
                   <select
                     value={newEventStage}
                     onChange={(e) => setNewEventStage(e.target.value as WeddingStageKey)}
-                    className="rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold sm:col-span-2"
+                    className="rounded-[10px] border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-medium sm:col-span-2"
                   >
                     {WEDDING_STAGES.map((st) => (
                       <option key={st.key} value={st.key}>
-                        {st.emoji} {isAr ? st.labelAr : st.labelEn}
+                        {isAr ? st.labelAr : st.labelEn}
                       </option>
                     ))}
                   </select>
@@ -1177,7 +1175,7 @@ export default function WeddingPlatformApp({
                 <EmptyStateTransition
                   isEmpty={events.length === 0}
                   emptyContent={
-                    <div className="rounded-3xl bg-white p-8 text-center text-sm text-stone-500">
+                    <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
                       {isAr ? 'لا توجد مواعيد في التقويم بعد.' : 'No calendar events scheduled yet.'}
                     </div>
                   }
@@ -1188,20 +1186,19 @@ export default function WeddingPlatformApp({
                       return (
                         <div
                           key={ev.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-stone-200 bg-white p-4 shadow-sm"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200/80 bg-white p-4"
                         >
                           <div className="flex items-center gap-3.5">
-                            <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-rose-50 text-xl">
-                              {stageMeta?.emoji ?? '🗓️'}
+                            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-rose-50 text-[#8b1e2b]">
+                              <Calendar size={17} strokeWidth={1.5} />
                             </div>
                             <div>
-                              <h3 className="font-bold text-stone-900">
+                              <h3 className="font-medium text-stone-900">
                                 {isAr ? ev.titleAr : ev.titleEn}
                               </h3>
-                              <p className="text-xs text-stone-500">
-                                <Calendar size={11} className="mx-1 inline" />
-                                {ev.date} · {ev.time}
-                                {ev.location ? ` · 📍 ${ev.location}` : ''}
+                              <p className="text-xs tabular-nums text-stone-500">
+                                <bdi dir="ltr">{ev.date} · {ev.time}</bdi>
+                                {ev.location ? ` · ${ev.location}` : ''}
                               </p>
                             </div>
                           </div>
@@ -1209,7 +1206,7 @@ export default function WeddingPlatformApp({
                             onConfirm={() => handleDeleteEvent(ev.id)}
                             holdLabel={isAr ? 'استمر' : 'Hold'}
                             fillClassName="bg-rose-600/20"
-                            className="rounded-full border border-stone-200 px-3 py-1.5 text-xs font-semibold text-stone-500 hover:text-rose-700"
+                            className="rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-600 hover:text-[#8b1e2b]"
                           >
                             <Trash2 size={13} />
                           </HoldToConfirmButton>
@@ -1227,7 +1224,7 @@ export default function WeddingPlatformApp({
                 {visibleRecommendations.length > 0 && (
                   <div className="space-y-3">
                     <h3 className="font-display text-2xl font-bold text-stone-900">
-                      {isAr ? '🌟 ترشيحات زاهية المختارة لفرحك' : '🌟 Curated Zahya Wedding Picks'}
+                      {isAr ? 'ترشيحات زاهية المختارة لفرحك' : 'Curated Zahya wedding picks'}
                     </h3>
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {visibleRecommendations.map((rec) => {
@@ -1244,10 +1241,10 @@ export default function WeddingPlatformApp({
                         return (
                           <article
                             key={rec.$id}
-                            className="rounded-3xl border border-amber-200 bg-gradient-to-br from-amber-50/70 to-white p-5 shadow-sm"
+                            className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-5"
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-950">
+                              <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-950">
                                 {rec.badge || (isAr ? 'ترشيح مميز' : 'Featured Pick')}
                               </span>
                               {rec.providerName && (
@@ -1264,7 +1261,7 @@ export default function WeddingPlatformApp({
                               <button
                                 type="button"
                                 onClick={() => openZahyaBookingDrawer(recProv, [recSvc])}
-                                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#271d1a] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-800"
+                                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#271d1a] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#8b1e2b]"
                               >
                                 {isAr ? 'احجز الآن' : 'Book Pick'}
                               </button>
@@ -1275,7 +1272,7 @@ export default function WeddingPlatformApp({
                                   setSelectedStudioId(recProv.$id);
                                   setStudioCategoryFilter('__all__');
                                 }}
-                                className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#271d1a] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-rose-800"
+                                className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-[#271d1a] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#8b1e2b]"
                               >
                                 {isAr ? 'عرض الخدمات والحجز' : 'View Studio Services'}
                               </button>
@@ -1284,7 +1281,7 @@ export default function WeddingPlatformApp({
                                 href={`/${encodeURIComponent(rec.providerSlug)}/${rec.serviceId ? `services/${encodeURIComponent(rec.serviceId)}` : ''}`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="mt-3 inline-flex items-center gap-1 rounded-full bg-stone-900 px-3.5 py-1.5 text-xs font-bold text-white"
+                                className="mt-3 inline-flex items-center gap-1 rounded-lg bg-stone-900 px-3.5 py-1.5 text-xs font-medium text-white"
                               >
                                 {isAr ? 'عرض والحجز الآن' : 'Explore & Book'} <ExternalLink size={11} />
                               </a>
@@ -1299,7 +1296,7 @@ export default function WeddingPlatformApp({
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="font-display text-2xl font-bold text-stone-900">
-                      {isAr ? '💍 مقدمي خدمات الزفاف المعتمدين' : '💍 Approved Wedding Providers'}
+                      {isAr ? 'مقدمو خدمات الزفاف المعتمدون' : 'Approved wedding providers'}
                     </h3>
                     <span className="text-xs font-semibold text-stone-500">
                       {isAr
@@ -1309,13 +1306,11 @@ export default function WeddingPlatformApp({
                   </div>
 
                   {/* Search bar across Wedding Studios & Services */}
-                  <div className="flex flex-wrap items-center gap-2 rounded-3xl border border-stone-200/80 bg-white p-3 shadow-sm">
+                  <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-white p-3">
                     <div className="relative min-w-[200px] flex-1">
                       <Search
                         size={15}
-                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-stone-400 ${
-                          isAr ? 'right-3.5' : 'left-3.5'
-                        }`}
+                        className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-stone-400"
                       />
                       <input
                         type="search"
@@ -1326,18 +1321,14 @@ export default function WeddingPlatformApp({
                             ? 'ابحثي باسم الاستوديو أو الخدمة أو المدينة…'
                             : 'Search studios, services, or city…'
                         }
-                        className={`w-full rounded-full border border-stone-200 bg-stone-50 py-2 text-sm outline-none focus:border-rose-700 focus:bg-white ${
-                          isAr ? 'pl-9 pr-10' : 'pl-10 pr-9'
-                        }`}
+                        className="w-full rounded-[10px] border border-stone-200 bg-white py-2 pe-9 ps-10 text-sm outline-none focus:border-[#8b1e2b]"
                       />
                       {providerSearchQuery && (
                         <button
                           type="button"
                           onClick={() => setProviderSearchQuery('')}
                           aria-label="Clear search"
-                          className={`absolute top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 ${
-                            isAr ? 'left-3' : 'right-3'
-                          }`}
+                          className="absolute end-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700"
                         >
                           <X size={15} />
                         </button>
@@ -1350,7 +1341,7 @@ export default function WeddingPlatformApp({
                           setStageFilter('all');
                           setSelectedStudioId(null);
                         }}
-                        className="rounded-full bg-rose-50 px-3.5 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100"
+                        className="rounded-lg bg-rose-50 px-3.5 py-2 text-xs font-medium text-[#8b1e2b] hover:bg-rose-100"
                       >
                         {isAr ? 'عرض كل الأقسام' : 'Show All Categories'}
                       </button>
@@ -1358,10 +1349,10 @@ export default function WeddingPlatformApp({
                   </div>
 
                   {stageFilter === 'invites' && (
-                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-rose-200 bg-gradient-to-r from-rose-50 to-amber-50 p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-200/80 bg-rose-50/50 p-5">
                       <div>
                         <p className="font-display text-xl font-bold text-stone-900">
-                          {isAr ? '💌 صمّم دعوتك الإلكترونية المتحركة مجاناً الآن' : '💌 Design Your Animated E-Invite Now'}
+                          {isAr ? 'صمّم دعوتك الإلكترونية المتحركة مجاناً الآن' : 'Design your animated E-Invite'}
                         </p>
                         <p className="mt-0.5 text-xs text-stone-600">
                           {isAr
@@ -1372,7 +1363,7 @@ export default function WeddingPlatformApp({
                       <button
                         type="button"
                         onClick={() => setTab('invite')}
-                        className="rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-rose-800"
+                        className="rounded-lg bg-[#8b1e2b] px-4 py-2 text-xs font-medium text-white hover:bg-[#721722]"
                       >
                         {isAr ? 'افتح محرر الدعوة ←' : 'Open E-Invite Studio →'}
                       </button>
@@ -1408,7 +1399,7 @@ export default function WeddingPlatformApp({
                       const BackIcon = isAr ? ArrowRight : ArrowLeft;
 
                       return (
-                        <article className="rounded-[2.2rem] border border-stone-200 bg-white p-5 shadow-md sm:p-6">
+                        <article className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
                           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
                             <button
                               type="button"
@@ -1416,7 +1407,7 @@ export default function WeddingPlatformApp({
                                 setSelectedStudioId(null);
                                 setStudioCategoryFilter('__all__');
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3.5 py-1.5 text-xs font-bold text-stone-800 hover:bg-stone-100"
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3.5 py-1.5 text-xs font-medium text-stone-800 hover:bg-stone-100"
                             >
                               <BackIcon size={14} />
                               {isAr ? 'العودة لكل المتاجر' : 'All Wedding Studios'}
@@ -1427,7 +1418,7 @@ export default function WeddingPlatformApp({
                                 <button
                                   type="button"
                                   onClick={() => openZahyaBookingDrawer(prov, selectedServiceObjects)}
-                                  className="inline-flex items-center gap-1.5 rounded-full bg-rose-700 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-rose-800"
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#8b1e2b] px-4 py-2 text-xs font-medium text-white transition-colors duration-150 hover:bg-[#721722]"
                                 >
                                   {isAr
                                     ? `احجز المحدد (${selectedServiceObjects.length})`
@@ -1438,7 +1429,7 @@ export default function WeddingPlatformApp({
                                 href={`/${encodeURIComponent(prov.slug)}/`}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-4 py-2 text-xs font-bold text-stone-700 hover:bg-stone-50"
+                                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-4 py-2 text-xs font-medium text-stone-700 hover:bg-stone-50"
                               >
                                 {isAr ? 'زيارة صفحة المتجر الكاملة' : 'Full Studio Store'}
                                 <ExternalLink size={12} />
@@ -1448,7 +1439,7 @@ export default function WeddingPlatformApp({
 
                           <div className="flex flex-wrap items-center gap-3.5">
                             <span
-                              className="grid h-16 w-16 shrink-0 place-items-center overflow-hidden rounded-full text-xl font-bold text-white shadow-sm"
+                              className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-xl text-xl font-medium text-white"
                               style={{ backgroundColor: prov.accentColor || '#8b5e68' }}
                             >
                               {prov.logoUrl ? (
@@ -1462,13 +1453,13 @@ export default function WeddingPlatformApp({
                               )}
                             </span>
                             <div>
-                              <h4 className="font-display text-2xl font-bold text-stone-900">
+                              <h4 className="font-display text-2xl font-medium text-stone-900">
                                 {prov.name}
                               </h4>
                               <p className="text-xs text-stone-600">{prov.tagline || prov.studioAddress}</p>
                               {prov.studioAddress && (
                                 <p className="mt-0.5 flex items-center gap-1 text-[11px] text-stone-500">
-                                  <MapPin size={11} /> {prov.studioAddress}
+                                  <MapPin size={11} strokeWidth={1.5} /> {prov.studioAddress}
                                 </p>
                               )}
                             </div>
@@ -1479,20 +1470,20 @@ export default function WeddingPlatformApp({
                               <button
                                 type="button"
                                 onClick={() => setStudioCategoryFilter('__all__')}
-                                className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                                className={`rounded-lg px-3 py-1.5 text-xs font-medium tabular-nums transition-colors duration-150 ${
                                   studioCategoryFilter === '__all__'
                                     ? 'bg-[#271d1a] text-white'
                                     : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
                                 }`}
                               >
-                                {isAr ? 'كل خدمات المتجر' : 'All Services'} ({allStudioServices.length})
+                                {isAr ? 'كل خدمات المتجر' : 'All services'} ({allStudioServices.length})
                               </button>
                               {studioCategories.map((cat) => (
                                 <button
                                   key={cat}
                                   type="button"
                                   onClick={() => setStudioCategoryFilter(cat)}
-                                  className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                                  className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                                     studioCategoryFilter === cat
                                       ? 'bg-[#271d1a] text-white'
                                       : 'border border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'
@@ -1505,7 +1496,7 @@ export default function WeddingPlatformApp({
                           )}
 
                           {filteredStudioServices.length === 0 ? (
-                            <div className="mt-5 rounded-2xl bg-stone-50 p-6 text-center text-xs text-stone-500">
+                            <div className="mt-5 rounded-xl bg-stone-50 p-6 text-center text-xs text-stone-500">
                               {isAr ? 'لا توجد خدمات مطابقة في هذا القسم.' : 'No services match this category filter.'}
                             </div>
                           ) : (
@@ -1523,9 +1514,9 @@ export default function WeddingPlatformApp({
                                   <article
                                     key={svc.$id}
                                     onClick={() => toggleWeddingServiceSelection(prov.$id, svc.$id)}
-                                    className={`relative cursor-pointer overflow-hidden rounded-3xl border bg-white transition select-none ${
+                                    className={`relative cursor-pointer overflow-hidden rounded-2xl border bg-white transition-colors duration-150 select-none ${
                                       isSelected
-                                        ? 'border-rose-700 bg-rose-50/15 ring-2 ring-rose-700 shadow-md'
+                                        ? 'border-[#8b1e2b] bg-rose-50/15 ring-1 ring-[#8b1e2b]'
                                         : 'border-stone-200/80 hover:border-stone-300'
                                     }`}
                                   >
@@ -1539,27 +1530,27 @@ export default function WeddingPlatformApp({
                                           className="h-full w-full object-cover"
                                         />
                                       ) : (
-                                        <div className="grid h-full place-items-center text-xs font-bold text-stone-500">
+                                        <div className="grid h-full place-items-center text-xs font-medium text-stone-500">
                                           {localizedCategory(svc.category, lang)}
                                         </div>
                                       )}
                                       <span
                                         aria-hidden="true"
-                                        className={`absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full border shadow-sm transition ${
+                                        className={`absolute end-3 top-3 grid h-8 w-8 place-items-center rounded-lg border transition-colors duration-150 ${
                                           isSelected
-                                            ? 'border-rose-700 bg-rose-700 text-white'
+                                            ? 'border-[#8b1e2b] bg-[#8b1e2b] text-white'
                                             : 'border-white/80 bg-white/90 text-transparent'
                                         }`}
                                       >
-                                        <Check size={15} />
+                                        <Check size={15} strokeWidth={2} />
                                       </span>
                                     </div>
 
                                     <div className="px-4 pt-4">
-                                      <p className="text-[10px] uppercase tracking-[.16em] text-stone-600">
+                                      <p className="text-xs font-medium text-stone-500">
                                         {localizedCategory(svc.category, lang)}
                                       </p>
-                                      <h5 className="mt-1.5 font-display text-xl font-bold text-stone-900">
+                                      <h5 className="mt-1 font-display text-xl font-medium text-stone-900">
                                         {svc.title}
                                       </h5>
                                       {svc.description && (
@@ -1573,15 +1564,15 @@ export default function WeddingPlatformApp({
                                         svcCfg.collateralRequired ||
                                         svcCfg.prepChecklist ||
                                         svcCfg.intakeQuestions.length > 0) && (
-                                        <div className="mt-2 flex flex-wrap gap-1 text-[10px] font-semibold">
+                                        <div className="mt-2 flex flex-wrap gap-1 text-[11px] font-medium">
                                           {svcCfg.variants.length + svcCfg.addons.length > 0 && (
-                                            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
-                                              🎛️ {svcCfg.variants.length + svcCfg.addons.length}{' '}
+                                            <span className="rounded-md bg-stone-100 px-2 py-0.5 tabular-nums text-stone-700">
+                                              {svcCfg.variants.length + svcCfg.addons.length}{' '}
                                               {provT.optionsAvailableBadge}
                                             </span>
                                           )}
                                           {svcCfg.unitLabel && (
-                                            <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                            <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">
                                               / {svcCfg.unitLabel}
                                             </span>
                                           )}
@@ -1589,8 +1580,8 @@ export default function WeddingPlatformApp({
                                             svcCfg.rentalReturnNote ||
                                             svcCfg.collateralRequired ||
                                             svcCfg.intakeQuestions.length > 0) && (
-                                            <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
-                                              🔔 {provT.hasNoticesBadge}
+                                            <span className="rounded-md bg-amber-50 px-2 py-0.5 text-amber-900">
+                                              {provT.hasNoticesBadge}
                                             </span>
                                           )}
                                         </div>
@@ -1598,9 +1589,9 @@ export default function WeddingPlatformApp({
                                     </div>
 
                                     <div className="px-4 pb-4">
-                                      <div className="mt-3 space-y-1 text-xs text-stone-600">
+                                      <div className="mt-3 space-y-1 text-xs tabular-nums text-stone-600">
                                         <p className="flex items-center gap-1.5">
-                                          <Clock3 size={13} /> {formatDurationLabel(svc.durationMinutes)}{' '}
+                                          <Clock3 size={13} strokeWidth={1.5} /> {formatDurationLabel(svc.durationMinutes)}{' '}
                                           {provT.slotDurationSuffix}
                                         </p>
                                         <p>
@@ -1615,20 +1606,20 @@ export default function WeddingPlatformApp({
                                         className="mt-4 flex items-center justify-between gap-2 border-t border-stone-100 pt-3"
                                         onClick={(e) => e.stopPropagation()}
                                       >
-                                        <span className="text-xs font-bold text-stone-900">{priceLabel}</span>
+                                        <span className="text-xs font-semibold tabular-nums text-stone-900">{priceLabel}</span>
                                         <div className="flex items-center gap-1.5">
                                           <a
                                             href={`/${encodeURIComponent(prov.slug)}/services/${encodeURIComponent(svc.$id)}/`}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                                            className="rounded-lg border border-stone-200 px-3 py-1.5 text-[11px] font-medium text-stone-700 hover:bg-stone-50"
                                           >
                                             {provT.details}
                                           </a>
                                           <button
                                             type="button"
                                             onClick={() => openZahyaBookingDrawer(prov, [svc])}
-                                            className="rounded-full bg-[#271d1a] px-3.5 py-1.5 text-[11px] font-bold text-white transition hover:bg-rose-800"
+                                            className="rounded-lg bg-[#271d1a] px-3.5 py-1.5 text-[11px] font-medium text-white transition-colors duration-150 hover:bg-[#8b1e2b]"
                                           >
                                             {isAr ? 'احجز الآن' : 'Book'}
                                           </button>
@@ -1647,8 +1638,8 @@ export default function WeddingPlatformApp({
                     <EmptyStateTransition
                       isEmpty={visibleProviders.length === 0}
                       emptyContent={
-                        <div className="rounded-3xl border border-stone-200 bg-white p-8 text-center">
-                          <p className="font-display text-xl font-bold text-stone-800">
+                        <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center">
+                          <p className="font-display text-xl font-medium text-stone-800">
                             {isAr
                               ? 'لا يوجد مزودو خدمات مطابقون لهذا القسم أو البحث حالياً'
                               : 'No wedding providers match this category or search yet'}
@@ -1656,7 +1647,7 @@ export default function WeddingPlatformApp({
                           <p className="mt-1 text-xs text-stone-500">
                             {isAr
                               ? 'يمكن لأصحاب الصالونات والقاعات والمصورين اختيار أقسامهم وتفعيل إضافة الزفاف من لوحة التحكم.'
-                              : 'Businesses can choose their wedding categories and enable the Wedding Add-on in Admin -> Settings / Billing.'}
+                              : 'Businesses can choose their wedding categories and enable the Wedding Add-on in Admin.'}
                           </p>
                         </div>
                       }
@@ -1686,13 +1677,13 @@ export default function WeddingPlatformApp({
                                 setSelectedStudioId(prov.$id);
                                 setStudioCategoryFilter('__all__');
                               }}
-                              className="group flex cursor-pointer flex-col justify-between rounded-[2rem] border border-stone-200/90 bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-lg"
+                              className="group flex cursor-pointer flex-col justify-between rounded-2xl border border-stone-200/80 bg-white p-5 transition-colors duration-150 hover:border-[#8b1e2b]/40"
                             >
                               <div>
                                 <div className="flex items-start justify-between gap-3">
                                   <div className="flex min-w-0 items-center gap-3.5">
                                     <span
-                                      className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-full text-lg font-bold text-white shadow-sm"
+                                      className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl text-lg font-medium text-white"
                                       style={{ backgroundColor: prov.accentColor || '#8b5e68' }}
                                     >
                                       {prov.logoUrl ? (
@@ -1706,16 +1697,15 @@ export default function WeddingPlatformApp({
                                       )}
                                     </span>
                                     <div className="min-w-0">
-                                      <p className="truncate text-[10px] font-bold uppercase tracking-wider text-rose-700">
-                                        {vertical.emoji}{' '}
+                                      <p className="truncate text-xs font-medium text-[#8b1e2b]">
                                         {cfg.customCategory || (isAr ? vertical.labelAr : vertical.labelEn)}
                                       </p>
-                                      <h4 className="truncate font-display text-xl font-bold text-stone-900">
+                                      <h4 className="truncate font-display text-xl font-medium text-stone-900">
                                         {prov.name}
                                       </h4>
                                     </div>
                                   </div>
-                                  <span className="shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-[11px] font-bold text-stone-700">
+                                  <span className="shrink-0 rounded-md bg-stone-100 px-2.5 py-1 text-[11px] font-medium tabular-nums text-stone-700">
                                     {provServices.length} {isAr ? 'خدمات' : 'svc'}
                                   </span>
                                 </div>
@@ -1729,9 +1719,9 @@ export default function WeddingPlatformApp({
                                     {stageLabels.map((st) => (
                                       <span
                                         key={st!.key}
-                                        className="rounded-full bg-rose-50 px-2.5 py-0.5 text-[10px] font-bold text-rose-800"
+                                        className="rounded-md bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-[#8b1e2b]"
                                       >
-                                        {st!.emoji} {isAr ? st!.labelAr : st!.labelEn}
+                                        {isAr ? st!.labelAr : st!.labelEn}
                                       </span>
                                     ))}
                                   </div>
@@ -1739,15 +1729,15 @@ export default function WeddingPlatformApp({
                               </div>
 
                               <div className="mt-4 flex items-center justify-between gap-2 border-t border-stone-100 pt-3">
-                                <div className="text-[11px] text-stone-500">
+                                <div className="text-[11px] tabular-nums text-stone-500">
                                   {prov.studioAddress && (
                                     <p className="flex items-center gap-1 truncate max-w-[140px]">
-                                      <MapPin size={11} /> {prov.studioAddress}
+                                      <MapPin size={11} strokeWidth={1.5} /> {prov.studioAddress}
                                     </p>
                                   )}
                                   {minPrice && (
-                                    <p className="font-bold text-stone-800">
-                                      {isAr ? 'تبدأ من' : 'From'} {formatCurrency(minPrice.amount, minPrice.currency)}
+                                    <p className="font-semibold text-stone-800" dir="ltr">
+                                      {isAr ? 'تبدأ من ' : 'From '}{formatCurrency(minPrice.amount, minPrice.currency)}
                                     </p>
                                   )}
                                 </div>
@@ -1760,8 +1750,8 @@ export default function WeddingPlatformApp({
                                     href={`/${encodeURIComponent(prov.slug)}/`}
                                     target="_blank"
                                     rel="noreferrer"
-                                    title={isAr ? 'صفحة المتجر الكاملة' : 'Full Store'}
-                                    className="grid h-9 w-9 place-items-center rounded-full border border-stone-200 text-stone-600 hover:bg-stone-50"
+                                    title={isAr ? 'صفحة المتجر الكاملة' : 'Full store'}
+                                    className="grid h-9 w-9 place-items-center rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50"
                                   >
                                     <ExternalLink size={13} />
                                   </a>
@@ -1791,7 +1781,7 @@ export default function WeddingPlatformApp({
             {tab === 'budget' && (
               <section className="space-y-6">
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+                  <div className="rounded-2xl border border-stone-200 bg-white p-5">
                     <p className="text-xs font-bold text-stone-500">
                       <Wallet size={13} className="mx-1 inline" />
                       {isAr ? 'إجمالي الميزانية المحددة' : 'Total Wedding Budget'}
@@ -1810,59 +1800,59 @@ export default function WeddingPlatformApp({
                     <p className="mt-1 text-[11px] text-stone-500">{workspace.currency}</p>
                   </div>
 
-                  <div className="rounded-3xl border border-emerald-200 bg-emerald-50/70 p-5 shadow-sm">
-                    <p className="text-xs font-bold text-emerald-900">
-                      {isAr ? 'تم دفعه حتى الآن' : 'Total Paid (Tasks)'}
+                  <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/60 p-5">
+                    <p className="text-xs font-medium text-emerald-900">
+                      {isAr ? 'تم دفعه حتى الآن' : 'Total paid (tasks)'}
                     </p>
-                    <p className="mt-2 font-display text-3xl font-bold text-emerald-950">
+                    <p className="mt-2 font-display text-3xl font-medium tabular-nums text-emerald-950" dir="ltr">
                       {formatCurrency(progress.totalPaid, workspace.currency)}
                     </p>
-                    <p className="mt-1 text-[11px] text-emerald-800">
+                    <p className="mt-1 text-xs tabular-nums text-emerald-800">
                       {isAr
                         ? `من تقديرات ${formatCurrency(progress.totalEstimated, workspace.currency)}`
                         : `of ${formatCurrency(progress.totalEstimated, workspace.currency)} estimated`}
                     </p>
                   </div>
 
-                  <div className="rounded-3xl border border-amber-200 bg-amber-50/70 p-5 shadow-sm">
-                    <p className="text-xs font-bold text-amber-950">
-                      {isAr ? 'المتبقي في الميزانية' : 'Remaining Budget'}
+                  <div className="rounded-2xl border border-amber-200/80 bg-amber-50/60 p-5">
+                    <p className="text-xs font-medium text-amber-950">
+                      {isAr ? 'المتبقي في الميزانية' : 'Remaining budget'}
                     </p>
-                    <p className="mt-2 font-display text-3xl font-bold text-amber-950">
+                    <p className="mt-2 font-display text-3xl font-medium tabular-nums text-amber-950" dir="ltr">
                       {formatCurrency(progress.remainingBudget, workspace.currency)}
                     </p>
                   </div>
                 </div>
 
                 {/* Linked Bookings & Unique Groom Payment Links */}
-                <div className="rounded-[2rem] border border-stone-200 bg-white p-6 shadow-sm">
+                <div className="rounded-2xl border border-stone-200/80 bg-white p-6">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h3 className="font-display text-2xl font-bold text-stone-900">
-                        {isAr ? '💳 روابط الدفع المباشرة للعريس' : '💳 Shareable Groom Payment Links'}
+                      <h3 className="font-display text-2xl font-medium text-stone-900">
+                        {isAr ? 'روابط الدفع المباشرة للعريس' : 'Shareable groom payment links'}
                       </h3>
                       <p className="mt-1 text-xs text-stone-600">
                         {isAr
-                          ? 'انسخي رابط أي حجز وابعتيه للعريس — هيفتح الرابط، يحوّل، ويرفع الإيصال والذكاء الاصطناعي هيأكد فوراً!'
-                          : 'Copy any booking payment link for your partner — they pay, upload screenshot, and AI auto-confirms.'}
+                          ? 'انسخي رابط أي حجز لإرساله إلى العريس ليرفع الإيصال ويتم التأكيد تلقائياً.'
+                          : 'Copy any booking payment link for your partner so they can upload the receipt.'}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => setTab('services')}
-                      className="rounded-full bg-[#271d1a] px-4 py-2 text-xs font-bold text-white"
+                      className="rounded-lg bg-[#271d1a] px-4 py-2 text-xs font-medium text-white"
                     >
-                      {isAr ? '+ حجز خدمة جديدة' : '+ Book Wedding Service'}
+                      {isAr ? 'حجز خدمة جديدة' : 'Book wedding service'}
                     </button>
                   </div>
 
                   <EmptyStateTransition
                     isEmpty={linkedBookings.length === 0}
                     emptyContent={
-                      <p className="mt-5 rounded-2xl bg-stone-50 p-6 text-center text-xs text-stone-500">
+                      <p className="mt-5 rounded-xl bg-stone-50 p-6 text-center text-xs text-stone-500">
                         {isAr
-                          ? 'لسه مفيش حجوزات مربوطة هنا. اختاري خدمة من تبويب "الخدمات والترشيحات" وهيظهر رابط الدفع للعريس فوراً!'
-                          : 'No linked bookings yet. Book any service from Services & Picks to generate a shareable Groom Payment Link!'}
+                          ? 'لا توجد حجوزات مربوطة بعد. اختاري خدمة من الخدمات والترشيحات لإصدار رابط الدفع.'
+                          : 'No linked bookings yet. Book any service from Services & Picks to create a Groom Payment Link.'}
                       </p>
                     }
                   >
@@ -1870,33 +1860,33 @@ export default function WeddingPlatformApp({
                       {linkedBookings.map((bk) => (
                         <div
                           key={bk.$id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-4"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-4"
                         >
                           <div>
-                            <p className="text-xs font-bold text-rose-700">{bk.providerName}</p>
-                            <h4 className="font-display text-lg font-bold text-stone-900">{bk.serviceTitle}</h4>
-                            <p className="mt-0.5 text-xs text-stone-600">
-                              📅 {bk.bookingDate} · {bk.startTime} ·{' '}
-                              <strong>{formatCurrency(bk.depositRequired, bk.currency)}</strong>{' '}
+                            <p className="text-xs font-medium text-[#8b1e2b]">{bk.providerName}</p>
+                            <h4 className="font-display text-lg font-medium text-stone-900">{bk.serviceTitle}</h4>
+                            <p className="mt-0.5 text-xs tabular-nums text-stone-600">
+                              <bdi dir="ltr">{bk.bookingDate} · {bk.startTime}</bdi> ·{' '}
+                              <strong dir="ltr">{formatCurrency(bk.depositRequired, bk.currency)}</strong>{' '}
                               {isAr ? '(العربون)' : '(deposit)'}
                             </p>
                           </div>
 
                           <div className="flex flex-wrap items-center gap-2">
                             <span
-                              className={`rounded-full px-3 py-1 text-xs font-bold ${
+                              className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                                 bk.depositStatus === 'verified'
-                                  ? 'bg-emerald-100 text-emerald-900'
+                                  ? 'bg-emerald-50 text-emerald-900 border border-emerald-200/70'
                                   : bk.depositStatus === 'pending_review'
-                                    ? 'bg-amber-100 text-amber-900'
-                                    : 'bg-rose-100 text-rose-900'
+                                    ? 'bg-amber-50 text-amber-900 border border-amber-200/70'
+                                    : 'bg-rose-50 text-rose-900 border border-rose-200/70'
                               }`}
                             >
                               {bk.depositStatus === 'verified'
-                                ? isAr ? 'مدفوع ومؤكد ✅' : 'Paid ✅'
+                                ? isAr ? 'مدفوع ومؤكد' : 'Paid'
                                 : bk.depositStatus === 'pending_review'
-                                  ? isAr ? 'بانتظار موافقة المتجر' : 'Pending Review'
-                                  : isAr ? 'بانتظار الدفع' : 'Payment Due'}
+                                  ? isAr ? 'بانتظار موافقة المتجر' : 'Pending review'
+                                  : isAr ? 'بانتظار الدفع' : 'Payment due'}
                             </span>
 
                             {bk.paymentShareUrl && bk.depositStatus !== 'verified' && (
@@ -1904,12 +1894,12 @@ export default function WeddingPlatformApp({
                                 <button
                                   type="button"
                                   onClick={() => copyValue(bk.$id, bk.paymentShareUrl)}
-                                  className="inline-flex items-center gap-1 rounded-full bg-[#271d1a] px-3.5 py-2 text-xs font-bold text-white"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-[#271d1a] px-3.5 py-2 text-xs font-medium text-white"
                                 >
                                   {copiedId === bk.$id ? <Check size={12} /> : <Copy size={12} />}
                                   {copiedId === bk.$id
-                                    ? isAr ? 'تم النسخ' : 'Copied!'
-                                    : isAr ? 'نسخ رابط الدفع' : 'Copy Pay Link'}
+                                    ? isAr ? 'تم النسخ' : 'Copied'
+                                    : isAr ? 'نسخ رابط الدفع' : 'Copy pay link'}
                                 </button>
                                 <a
                                   href={buildPaymentShareWhatsappUrl({
@@ -1921,10 +1911,10 @@ export default function WeddingPlatformApp({
                                   })}
                                   target="_blank"
                                   rel="noreferrer"
-                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3.5 py-2 text-xs font-bold text-white"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-medium text-white"
                                 >
-                                  <MessageCircle size={12} />
-                                  {isAr ? 'إرسال للعريس' : 'Send Groom'}
+                                  <MessageCircle size={12} strokeWidth={1.5} />
+                                  {isAr ? 'إرسال للعريس' : 'Send groom'}
                                 </a>
                               </>
                             )}
@@ -1933,9 +1923,9 @@ export default function WeddingPlatformApp({
                                 href={bk.qrPassUrl}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-3.5 py-2 text-xs font-bold text-stone-800"
+                                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3.5 py-2 text-xs font-medium text-stone-800"
                               >
-                                {isAr ? 'تذكرة الدخول QR' : 'QR Pass'} <ExternalLink size={11} />
+                                {isAr ? 'تذكرة الدخول QR' : 'QR pass'} <ExternalLink size={11} strokeWidth={1.5} />
                               </a>
                             )}
                           </div>
@@ -1955,24 +1945,24 @@ export default function WeddingPlatformApp({
                     e.preventDefault();
                     void saveWorkspacePatch(
                       { inviteConfig, inviteExpiresAt: workspace.inviteExpiresAt },
-                      isAr ? 'تم حفظ تصميم الدعوة الإلكترونية! 💌' : 'E-Invite saved! 💌',
+                      isAr ? 'تم حفظ تصميم الدعوة الإلكترونية' : 'E-Invite saved',
                     );
                   }}
-                  className="space-y-4 rounded-[2rem] border border-stone-200 bg-white p-6 shadow-sm"
+                  className="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-6"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h3 className="font-display text-2xl font-bold text-stone-900">
-                      {isAr ? '💌 تخصيص الدعوة الإلكترونية المتحركة' : '💌 Customize Animated E-Invite'}
+                    <h3 className="font-display text-2xl font-medium text-stone-900">
+                      {isAr ? 'تخصيص الدعوة الإلكترونية' : 'Customize E-Invite'}
                     </h3>
-                    <span className="rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-bold text-emerald-800">
-                      {isAr ? 'مفتوحة مجاناً الآن ✨' : 'Free Access Open ✨'}
+                    <span className="rounded-md border border-emerald-200/70 bg-emerald-50 px-2.5 py-1 text-[11px] font-medium text-emerald-800">
+                      {isAr ? 'مفتوحة مجاناً الآن' : 'Free access open'}
                     </span>
                   </div>
 
                   {/* Theme Swatches */}
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
-                      {isAr ? 'اختر شكل وتصميم الدعوة:' : 'Choose Animated Theme:'}
+                    <label className="block text-xs font-medium text-stone-700">
+                      {isAr ? 'اختر قالب الدعوة' : 'Choose invitation theme'}
                     </label>
                     <div className="mt-2 grid gap-2 sm:grid-cols-2">
                       {(Object.keys(WEDDING_TEMPLATE_META) as WeddingInviteTemplate[]).map((tplKey) => {
@@ -1983,18 +1973,18 @@ export default function WeddingPlatformApp({
                             key={tplKey}
                             type="button"
                             onClick={() => setInviteConfig({ ...inviteConfig, template: tplKey })}
-                            className={`flex items-start gap-2.5 rounded-2xl border p-3 text-start transition ${
+                            className={`flex items-start gap-2.5 rounded-xl border p-3 text-start transition-colors duration-150 ${
                               selected
                                 ? 'border-stone-900 bg-stone-50 ring-1 ring-stone-900'
                                 : 'border-stone-200 hover:bg-stone-50'
                             }`}
                           >
                             <span
-                              className="mt-0.5 h-6 w-6 shrink-0 rounded-full shadow-inner"
+                              className="mt-0.5 h-6 w-6 shrink-0 rounded-md border border-black/10"
                               style={{ backgroundColor: meta.swatch }}
                             />
                             <div>
-                              <p className="text-xs font-bold text-stone-900">
+                              <p className="text-xs font-semibold text-stone-900">
                                 {isAr ? meta.nameAr : meta.nameEn}
                               </p>
                               <p className="text-[11px] text-stone-500">
@@ -2009,38 +1999,38 @@ export default function WeddingPlatformApp({
 
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-bold text-stone-700">
-                        {isAr ? 'العنوان بالعربي' : 'Arabic Headline'}
+                      <label className="block text-xs font-medium text-stone-700">
+                        {isAr ? 'العنوان بالعربي' : 'Arabic headline'}
                       </label>
                       <input
                         type="text"
                         value={inviteConfig.headlineAr}
                         onChange={(e) => setInviteConfig({ ...inviteConfig, headlineAr: e.target.value })}
-                        className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                        className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-bold text-stone-700">
-                        {isAr ? 'العنوان بالإنجليزي' : 'English Headline'}
+                      <label className="block text-xs font-medium text-stone-700">
+                        {isAr ? 'العنوان بالإنجليزي' : 'English headline'}
                       </label>
                       <input
                         type="text"
                         value={inviteConfig.headlineEn}
                         onChange={(e) => setInviteConfig({ ...inviteConfig, headlineEn: e.target.value })}
-                        className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                        className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-bold text-stone-700">
-                      {isAr ? 'رسالة الترحيب بالضيوف' : 'Welcome Note'}
+                    <label className="block text-xs font-medium text-stone-700">
+                      {isAr ? 'رسالة الترحيب بالضيوف' : 'Welcome note'}
                     </label>
                     <textarea
                       rows={2}
                       value={inviteConfig.welcomeNote}
                       onChange={(e) => setInviteConfig({ ...inviteConfig, welcomeNote: e.target.value })}
-                      className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                      className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                     />
                   </div>
 
@@ -2049,29 +2039,30 @@ export default function WeddingPlatformApp({
                       type="text"
                       value={inviteConfig.venueName}
                       onChange={(e) => setInviteConfig({ ...inviteConfig, venueName: e.target.value })}
-                      placeholder={isAr ? 'اسم القاعة / المكان' : 'Venue Name'}
-                      className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                      placeholder={isAr ? 'اسم القاعة / المكان' : 'Venue name'}
+                      className="rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                     />
                     <input
                       type="text"
                       value={inviteConfig.ceremonyTime}
                       onChange={(e) => setInviteConfig({ ...inviteConfig, ceremonyTime: e.target.value })}
-                      placeholder={isAr ? 'الساعة (مثلاً: 7:00 PM)' : 'Time (e.g. 7:00 PM)'}
-                      className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                      placeholder={isAr ? 'الساعة (مثلاً 7:00 PM)' : 'Time (e.g. 7:00 PM)'}
+                      className="rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                     />
                     <input
                       type="text"
                       value={inviteConfig.venueAddress}
                       onChange={(e) => setInviteConfig({ ...inviteConfig, venueAddress: e.target.value })}
-                      placeholder={isAr ? 'العنوان بالتفصيل' : 'Venue Address'}
-                      className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                      placeholder={isAr ? 'العنوان بالتفصيل' : 'Venue address'}
+                      className="rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                     />
                     <input
                       type="url"
+                      dir="ltr"
                       value={inviteConfig.venueMapsUrl}
                       onChange={(e) => setInviteConfig({ ...inviteConfig, venueMapsUrl: e.target.value })}
                       placeholder={isAr ? 'رابط خرائط جوجل (اختياري)' : 'Google Maps URL (optional)'}
-                      className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                      className="rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-start text-sm"
                     />
                   </div>
 
@@ -2080,12 +2071,12 @@ export default function WeddingPlatformApp({
                       type="text"
                       value={inviteConfig.dressCode}
                       onChange={(e) => setInviteConfig({ ...inviteConfig, dressCode: e.target.value })}
-                      placeholder={isAr ? 'الزي (مثلاً: كلاسيك / رسمي)' : 'Dress code (e.g. Formal)'}
-                      className="rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                      placeholder={isAr ? 'الزي (مثلاً كلاسيك / رسمي)' : 'Dress code (e.g. Formal)'}
+                      className="rounded-[10px] border border-stone-200 bg-white px-3.5 py-2.5 text-sm"
                     />
                     <div>
-                      <label className="block text-[11px] font-bold text-stone-600">
-                        {isAr ? 'تاريخ انتهاء صلاحية رابط الدعوة:' : 'Invite Link Expiration Date:'}
+                      <label className="block text-xs font-medium text-stone-600">
+                        {isAr ? 'تاريخ انتهاء صلاحية رابط الدعوة' : 'Invite link expiration date'}
                       </label>
                       <input
                         type="date"
@@ -2096,7 +2087,7 @@ export default function WeddingPlatformApp({
                             inviteExpiresAt: e.target.value ? `${e.target.value}T23:59:59.000Z` : '',
                           })
                         }
-                        className="mt-1 w-full rounded-2xl border border-stone-200 bg-stone-50 px-3 py-2 text-xs font-bold"
+                        className="mt-1 w-full rounded-[10px] border border-stone-200 bg-white px-3 py-2 text-xs font-medium tabular-nums"
                       />
                     </div>
                   </div>
@@ -2104,51 +2095,51 @@ export default function WeddingPlatformApp({
                   <button
                     type="submit"
                     disabled={saving}
-                    className="primary-button w-full bg-[#271d1a] py-3.5 text-sm font-bold text-white disabled:opacity-50"
+                    className="primary-button w-full bg-[#271d1a] py-3 text-sm font-medium text-white disabled:opacity-50"
                   >
                     {saving
                       ? isAr ? 'جاري الحفظ…' : 'Saving…'
-                      : isAr ? 'حفظ تحديثات الدعوة' : 'Save E-Invite Changes'}
+                      : isAr ? 'حفظ تحديثات الدعوة' : 'Save E-Invite changes'}
                   </button>
                 </form>
 
                 {/* Share & Live RSVP Column */}
                 <aside className="space-y-4">
-                  <div className="rounded-[2rem] border border-rose-200 bg-white p-6 shadow-sm">
-                    <p className="text-xs font-bold uppercase tracking-widest text-rose-700">
-                      <Link2 size={12} className="mx-1 inline" />
+                  <div className="rounded-2xl border border-stone-200/80 bg-white p-6">
+                    <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8b1e2b]">
+                      <Link2 size={12} strokeWidth={1.5} />
                       {isAr ? 'رابط دعوتكم الخاص' : 'Unique E-Invite URL'}
                     </p>
-                    <p className="mt-2 break-all rounded-2xl bg-stone-50 p-3 font-mono text-xs text-stone-800" dir="ltr">
+                    <p className="mt-2 break-all rounded-xl border border-stone-200/70 bg-stone-50 p-3 font-mono text-xs text-stone-800" dir="ltr">
                       {liveInviteUrl}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-2">
                       <button
                         type="button"
                         onClick={() => copyValue('invite', liveInviteUrl)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#271d1a] px-4 py-2 text-xs font-bold text-white"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#271d1a] px-4 py-2 text-xs font-medium text-white"
                       >
                         {copiedId === 'invite' ? <Check size={12} /> : <Copy size={12} />}
-                        {copiedId === 'invite' ? (isAr ? 'تم النسخ!' : 'Copied!') : isAr ? 'نسخ الرابط' : 'Copy Invite Link'}
+                        {copiedId === 'invite' ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ الرابط' : 'Copy invite link'}
                       </button>
                       <a
                         href={`/wedding/i/${encodeURIComponent(workspace.workspaceSlug)}`}
                         target="_blank"
                         rel="noreferrer"
-                        className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-bold text-rose-800"
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-2 text-xs font-medium text-[#8b1e2b]"
                       >
-                        {isAr ? 'فتح ومعاينة الأنيميشن' : 'Preview Animated Card'} <ExternalLink size={12} />
+                        {isAr ? 'فتح ومعاينة الدعوة' : 'Preview card'} <ExternalLink size={12} strokeWidth={1.5} />
                       </a>
                     </div>
                   </div>
 
-                  <div className="rounded-[2rem] border border-stone-200 bg-white p-6 shadow-sm">
+                  <div className="rounded-2xl border border-stone-200/80 bg-white p-6">
                     <div className="flex items-center justify-between">
-                      <h4 className="font-display text-xl font-bold text-stone-900">
-                        <Users size={16} className="mx-1 inline text-rose-700" />
-                        {isAr ? 'ردود وتهاني الضيوف (RSVP)' : 'Guest RSVPs & Wishes'}
+                      <h4 className="inline-flex items-center gap-1.5 font-display text-xl font-medium text-stone-900">
+                        <Users size={16} strokeWidth={1.5} className="text-[#8b1e2b]" />
+                        {isAr ? 'ردود وتهاني الضيوف (RSVP)' : 'Guest RSVPs & wishes'}
                       </h4>
-                      <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-900">
+                      <span className="rounded-md bg-emerald-50 px-2.5 py-1 text-xs font-medium tabular-nums text-emerald-900">
                         {rsvps.filter((r) => r.attendance === 'yes').reduce((s, r) => s + (r.guestsCount || 1), 0)}{' '}
                         {isAr ? 'حاضر' : 'attending'}
                       </span>
@@ -2158,16 +2149,16 @@ export default function WeddingPlatformApp({
                       <p className="mt-4 text-xs text-stone-500">
                         {isAr
                           ? 'بمجرد مشاركة رابط الدعوة مع ضيوفكم ستظهر تأكيدات الحضور والتهاني هنا مباشرة.'
-                          : 'Share your invite link above to see live guest confirmations & wishes here.'}
+                          : 'Share your invite link above to see guest confirmations and wishes here.'}
                       </p>
                     ) : (
                       <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto">
                         {rsvps.map((r) => (
-                          <div key={r.$id} className="rounded-2xl bg-stone-50 p-3 text-xs">
+                          <div key={r.$id} className="rounded-xl border border-stone-200/70 bg-stone-50/70 p-3 text-xs">
                             <div className="flex items-center justify-between gap-2">
-                              <strong className="text-stone-900">{r.guestName}</strong>
+                              <strong className="font-semibold text-stone-900">{r.guestName}</strong>
                               <span
-                                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                                className={`rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums ${
                                   r.attendance === 'yes'
                                     ? 'bg-emerald-100 text-emerald-900'
                                     : r.attendance === 'maybe'

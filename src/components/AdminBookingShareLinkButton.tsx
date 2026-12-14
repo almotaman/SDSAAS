@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, ExternalLink, LoaderCircle, MessageCircle, Share2 } from 'lucide-react';
+import { Check, Copy, CreditCard, ExternalLink, LoaderCircle, MessageCircle, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { adminFetch } from '@/lib/adminClient';
 import { buildPaymentShareWhatsappUrl } from '@/lib/paymentShare';
@@ -57,25 +57,26 @@ export default function AdminBookingShareLinkButton({
   }
 
   return (
-    <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-3 text-xs">
-      <p className="font-bold text-amber-950">
-        💳 رابط الدفع المباشر للعميل / العريس (Direct Payer Link)
+    <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-xs">
+      <p className="flex items-center gap-1.5 font-semibold text-stone-900">
+        <CreditCard size={13} strokeWidth={1.5} className="text-stone-600" />
+        <span>رابط الدفع المباشر للعميل / العريس (Direct pay link)</span>
       </p>
       <div className="mt-2 flex flex-wrap items-center gap-2">
         <button
           type="button"
           disabled={busy}
           onClick={() => void ensureAndCopy()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-[#1c1917] px-3.5 py-1.5 font-bold text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg bg-[#1c1917] px-3.5 py-1.5 font-medium text-white disabled:opacity-50"
         >
           {busy ? (
             <LoaderCircle size={12} className="animate-spin" />
           ) : copied ? (
             <Check size={12} className="text-emerald-300" />
           ) : (
-            <Copy size={12} />
+            <Copy size={12} strokeWidth={1.5} />
           )}
-          {copied ? 'Copied Link!' : shareUrl ? 'Copy Payment Link' : 'Generate & Copy Pay Link'}
+          {copied ? 'Copied link' : shareUrl ? 'Copy payment link' : 'Generate & copy pay link'}
         </button>
 
         {shareUrl && (
@@ -90,9 +91,9 @@ export default function AdminBookingShareLinkButton({
               })}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1.5 font-bold text-white"
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 font-medium text-white"
             >
-              <MessageCircle size={12} /> WhatsApp
+              <MessageCircle size={12} strokeWidth={1.5} /> WhatsApp
             </a>
             <a
               href={shareUrl}

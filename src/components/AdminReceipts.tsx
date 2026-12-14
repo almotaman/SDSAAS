@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Download, Eye, LoaderCircle, ReceiptText, RefreshCw, Search, ShieldCheck, Sparkles, X, XCircle } from 'lucide-react';
+import { Check, Copy, Download, Eye, LoaderCircle, ReceiptText, RefreshCw, Search, ShieldCheck, X, XCircle } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CrossfadeContent,
@@ -320,10 +320,10 @@ export default function AdminReceipts({
               : 'border-stone-200 bg-white hover:border-emerald-300'
           }`}
         >
-          <p className="flex items-center gap-1 text-xs font-bold text-emerald-900">
-            <Sparkles size={13} /> {isAr ? 'مقبول بالذكاء الاصطناعي' : 'AI Accepted'}
+          <p className="flex items-center gap-1 text-xs font-medium text-emerald-900">
+            <ShieldCheck size={13} strokeWidth={1.5} /> {isAr ? 'مقبول تلقائياً' : 'Auto-accepted'}
           </p>
-          <p className="mt-1 font-display text-3xl text-emerald-900">{stats.aiApproved}</p>
+          <p className="mt-1 font-display text-3xl font-medium tabular-nums text-emerald-900">{stats.aiApproved}</p>
           <p className="mt-1 text-[11px] text-emerald-700">
             {isAr ? 'تأكيد تلقائي فوري' : 'Verified automatically'}
           </p>
@@ -459,7 +459,7 @@ export default function AdminReceipts({
         <EmptyStateTransition
           isEmpty={filtered.length === 0}
           emptyContent={
-            <div className="rounded-3xl bg-white p-10 text-center text-sm text-stone-500 shadow-sm">
+            <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center text-sm text-stone-500">
               {isAr
                 ? `لا توجد إيصالات مطابقة في آخر ${days} يوم.`
                 : `No matching receipts in the last ${days} days.`}
@@ -600,14 +600,14 @@ export default function AdminReceipts({
             role="dialog"
             aria-modal="true"
             aria-label={previewItem.clientName}
-            className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-3xl bg-paper shadow-2xl"
+            className="relative z-10 flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-stone-200 bg-paper shadow-[0_20px_50px_rgba(33,28,26,0.16)]"
           >
             <header className="flex items-start justify-between gap-3 border-b border-stone-200 bg-white px-5 py-4">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="truncate font-display text-2xl text-stone-900">{previewItem.clientName}</h3>
                   <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${outcomeBadgeStyle(
+                    className={`rounded-md border px-2.5 py-0.5 text-xs font-medium ${outcomeBadgeStyle(
                       previewItem.outcome,
                     )}`}
                   >

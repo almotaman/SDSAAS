@@ -37,9 +37,9 @@ export default function BookingProgressPanel({
       aria-live="polite"
       aria-busy="true"
       dir={lang === 'ar' ? 'rtl' : 'ltr'}
-      className="rounded-2xl border border-[var(--accent)]/30 bg-white p-4 text-start"
+      className="rounded-xl border border-stone-200 bg-white p-4 text-start"
     >
-      <p className="mb-3 text-sm font-bold text-stone-900">
+      <p className="mb-3 text-sm font-medium text-stone-900">
         {replacement ? t.progressReplaceTitle : t.progressTitle}
       </p>
       <ol className="space-y-0">
@@ -55,7 +55,7 @@ export default function BookingProgressPanel({
             >
               <div className="relative flex flex-col items-center">
                 <span
-                  className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs transition-all duration-200 ${
+                  className={`relative z-10 grid h-6 w-6 shrink-0 place-items-center rounded-full text-xs tabular-nums transition-colors duration-200 ${
                     isCompleted
                       ? 'bg-[var(--accent)] text-white shadow-sm'
                       : isActive
@@ -89,7 +89,7 @@ export default function BookingProgressPanel({
               </div>
               <span
                 className={`pt-0.5 text-sm transition-colors duration-200 ${
-                  isCompleted || isActive ? 'font-semibold text-stone-900' : 'text-stone-400'
+                  isCompleted || isActive ? 'font-medium text-stone-900' : 'text-stone-400'
                 }`}
               >
                 {item.label}

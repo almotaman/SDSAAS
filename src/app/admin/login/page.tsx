@@ -105,9 +105,9 @@ export default function AdminLoginPage() {
 
   return (
     <main className="grid min-h-screen place-items-center bg-paper px-5 py-10 text-ink">
-      <section className="w-full max-w-md rounded-3xl bg-white p-7 shadow-sm sm:p-9">
+      <section className="w-full max-w-md rounded-2xl border border-stone-200/80 bg-white p-7 sm:p-9">
         <p className="eyebrow">Zahya · Business admin</p>
-        <h1 className="mt-3 font-display text-4xl">Business sign in</h1>
+        <h1 className="mt-2 font-display text-4xl font-medium">Business sign in</h1>
         <p className="mt-3 text-sm leading-6 text-stone-600">
           Sign in with the email and password for your Appwrite account. Business access is granted only when your account is linked to a provider profile.
         </p>
@@ -117,11 +117,11 @@ export default function AdminLoginPage() {
           <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <p className="text-sm text-emerald-950">Already signed in as <strong>{activeEmail}</strong>.</p>
             <div className="mt-3 flex flex-wrap gap-3">
-              <button type="button" disabled={busy} onClick={() => void continueToDashboard()} className="text-sm font-semibold text-emerald-900 underline underline-offset-2 disabled:opacity-60">
-                {busy ? 'Checking access…' : 'Continue to Dashboard'}
+              <button type="button" disabled={busy} onClick={() => void continueToDashboard()} className="text-sm font-medium text-emerald-900 underline underline-offset-2 disabled:opacity-60">
+                {busy ? 'Checking access…' : 'Continue to dashboard'}
               </button>
-              <button type="button" disabled={busy} onClick={() => void signOut()} className="text-sm font-semibold text-stone-700 underline underline-offset-2 disabled:opacity-60">
-                Sign Out / Switch Account
+              <button type="button" disabled={busy} onClick={() => void signOut()} className="text-sm font-medium text-stone-700 underline underline-offset-2 disabled:opacity-60">
+                Sign out / Switch account
               </button>
             </div>
           </div>
@@ -152,8 +152,8 @@ export default function AdminLoginPage() {
         <p className="mt-5 text-xs leading-5 text-stone-500">
           Need access? Ask the administrator to create your Appwrite account and link its email to your provider profile.
         </p>
-        <a href="/signup" className="mt-6 block text-sm font-semibold text-ink underline underline-offset-4">New to Zahya? Start Your 14-Day Free Trial →</a>
-        <a href="/" className="mt-3 inline-block text-xs font-semibold underline underline-offset-4">Back to Zahya</a>
+        <a href="/signup" className="mt-6 block text-sm font-medium text-ink underline underline-offset-4">New to Zahya? Start 14-day free trial</a>
+        <a href="/" className="mt-3 inline-block text-xs font-medium text-stone-600 underline underline-offset-4 hover:text-ink">Back to Zahya</a>
       </section>
     </main>
   );

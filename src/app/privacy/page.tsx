@@ -17,23 +17,23 @@ export default async function PrivacyPolicyPage({
     : '';
 
   return (
-    <main className="min-h-screen bg-[#f5f2ee] px-4 py-12 text-[#1c1917] sm:px-6">
-      <div className="mx-auto max-w-3xl space-y-6 rounded-3xl bg-white p-6 shadow-sm sm:p-10">
+    <main className="min-h-screen bg-paper px-4 py-12 text-ink sm:px-6">
+      <div className="mx-auto max-w-3xl space-y-6 rounded-2xl border border-stone-200 bg-white p-6 sm:p-10">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 pb-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.18em] text-stone-500">Zahya · زاهية</p>
-            <h1 className="mt-1 font-display text-3xl font-bold">Privacy Policy &amp; Data Deletion</h1>
+            <p className="eyebrow">Zahya · زاهية</p>
+            <h1 className="mt-1 font-display text-3xl font-semibold">Privacy Policy &amp; Data Deletion</h1>
           </div>
           <div className="flex items-center gap-2">
             <Link
               href="/terms"
-              className="rounded-full border border-stone-300 px-4 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+              className="rounded-lg border border-stone-300 px-4 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
             >
               Terms
             </Link>
             <Link
               href="/"
-              className="rounded-full border border-stone-300 px-4 py-1.5 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+              className="rounded-lg border border-stone-300 px-4 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
             >
               Back to Zahya
             </Link>

@@ -119,16 +119,16 @@ export default function SuperadminTeamPanel() {
   const activeCount = staff.filter((item) => item.status === 'active').length;
 
   return (
-    <section className="rounded-2xl bg-white p-5 shadow-sm">
+    <section className="rounded-2xl border border-stone-200 bg-white p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-stone-500">
-            <ShieldCheck size={14} className="text-emerald-700" /> Root Owner Controls
+          <p className="eyebrow flex items-center gap-1.5">
+            <ShieldCheck size={14} className="text-emerald-700" /> Root owner controls
           </p>
           <h2 className="mt-0.5 flex items-center gap-2 font-display text-2xl">
             <Users size={20} /> Onboarding & Management Team
             {open && (
-              <span className="rounded-full bg-stone-100 px-2.5 py-0.5 font-sans text-xs font-bold text-stone-700">
+              <span className="rounded-md bg-stone-100 px-2.5 py-0.5 font-sans text-xs font-medium text-stone-700 tabular-nums">
                 {activeCount} active
               </span>
             )}
@@ -140,9 +140,9 @@ export default function SuperadminTeamPanel() {
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50"
+          className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-800 hover:bg-stone-50"
         >
-          {open ? 'Hide Team' : 'Manage Staff'}
+          {open ? 'Hide team' : 'Manage staff'}
         </button>
       </div>
 
@@ -190,20 +190,21 @@ export default function SuperadminTeamPanel() {
           {inviteInfo && (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs">
               <div>
-                <p className="font-bold text-emerald-950">
-                  ✅ Access enabled for {inviteInfo.name} ({inviteInfo.email})
+                <p className="flex items-center gap-1.5 font-semibold text-emerald-950">
+                  <Check size={14} strokeWidth={2} />
+                  Access enabled for {inviteInfo.name} ({inviteInfo.email})
                 </p>
                 <p className="mt-1 text-emerald-900">
-                  They can sign in right away at <span className="font-mono font-bold">/superadmin/login</span> with their email OTP.
+                  They can sign in right away at <span className="font-mono font-semibold">/superadmin/login</span> with their email OTP.
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => void copyInvite()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-800 px-3.5 py-2 font-bold text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-800 px-3.5 py-2 font-medium text-white"
               >
                 {copied ? <Check size={13} /> : <Copy size={13} />}
-                {copied ? 'Copied!' : 'Copy Invite Message'}
+                {copied ? 'Copied' : 'Copy invite message'}
               </button>
             </div>
           )}
@@ -225,10 +226,10 @@ export default function SuperadminTeamPanel() {
                     <div className="flex flex-wrap items-center gap-2">
                       <strong className="text-stone-900">{member.name}</strong>
                       <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                        className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium ${
                           member.status === 'active'
-                            ? 'bg-emerald-100 text-emerald-900'
-                            : 'bg-rose-100 text-rose-900'
+                            ? 'bg-emerald-50 text-emerald-900 border border-emerald-200/70'
+                            : 'bg-rose-50 text-rose-900 border border-rose-200/70'
                         }`}
                       >
                         {member.status === 'active' ? 'Active' : 'Paused / Revoked'}

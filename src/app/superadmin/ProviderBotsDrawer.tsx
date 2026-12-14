@@ -219,24 +219,24 @@ export default function ProviderBotsDrawer({
       onClick={onClose}
     >
       <aside
-        className="flex h-full w-full max-w-xl flex-col overflow-hidden bg-[#f5f2ee] shadow-2xl"
+        className="flex h-full w-full max-w-xl flex-col overflow-hidden border-s border-stone-200 bg-[#f5f2ee]"
         onClick={(e) => e.stopPropagation()}
       >
         <header className="flex items-start justify-between gap-3 border-b border-stone-200 bg-white px-5 py-4">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-stone-500">
-              White-Glove Onboarding
+            <p className="text-xs font-medium text-stone-500">
+              White-glove onboarding
             </p>
-            <h2 className="mt-1 font-display text-2xl text-stone-900">{provider.name}</h2>
+            <h2 className="mt-1 font-display text-2xl font-medium text-stone-900">{provider.name}</h2>
             <p className="text-xs text-stone-500">Slug: <code>/{provider.slug}</code></p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="rounded-full p-2 text-stone-600 hover:bg-stone-100"
+            className="rounded-lg p-2 text-stone-600 hover:bg-stone-100"
           >
-            <X size={20} />
+            <X size={19} strokeWidth={1.5} />
           </button>
         </header>
 
@@ -301,9 +301,9 @@ export default function ProviderBotsDrawer({
               type="button"
               disabled={Boolean(busy) || !customerToken.trim()}
               onClick={() => void saveCustomerBot()}
-              className="mt-3 rounded-full bg-[#1C1917] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              className="mt-3 rounded-lg bg-[#1C1917] px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
             >
-              {busy === 'customer_bot' ? 'Connecting…' : 'Save & Connect Customer Bot'}
+              {busy === 'customer_bot' ? 'Connecting…' : 'Save & connect customer bot'}
             </button>
           </section>
 
@@ -350,9 +350,9 @@ export default function ProviderBotsDrawer({
               type="button"
               disabled={Boolean(busy) || !opsToken.trim()}
               onClick={() => void saveOpsBot()}
-              className="mt-3 rounded-full bg-[#1C1917] px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+              className="mt-3 rounded-lg bg-[#1C1917] px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
             >
-              {busy === 'ops_bot' ? 'Connecting…' : 'Save & Connect Ops Bot'}
+              {busy === 'ops_bot' ? 'Connecting…' : 'Save & connect ops bot'}
             </button>
           </section>
 
@@ -383,36 +383,36 @@ export default function ProviderBotsDrawer({
                 placeholder={passcodeReady ? 'Enter new passcode to reset (4-16)' : 'Initial passcode (4-16)'}
                 className="min-w-44 flex-1 rounded-xl border border-stone-300 p-2.5 text-xs"
               />
-              <button
-                type="button"
-                disabled={Boolean(busy) || ownerPasscode.trim().length < 4}
-                onClick={() => void saveOwnerPasscode()}
-                className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
-              >
-                {passcodeReady ? 'Reset Passcode' : 'Set Initial Passcode'}
-              </button>
-            </div>
-
-            <div className="mt-3 flex flex-wrap gap-2">
-              <button
-                type="button"
-                disabled={Boolean(busy) || !opsConfigured || !passcodeReady}
-                onClick={() => void generateOwnerLink()}
-                className="rounded-full bg-blue-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
-              >
-                {ownerLinked ? 'Generate New Owner Link' : 'Connect Owner Telegram'}
-              </button>
-              {ownerLinked && (
                 <button
                   type="button"
-                  disabled={Boolean(busy)}
-                  onClick={() => void unlinkOwner()}
-                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-50"
+                  disabled={Boolean(busy) || ownerPasscode.trim().length < 4}
+                  onClick={() => void saveOwnerPasscode()}
+                  className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
                 >
-                  <Unlink size={12} /> Disconnect Owner
+                  {passcodeReady ? 'Reset passcode' : 'Set initial passcode'}
                 </button>
-              )}
-            </div>
+              </div>
+
+              <div className="mt-3 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={Boolean(busy) || !opsConfigured || !passcodeReady}
+                  onClick={() => void generateOwnerLink()}
+                  className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
+                >
+                  {ownerLinked ? 'Generate new owner link' : 'Connect owner Telegram'}
+                </button>
+                {ownerLinked && (
+                  <button
+                    type="button"
+                    disabled={Boolean(busy)}
+                    onClick={() => void unlinkOwner()}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800 hover:bg-rose-50"
+                  >
+                    <Unlink size={12} /> Disconnect owner
+                  </button>
+                )}
+              </div>
 
             {ownerLinkUrl && (
               <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs">
@@ -422,16 +422,16 @@ export default function ProviderBotsDrawer({
                   <button
                     type="button"
                     onClick={() => copyText('ownerLink', ownerLinkUrl)}
-                    className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-semibold text-stone-800 shadow-sm"
+                    className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-3 py-1 font-medium text-stone-800"
                   >
                     {copiedKey === 'ownerLink' ? <Check size={12} /> : <Copy size={12} />}
-                    {copiedKey === 'ownerLink' ? 'Copied!' : 'Copy Link'}
+                    {copiedKey === 'ownerLink' ? 'Copied' : 'Copy link'}
                   </button>
                   <a
                     href={ownerLinkUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3 py-1 font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded-md bg-emerald-700 px-3 py-1 font-medium text-white"
                   >
                     Open Telegram <ExternalLink size={11} />
                   </a>
@@ -507,16 +507,16 @@ export default function ProviderBotsDrawer({
                 type="button"
                 disabled={Boolean(busy) || !waPhoneNumberId.trim() || !waAccessToken.trim()}
                 onClick={() => void saveWhatsAppCloud()}
-                className="rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-40"
+                className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white disabled:opacity-40"
               >
-                {busy === 'whatsapp_cloud' ? 'Verifying…' : 'Verify & Save WhatsApp'}
+                {busy === 'whatsapp_cloud' ? 'Verifying…' : 'Verify & save WhatsApp'}
               </button>
               {waConfigured && (
                 <button
                   type="button"
                   disabled={Boolean(busy)}
                   onClick={() => void disconnectWhatsAppCloud()}
-                  className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-xs font-medium text-rose-800 hover:bg-rose-50"
                 >
                   <Unlink size={12} /> Disconnect
                 </button>
@@ -525,16 +525,16 @@ export default function ProviderBotsDrawer({
           </section>
 
           {/* 4. Launch Handoff Summary */}
-          <section className="rounded-2xl bg-white p-4 shadow-sm">
+          <section className="rounded-xl border border-stone-200 bg-white p-4">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-base font-bold">4. Launch Handoff Summary</h3>
+              <h3 className="text-base font-semibold">4. Launch handoff summary</h3>
               <button
                 type="button"
                 onClick={() => copyText('handoff', handoffSummary)}
-                className="inline-flex items-center gap-1 rounded-full bg-[#1C1917] px-3 py-1.5 text-xs font-bold text-white"
+                className="inline-flex items-center gap-1 rounded-lg bg-[#1C1917] px-3 py-1.5 text-xs font-medium text-white"
               >
                 {copiedKey === 'handoff' ? <Check size={12} /> : <Copy size={12} />}
-                {copiedKey === 'handoff' ? 'Copied!' : 'Copy All'}
+                {copiedKey === 'handoff' ? 'Copied' : 'Copy all'}
               </button>
             </div>
             <pre className="mt-2 whitespace-pre-wrap break-all rounded-xl bg-stone-50 p-3 font-mono text-[11px] leading-5 text-stone-700">

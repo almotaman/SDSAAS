@@ -10,7 +10,6 @@ import {
   Heart,
   LoaderCircle,
   ShieldCheck,
-  Sparkles,
   Upload,
 } from 'lucide-react';
 import { adminFetch, createAdminJwt } from '@/lib/adminClient';
@@ -439,18 +438,18 @@ export default function AdminBillingV2({
     payments.find((p) => p.status === 'pending_review' || p.status === 'processing');
 
   return (
-    <section className="space-y-6 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm sm:p-7">
+    <section className="space-y-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-stone-500">
+          <p className="text-xs font-medium text-stone-500">
             Subscription &amp; Add-ons
           </p>
-          <h2 className="mt-1 font-display text-3xl font-bold text-stone-950">
-            Manage Your Zahya Plan
+          <h2 className="mt-1 font-display text-3xl font-medium text-stone-950">
+            Manage your Zahya plan
           </h2>
           <p className="mt-1 text-sm text-stone-600">
             Pick your main subscription (Monthly or Yearly) and optionally toggle on the{' '}
-            <strong>Wedding Marketplace Add-on</strong>.
+            <strong className="font-semibold">Wedding Marketplace Add-on</strong>.
           </p>
         </div>
       </header>
@@ -458,7 +457,7 @@ export default function AdminBillingV2({
       {/* Live Status Cards (Base Plan + Wedding Add-On) */}
       <div className="grid gap-3 sm:grid-cols-2">
         <div
-          className={`rounded-2xl border p-4 ${
+          className={`rounded-xl border p-4 ${
             access.isPendingReview
               ? 'border-amber-200 bg-amber-50/70'
               : access.isExpired
@@ -466,44 +465,44 @@ export default function AdminBillingV2({
                 : 'border-emerald-200 bg-emerald-50/60'
           }`}
         >
-          <p className="text-[11px] font-bold uppercase tracking-wider text-stone-600">
-            Main Store Subscription
+          <p className="text-xs font-medium text-stone-600">
+            Main store subscription
           </p>
-          <p className="mt-1 text-base font-extrabold text-stone-950">
+          <p className="mt-1 text-base font-semibold tabular-nums text-stone-950">
             {access.isPendingReview
-              ? '⏳ Payment Under Review'
+              ? 'Payment under review'
               : access.isExpired
-                ? '⚠️ Subscription Expired'
+                ? 'Subscription expired'
                 : provider.subscriptionStatus === 'active'
-                  ? `✅ Active (${Number.isFinite(access.daysRemaining) ? `${access.daysRemaining} days left` : 'Active'})`
-                  : `🎁 Free Trial (${Number.isFinite(access.daysRemaining) ? `${access.daysRemaining} days left` : 'Active'})`}
+                  ? `Active (${Number.isFinite(access.daysRemaining) ? `${access.daysRemaining} days left` : 'Active'})`
+                  : `Free trial (${Number.isFinite(access.daysRemaining) ? `${access.daysRemaining} days left` : 'Active'})`}
           </p>
           {provider.currentPeriodEnd && (
-            <p className="mt-0.5 text-xs text-stone-600">
+            <p className="mt-0.5 text-xs tabular-nums text-stone-600">
               Renews / expires: {new Date(provider.currentPeriodEnd).toLocaleDateString('en')}
             </p>
           )}
         </div>
 
         <div
-          className={`rounded-2xl border p-4 ${
+          className={`rounded-xl border p-4 ${
             weddingActive
-              ? 'border-rose-200 bg-rose-50/70'
+              ? 'border-rose-200 bg-rose-50/60'
               : provider.weddingPlanStatus === 'pending_review'
                 ? 'border-amber-200 bg-amber-50/70'
                 : 'border-stone-200 bg-stone-50/70'
           }`}
         >
-          <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-rose-800">
-            <Heart size={12} className="fill-rose-600 text-rose-600" />
+          <p className="flex items-center gap-1.5 text-xs font-medium text-[#8b1e2b]">
+            <Heart size={12} strokeWidth={1.5} className="text-[#8b1e2b]" />
             Wedding Marketplace Add-On (wedding.zahya.tech)
           </p>
-          <p className="mt-1 text-base font-extrabold text-stone-950">
+          <p className="mt-1 text-base font-semibold tabular-nums text-stone-950">
             {weddingActive
-              ? `💍 Active until ${provider.weddingPlanExpiresAt ? new Date(provider.weddingPlanExpiresAt).toLocaleDateString('en') : 'Active'}`
+              ? `Active until ${provider.weddingPlanExpiresAt ? new Date(provider.weddingPlanExpiresAt).toLocaleDateString('en') : 'Active'}`
               : provider.weddingPlanStatus === 'pending_review'
-                ? '⏳ Add-on Receipt Pending Review'
-                : 'Not Added Yet'}
+                ? 'Add-on receipt pending review'
+                : 'Not added yet'}
           </p>
           <p className="mt-0.5 text-xs text-stone-600">
             {weddingActive
@@ -515,22 +514,22 @@ export default function AdminBillingV2({
 
       {/* Step 1: Base Plan Selector */}
       <div className="space-y-3">
-        <p className="text-xs font-extrabold uppercase tracking-wider text-stone-700">
-          Step 1 · Choose Base Subscription Plan
+        <p className="text-xs font-semibold text-stone-700">
+          Step 1 · Choose base subscription plan
         </p>
         <div className={`grid gap-3 ${canAddonOnly ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
           <button
             type="button"
             onClick={() => handleSelectBase('monthly')}
             aria-pressed={baseSelection === 'monthly'}
-            className={`rounded-2xl border p-4 text-left transition ${
+            className={`rounded-xl border p-4 text-left transition-colors duration-150 ${
               baseSelection === 'monthly'
-                ? 'border-ink bg-stone-100 ring-2 ring-ink'
+                ? 'border-ink bg-stone-100 ring-1 ring-ink'
                 : 'border-stone-200 hover:border-stone-400'
             }`}
           >
-            <span className="block text-sm font-extrabold text-stone-950">Monthly Plan</span>
-            <span className="mt-1 block text-lg font-black text-stone-900">{monthlyLabel}</span>
+            <span className="block text-sm font-semibold text-stone-950">Monthly plan</span>
+            <span className="mt-1 block text-lg font-semibold tabular-nums text-stone-900">{monthlyLabel}</span>
             <span className="mt-0.5 block text-xs text-stone-500">30 days store access</span>
           </button>
 
@@ -538,19 +537,19 @@ export default function AdminBillingV2({
             type="button"
             onClick={() => handleSelectBase('yearly')}
             aria-pressed={baseSelection === 'yearly'}
-            className={`relative rounded-2xl border p-4 text-left transition ${
+            className={`relative rounded-xl border p-4 text-left transition-colors duration-150 ${
               baseSelection === 'yearly'
-                ? 'border-ink bg-stone-100 ring-2 ring-ink'
+                ? 'border-ink bg-stone-100 ring-1 ring-ink'
                 : 'border-stone-200 hover:border-stone-400'
             }`}
           >
             {settings?.annualBadgeText && (
-              <span className="mb-1 inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-900">
+              <span className="mb-1 inline-block rounded-md bg-emerald-100 px-2 py-0.5 text-[11px] font-medium text-emerald-900">
                 {settings.annualBadgeText}
               </span>
             )}
-            <span className="block text-sm font-extrabold text-stone-950">Yearly Plan</span>
-            <span className="mt-1 block text-lg font-black text-stone-900">{annualLabel}</span>
+            <span className="block text-sm font-semibold text-stone-950">Yearly plan</span>
+            <span className="mt-1 block text-lg font-semibold tabular-nums text-stone-900">{annualLabel}</span>
             <span className="mt-0.5 block text-xs text-stone-500">365 days store access</span>
           </button>
 
@@ -559,14 +558,14 @@ export default function AdminBillingV2({
               type="button"
               onClick={() => handleSelectBase('none')}
               aria-pressed={baseSelection === 'none'}
-              className={`rounded-2xl border p-4 text-left transition ${
+              className={`rounded-xl border p-4 text-left transition-colors duration-150 ${
                 baseSelection === 'none'
-                  ? 'border-rose-700 bg-rose-50 ring-2 ring-rose-700'
+                  ? 'border-[#8b1e2b] bg-rose-50/70 ring-1 ring-[#8b1e2b]'
                   : 'border-stone-200 hover:border-stone-400'
               }`}
             >
-              <span className="block text-sm font-extrabold text-stone-950">Keep Current Plan</span>
-              <span className="mt-1 block text-sm font-bold text-rose-800">Add-on Only</span>
+              <span className="block text-sm font-semibold text-stone-950">Keep current plan</span>
+              <span className="mt-1 block text-sm font-semibold text-[#8b1e2b]">Add-on only</span>
               <span className="mt-0.5 block text-xs text-stone-500">
                 Your store is already active — pay only for Wedding Add-on
               </span>
@@ -577,9 +576,9 @@ export default function AdminBillingV2({
 
       {/* Step 2: Optional Wedding Marketplace Add-On */}
       <div
-        className={`rounded-3xl border p-5 space-y-4 transition ${
+        className={`rounded-2xl border p-5 space-y-4 transition-colors duration-150 ${
           includeWeddingAddon
-            ? 'border-rose-400 bg-rose-50/70 ring-1 ring-rose-300'
+            ? 'border-[#8b1e2b]/60 bg-rose-50/50'
             : 'border-stone-200 bg-stone-50/60'
         }`}
       >
@@ -589,19 +588,19 @@ export default function AdminBillingV2({
               type="checkbox"
               checked={includeWeddingAddon}
               onChange={handleToggleWeddingAddon}
-              className="mt-1 h-5 w-5 rounded accent-rose-700"
+              className="mt-1 h-4 w-4 rounded accent-[#8b1e2b]"
             />
             <div>
-              <p className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-rose-800">
-                <Sparkles size={13} />
-                Step 2 · Optional Add-On (+ {weddingAddonLabel})
+              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#8b1e2b]">
+                <Heart size={13} strokeWidth={1.5} />
+                Step 2 · Optional add-on (+ {weddingAddonLabel})
               </p>
-              <h3 className="mt-0.5 font-display text-xl font-bold text-stone-950">
-                Add Wedding Marketplace Listing (wedding.zahya.tech)
+              <h3 className="mt-0.5 font-display text-xl font-medium text-stone-950">
+                Add Wedding Marketplace listing (wedding.zahya.tech)
               </h3>
               <p className="mt-1 text-xs leading-5 text-stone-600">
-                Include your studio in Zahya Weddings so brides &amp; grooms discover you, book packages,
-                and share direct Groom Payment Links. Toggle off anytime if you only want your main plan.
+                Include your studio in Zahya Weddings so couples discover you, book packages,
+                and share direct Groom Payment Links. Toggle off anytime to pay only for your main plan.
               </p>
             </div>
           </label>
@@ -610,20 +609,20 @@ export default function AdminBillingV2({
             type="button"
             onClick={handleToggleWeddingAddon}
             aria-pressed={includeWeddingAddon}
-            className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold transition ${
+            className={`shrink-0 rounded-lg px-4 py-2 text-xs font-medium transition-colors duration-150 ${
               includeWeddingAddon
-                ? 'bg-rose-700 text-white hover:bg-rose-800'
-                : 'border border-rose-300 bg-white text-rose-900 hover:bg-rose-50'
+                ? 'bg-[#8b1e2b] text-white hover:bg-[#721722]'
+                : 'border border-rose-300 bg-white text-[#8b1e2b] hover:bg-rose-50'
             }`}
           >
-            {includeWeddingAddon ? '✓ Added — Click to Remove' : `+ Add Wedding (${weddingAddonLabel})`}
+            {includeWeddingAddon ? 'Added — click to remove' : `Add wedding (+${weddingAddonLabel})`}
           </button>
         </div>
 
         {(weddingActive || includeWeddingAddon) && (
           <div className="border-t border-rose-200/70 pt-3">
-            <p className="text-xs font-bold text-stone-800">
-              أقسام الزفاف التي تظهر بها خدماتك / Wedding Categories ({savingTags ? 'Saving…' : weddingTags.length}):
+            <p className="text-xs font-medium text-stone-800 tabular-nums">
+              أقسام الزفاف التي تظهر بها خدماتك / Wedding Categories ({savingTags ? 'Saving…' : weddingTags.length})
             </p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {WEDDING_STAGES.filter((s) => s.key !== 'invites').map((st) => {
@@ -634,36 +633,36 @@ export default function AdminBillingV2({
                     type="button"
                     disabled={savingTags}
                     onClick={() => void toggleWeddingStageTag(st.key)}
-                    className={`rounded-full px-3 py-1 text-xs font-bold transition ${
+                    className={`rounded-lg px-3 py-1 text-xs font-medium transition-colors duration-150 ${
                       active
                         ? 'bg-[#271d1a] text-white'
                         : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                     }`}
                   >
-                    {st.emoji} {st.labelAr}
+                    {st.labelAr}
                   </button>
                 );
               })}
             </div>
-            {tagMsg && <p className="mt-2 text-xs font-semibold text-emerald-800">{tagMsg}</p>}
+            {tagMsg && <p className="mt-2 text-xs font-medium text-emerald-800">{tagMsg}</p>}
           </div>
         )}
       </div>
 
       {/* Step 3: Transfer Details + Upload New Receipt */}
-      <div className="space-y-4 rounded-3xl border border-stone-200 bg-stone-50 p-5">
+      <div className="space-y-4 rounded-2xl border border-stone-200 bg-stone-50 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 pb-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-wider text-stone-500">
-              Step 3 · Transfer &amp; Upload Receipt
+            <p className="text-xs font-medium text-stone-500">
+              Step 3 · Transfer &amp; upload receipt
             </p>
-            <p className="mt-0.5 text-base font-extrabold text-stone-950">
+            <p className="mt-0.5 text-base font-semibold text-stone-950">
               {selectedPlan ? formatSubscriptionPlanLabel(selectedPlan) : 'Select a plan above'}
             </p>
           </div>
-          <div className="text-right">
-            <p className="text-[11px] font-bold uppercase text-stone-500">Amount Due</p>
-            <p className="font-display text-2xl font-black text-stone-950">{computedTotalLabel}</p>
+          <div className="text-end">
+            <p className="text-xs font-medium text-stone-500">Amount due</p>
+            <p className="font-display text-2xl font-semibold tabular-nums text-stone-950">{computedTotalLabel}</p>
           </div>
         </div>
 
@@ -677,18 +676,18 @@ export default function AdminBillingV2({
             .map((item) => (
               <div
                 key={item.id}
-                className="flex items-center justify-between gap-2 rounded-2xl border border-stone-200 bg-white px-3 py-2.5"
+                className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white px-3 py-2.5"
               >
                 <div className="min-w-0">
-                  <p className="font-bold text-stone-500">{item.label}</p>
-                  <p className="truncate font-mono text-xs font-extrabold text-stone-900">
+                  <p className="font-medium text-stone-500">{item.label}</p>
+                  <p className="truncate font-mono text-xs font-semibold tabular-nums text-stone-900">
                     {item.value}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => copyPaymentValue(item.id, item.value || '')}
-                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-stone-100 px-2.5 py-1 font-bold text-stone-800 hover:bg-stone-200"
+                  className="inline-flex shrink-0 items-center gap-1 rounded-md bg-stone-100 px-2.5 py-1 font-medium text-stone-800 hover:bg-stone-200"
                 >
                   {copiedHandle === item.id ? <Check size={11} className="text-emerald-600" /> : <Copy size={11} />}
                   {copiedHandle === item.id ? 'Copied' : 'Copy'}
@@ -766,12 +765,12 @@ export default function AdminBillingV2({
             type="button"
             onClick={() => void submitReceipt()}
             disabled={busy || !file || !selectedPlan}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-6 py-3 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-45"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[10px] bg-ink px-6 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-stone-800 disabled:opacity-45"
           >
-            {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Upload size={18} />}
+            {busy ? <LoaderCircle className="animate-spin" size={18} /> : <Upload size={17} strokeWidth={1.5} />}
             {busy
               ? 'Submitting receipt…'
-              : `Upload & Submit for ${selectedPlan ? formatSubscriptionPlanLabel(selectedPlan) : 'Plan'}`}
+              : `Upload & submit for ${selectedPlan ? formatSubscriptionPlanLabel(selectedPlan) : 'plan'}`}
           </button>
         </div>
       </div>
@@ -779,8 +778,8 @@ export default function AdminBillingV2({
       {/* Live Current Submission / Recent Receipt History */}
       {(pendingOrActiveSubmission || payments.length > 0) && (
         <div className="space-y-3 border-t border-stone-200 pt-5">
-          <h3 className="text-sm font-extrabold uppercase tracking-wider text-stone-700">
-            Receipt Verification History
+          <h3 className="text-sm font-semibold text-stone-700">
+            Receipt verification history
           </h3>
           <div className="space-y-2.5">
             {payments.slice(0, 6).map((payment) => {
@@ -789,17 +788,17 @@ export default function AdminBillingV2({
               return (
                 <div
                   key={payment.$id}
-                  className={`rounded-2xl border p-4 text-sm ${badge.className}`}
+                  className={`rounded-xl border p-4 text-sm ${badge.className}`}
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5">
-                      <Icon size={18} className="mt-0.5 shrink-0" aria-hidden="true" />
+                      <Icon size={17} className="mt-0.5 shrink-0" aria-hidden="true" />
                       <div>
-                        <p className="font-bold">{badge.label}</p>
+                        <p className="font-semibold">{badge.label}</p>
                         <p className="mt-0.5 text-xs opacity-90">{badge.detail}</p>
                       </div>
                     </div>
-                    <span className="shrink-0 rounded-full bg-white/80 px-3 py-1 text-xs font-bold text-stone-800">
+                    <span className="shrink-0 rounded-md bg-white/80 px-2.5 py-1 text-xs font-medium tabular-nums text-stone-800">
                       {formatSubscriptionPlanLabel(payment.plan)} ·{' '}
                       {new Date(payment.submittedAt).toLocaleDateString('en')}
                     </span>

@@ -43,12 +43,12 @@ export default function AdminTelegramBotSettings({
   }
 
   return (
-    <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
+    <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="font-display text-2xl">AI Deposit Verification</h3>
         <div className="flex flex-wrap items-center gap-2">
           {(provider as Provider & { hasWhatsAppConnected?: boolean }).hasWhatsAppConnected && (
-            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-semibold text-emerald-900">
+            <span className="rounded-md bg-emerald-100 px-2.5 py-1 text-xs font-medium text-emerald-900">
               WhatsApp Bot: {provider.whatsappDisplayNumber || 'Connected'}
             </span>
           )}

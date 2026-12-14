@@ -294,17 +294,17 @@ export default function SuperadminDashboardV2() {
     <main className="min-h-screen bg-[#f5f2ee] p-4 text-stone-900 sm:p-8">
       <div className="mx-auto max-w-7xl space-y-5">
         {/* Top Command Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-5">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-stone-500">Zahya Control Center</p>
+            <p className="text-xs font-medium text-stone-500">Zahya Control Center</p>
             <div className="mt-1 flex flex-wrap items-center gap-2.5">
-              <h1 className="font-display text-3xl font-bold">Superadmin</h1>
+              <h1 className="font-display text-3xl font-medium">Superadmin</h1>
               {sessionInfo && (
                 <span
-                  className={`rounded-full px-3 py-1 text-xs font-bold ${
+                  className={`rounded-md px-2.5 py-1 text-xs font-medium ${
                     sessionInfo.role === 'owner'
                       ? 'bg-[#1C1917] text-white'
-                      : 'bg-blue-100 text-blue-900'
+                      : 'bg-blue-50 text-blue-900 border border-blue-200/70'
                   }`}
                 >
                   {sessionInfo.role === 'owner' ? 'Platform Owner' : 'Onboarding Staff'}
@@ -314,65 +314,65 @@ export default function SuperadminDashboardV2() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <span className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800">
-              Live Sync · {updated ? updated.toLocaleTimeString() : 'Connecting…'}
+            <span className="rounded-md border border-emerald-200/70 bg-emerald-50 px-3 py-1.5 text-xs font-medium tabular-nums text-emerald-800">
+              Live sync · {updated ? updated.toLocaleTimeString() : 'Connecting…'}
             </span>
             <button
               type="button"
               onClick={() => void refresh()}
-              className="inline-flex items-center gap-2 rounded-full bg-[#1C1917] px-4 py-2 text-xs font-bold text-white hover:bg-[#292524]"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#1C1917] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#292524]"
             >
-              <RefreshCw size={14} /> Refresh
+              <RefreshCw size={14} strokeWidth={1.5} /> Refresh
             </button>
             <button
               type="button"
               onClick={() => void logout()}
-              className="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold hover:bg-stone-50"
+              className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium hover:bg-stone-50"
             >
-              <LogOut size={14} /> Sign Out
+              <LogOut size={14} strokeWidth={1.5} /> Sign out
             </button>
           </div>
         </header>
 
         {/* KPI Overview Grid */}
-        <section className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6">
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold text-stone-500">Total Stores</p>
-            <strong className="mt-1 block text-3xl">{rows.length}</strong>
+        <section className="grid gap-3 grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 tabular-nums">
+          <div className="rounded-xl border border-stone-200 bg-white p-4">
+            <p className="text-xs font-medium text-stone-500">Total stores</p>
+            <strong className="mt-1 block text-3xl font-semibold">{rows.length}</strong>
           </div>
-          <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold text-emerald-700">Active Paid</p>
-            <strong className="mt-1 block text-3xl text-emerald-900">
+          <div className="rounded-xl border border-emerald-200/80 bg-white p-4">
+            <p className="text-xs font-medium text-emerald-700">Active paid</p>
+            <strong className="mt-1 block text-3xl font-semibold text-emerald-900">
               {rows.filter((p) => p.subscriptionStatus === 'active').length}
             </strong>
           </div>
-          <div className="rounded-2xl border border-blue-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold text-blue-700">Free Trials</p>
-            <strong className="mt-1 block text-3xl text-blue-900">
+          <div className="rounded-xl border border-blue-200/80 bg-white p-4">
+            <p className="text-xs font-medium text-blue-700">Free trials</p>
+            <strong className="mt-1 block text-3xl font-semibold text-blue-900">
               {rows.filter((p) => p.subscriptionStatus === 'trialing').length}
             </strong>
           </div>
-          <div className="rounded-2xl border border-rose-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold text-rose-700">💍 Wedding Listed</p>
-            <strong className="mt-1 block text-3xl text-rose-900">
+          <div className="rounded-xl border border-rose-200/80 bg-white p-4">
+            <p className="text-xs font-medium text-[#8b1e2b]">Wedding listed</p>
+            <strong className="mt-1 block text-3xl font-semibold text-[#8b1e2b]">
               {states.filter((s) => s.weddingActive).length}
             </strong>
           </div>
           <button
             type="button"
             onClick={() => setTab('receipts')}
-            className={`rounded-2xl border p-4 text-left shadow-sm transition ${
+            className={`rounded-xl border p-4 text-start transition-colors duration-150 ${
               pendingRenewalCount > 0
-                ? 'border-amber-400 bg-amber-50 hover:bg-amber-100'
+                ? 'border-amber-300 bg-amber-50/70 hover:bg-amber-50'
                 : 'border-stone-200 bg-white hover:bg-stone-50'
             }`}
           >
-            <p className="text-xs font-bold text-amber-900">Needs Receipt Review</p>
-            <strong className="mt-1 block text-3xl text-amber-950">{pendingRenewalCount}</strong>
+            <p className="text-xs font-medium text-amber-900">Needs receipt review</p>
+            <strong className="mt-1 block text-3xl font-semibold text-amber-950">{pendingRenewalCount}</strong>
           </button>
-          <div className="rounded-2xl border border-stone-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold text-stone-500">Expired</p>
-            <strong className="mt-1 block text-3xl text-rose-800">
+          <div className="rounded-xl border border-stone-200 bg-white p-4">
+            <p className="text-xs font-medium text-stone-500">Expired</p>
+            <strong className="mt-1 block text-3xl font-semibold text-rose-800">
               {states.filter(({ access }) => access.isExpired).length}
             </strong>
           </div>
@@ -398,7 +398,7 @@ export default function SuperadminDashboardV2() {
           >
             <Receipt size={15} /> Receipt Review Queue
             {pendingRenewalCount > 0 && (
-              <span className="rounded-full bg-amber-400 px-2 py-0.5 text-[10px] font-black text-stone-950">
+              <span className="rounded-md bg-amber-300 px-2 py-0.5 text-[11px] font-semibold tabular-nums text-stone-950">
                 {pendingRenewalCount}
               </span>
             )}
@@ -454,10 +454,10 @@ export default function SuperadminDashboardV2() {
                 {(
                   [
                     ['all', 'All'],
-                    ['needs_review', 'Needs Review'],
+                    ['needs_review', 'Needs review'],
                     ['active', 'Active'],
                     ['trial', 'Trial'],
-                    ['wedding', '💍 Wedding'],
+                    ['wedding', 'Wedding'],
                     ['expired', 'Expired'],
                   ] as [Filter, string][]
                 ).map(([value, label]) => (
@@ -465,7 +465,7 @@ export default function SuperadminDashboardV2() {
                     key={value}
                     type="button"
                     onClick={() => setFilter(value)}
-                    className={`rounded-full px-3.5 py-2 text-xs font-bold transition ${
+                    className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors duration-150 ${
                       filter === value
                         ? 'bg-[#1C1917] text-white'
                         : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
@@ -506,23 +506,23 @@ export default function SuperadminDashboardV2() {
                 return (
                   <article
                     key={provider.$id}
-                    className="rounded-3xl border border-stone-200 bg-white p-5 shadow-sm"
+                    className="rounded-2xl border border-stone-200 bg-white p-5"
                   >
                     <div className="grid gap-5 lg:grid-cols-[1.05fr_1.1fr_.95fr]">
                       {/* Column 1: Business & Plans Status */}
                       <section className="space-y-2">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-xl font-bold text-stone-950">{provider.name}</h2>
-                          <span className={`rounded-full px-3 py-0.5 text-xs font-bold ${statusStyle}`}>
+                          <span className={`rounded-md px-2.5 py-0.5 text-xs font-medium ${statusStyle}`}>
                             {STATUS_LABEL[status] || status}
                           </span>
                           {weddingActive ? (
-                            <span className="rounded-full bg-rose-100 px-3 py-0.5 text-xs font-bold text-rose-900">
-                              💍 Wedding Add-on Active
+                            <span className="rounded-md bg-rose-50 px-2.5 py-0.5 text-xs font-medium text-[#8b1e2b]">
+                              Wedding add-on active
                             </span>
                           ) : provider.weddingPlanStatus === 'pending_review' ? (
-                            <span className="rounded-full bg-amber-100 px-3 py-0.5 text-xs font-bold text-amber-900">
-                              ⏳ Wedding Review
+                            <span className="rounded-md bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-900">
+                              Wedding review
                             </span>
                           ) : null}
                         </div>
@@ -530,32 +530,32 @@ export default function SuperadminDashboardV2() {
                         <p className="text-xs text-stone-600">
                           /{provider.slug} · {provider.ownerEmail || 'Owner email unavailable'}
                         </p>
-                        <p className="text-xs text-stone-600">
+                        <p className="text-xs tabular-nums text-stone-600">
                           WhatsApp: {provider.whatsappNumber || 'Not set'}
                         </p>
 
-                        <div className="flex flex-wrap gap-3 pt-1 text-xs text-stone-700">
+                        <div className="flex flex-wrap gap-3 pt-1 text-xs tabular-nums text-stone-700">
                           <span className="inline-flex items-center gap-1">
-                            <CalendarClock size={14} /> Base ends {dateLabel(expiry)}
+                            <CalendarClock size={14} strokeWidth={1.5} /> Base ends {dateLabel(expiry)}
                           </span>
                           <span className="inline-flex items-center gap-1">
-                            <Clock3 size={14} />{' '}
+                            <Clock3 size={14} strokeWidth={1.5} />{' '}
                             {access.daysRemaining === Infinity
                               ? 'No expiry'
                               : `${access.daysRemaining}d left`}
                           </span>
                         </div>
                         {weddingActive && (
-                          <p className="text-xs font-semibold text-rose-800">
-                            💍 Listed on wedding.zahya.tech until {dateLabel(provider.weddingPlanExpiresAt)}
+                          <p className="text-xs font-medium tabular-nums text-[#8b1e2b]">
+                            Listed on wedding.zahya.tech until {dateLabel(provider.weddingPlanExpiresAt)}
                           </p>
                         )}
                       </section>
 
                       {/* Column 2: Latest Receipt Status Inline */}
-                      <section className="rounded-2xl border border-stone-200 bg-stone-50/70 p-4">
-                        <p className="text-[11px] font-bold uppercase tracking-wider text-stone-500">
-                          Latest Payment Receipt
+                      <section className="rounded-xl border border-stone-200 bg-stone-50/70 p-4">
+                        <p className="text-xs font-medium text-stone-500">
+                          Latest payment receipt
                         </p>
                         {!latestPayment ? (
                           <p className="mt-2 text-xs text-stone-500">
@@ -656,15 +656,15 @@ export default function SuperadminDashboardV2() {
                       {/* Column 3: Manual Plan & Add-On Controls */}
                       <section className="space-y-3">
                         <div>
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">
-                            Base Plan Controls
+                          <p className="text-xs font-medium text-stone-500">
+                            Base plan controls
                           </p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             <button
                               type="button"
                               disabled={Boolean(busy)}
                               onClick={() => void act(provider, 'monthly', 'Monthly plan activated')}
-                              className="rounded-full bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                             >
                               +30d Monthly
                             </button>
@@ -672,7 +672,7 @@ export default function SuperadminDashboardV2() {
                               type="button"
                               disabled={Boolean(busy)}
                               onClick={() => void act(provider, 'yearly', 'Yearly plan activated')}
-                              className="rounded-full bg-emerald-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              className="rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                             >
                               +365d Yearly
                             </button>
@@ -680,7 +680,7 @@ export default function SuperadminDashboardV2() {
                               type="button"
                               disabled={Boolean(busy)}
                               onClick={() => void act(provider, 'trial', '7-day trial added')}
-                              className="rounded-full border border-blue-300 px-3 py-1.5 text-xs font-bold text-blue-900 disabled:opacity-50"
+                              className="rounded-lg border border-blue-300 px-3 py-1.5 text-xs font-medium text-blue-900 disabled:opacity-50"
                             >
                               +7d Trial
                             </button>
@@ -688,7 +688,7 @@ export default function SuperadminDashboardV2() {
                               type="button"
                               disabled={Boolean(busy)}
                               onClick={() => void act(provider, 'expire', 'Marked expired')}
-                              className="rounded-full border border-rose-300 px-3 py-1.5 text-xs font-bold text-rose-900 disabled:opacity-50"
+                              className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-medium text-rose-900 disabled:opacity-50"
                             >
                               Expire
                             </button>
@@ -696,26 +696,26 @@ export default function SuperadminDashboardV2() {
                         </div>
 
                         <div>
-                          <p className="text-[11px] font-bold uppercase tracking-wide text-rose-800">
-                            Wedding Add-On (wedding.zahya.tech)
+                          <p className="text-xs font-medium text-[#8b1e2b]">
+                            Wedding add-on (wedding.zahya.tech)
                           </p>
                           <div className="mt-1.5 flex flex-wrap gap-1.5">
                             <button
                               type="button"
                               disabled={Boolean(busy)}
                               onClick={() => void act(provider, 'wedding_activate', 'Wedding Add-on activated (+30d)')}
-                              className="rounded-full bg-rose-700 px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                              className="rounded-lg bg-[#8b1e2b] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                             >
-                              💍 Activate Wedding Add-on
+                              Activate wedding add-on
                             </button>
                             {weddingActive && (
                               <button
                                 type="button"
                                 disabled={Boolean(busy)}
                                 onClick={() => void act(provider, 'wedding_expire', 'Wedding Add-on removed')}
-                                className="rounded-full border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800 disabled:opacity-50"
+                                className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-[#8b1e2b] disabled:opacity-50"
                               >
-                                Remove Add-on
+                                Remove add-on
                               </button>
                             )}
                           </div>
@@ -725,9 +725,9 @@ export default function SuperadminDashboardV2() {
                           <button
                             type="button"
                             onClick={() => openWhatsApp(provider)}
-                            className="inline-flex items-center gap-1.5 rounded-full bg-[#128C7E] px-3 py-1.5 text-xs font-bold text-white hover:bg-[#0f766e]"
+                            className="inline-flex items-center gap-1.5 rounded-lg bg-[#128C7E] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#0f766e]"
                           >
-                            <MessageCircle size={13} /> WhatsApp
+                            <MessageCircle size={13} strokeWidth={1.5} /> WhatsApp
                           </button>
                           <button
                             type="button"
@@ -780,19 +780,19 @@ export default function SuperadminDashboardV2() {
           onClick={() => setWhatsAppProvider(null)}
         >
           <section
-            className="w-full max-w-xl space-y-4 rounded-3xl bg-white p-5 shadow-2xl"
+            className="w-full max-w-xl space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-[0_20px_50px_rgba(33,28,26,0.16)]"
             onClick={(event) => event.stopPropagation()}
           >
             <header className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-wide text-stone-500">Auto-Fill WhatsApp</p>
-                <h2 className="mt-1 text-xl font-bold">{whatsAppProvider.name}</h2>
+                <p className="eyebrow">Auto-fill WhatsApp</p>
+                <h2 className="mt-1 text-xl font-semibold">{whatsAppProvider.name}</h2>
               </div>
               <button
                 type="button"
                 aria-label="Close WhatsApp message"
                 onClick={() => setWhatsAppProvider(null)}
-                className="rounded-full p-2 hover:bg-stone-100"
+                className="rounded-lg p-2 hover:bg-stone-100"
               >
                 <X size={20} />
               </button>

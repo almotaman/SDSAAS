@@ -52,8 +52,8 @@ export default function StaffRedeem({ providerId, token }: { providerId: string;
   if (!allowed) return null;
   return (
     <div className="mt-5">
-      <button disabled={busy} onClick={() => void redeem()} className="w-full rounded-full bg-[#1C1917] px-5 py-3 font-semibold text-white disabled:opacity-50">
-        {busy ? 'Checking in…' : 'Staff Action: Redeem & Check In Client'}
+      <button disabled={busy} onClick={() => void redeem()} className="w-full rounded-[10px] bg-ink px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-stone-800 disabled:opacity-50">
+        {busy ? 'Checking in…' : 'Staff action: redeem & check in client'}
       </button>
       {message && <p role="status" className="mt-2 text-sm">{message}</p>}
     </div>

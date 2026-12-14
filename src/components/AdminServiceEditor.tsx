@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, ArrowRight, Check, Minus, Plus, ShieldAlert, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ClipboardCheck, Minus, Plus, ShieldAlert, SlidersHorizontal, Tag, Trash2, Upload, Zap } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { SelectionFloatingToolbar } from '@/components/MotionPrimitives';
 import { categoryLabel } from '@/lib/categories';
@@ -281,8 +281,8 @@ export default function AdminServiceEditor({
         <div className="space-y-4">
           {!service && (
             <div className="flex flex-wrap items-center gap-1.5 rounded-2xl bg-amber-50/80 px-3 py-2.5 text-xs">
-              <span className="flex items-center gap-1 font-bold text-amber-950">
-                <Sparkles size={13} /> {isAr ? 'نوع سريع:' : 'Quick type:'}
+              <span className="flex items-center gap-1 font-medium text-amber-950">
+                <Zap size={13} strokeWidth={1.5} /> {isAr ? 'نوع سريع' : 'Quick type'}
               </span>
               {(
                 [
@@ -295,7 +295,7 @@ export default function AdminServiceEditor({
                   key={preset}
                   type="button"
                   onClick={() => applyQuickTemplate(preset)}
-                  className="rounded-full border border-amber-200 bg-white px-2.5 py-1 font-bold text-amber-950 transition hover:bg-amber-100"
+                  className="rounded-lg border border-amber-200 bg-white px-2.5 py-1 font-medium text-amber-950 transition-colors duration-150 hover:bg-amber-100"
                 >
                   {label}
                 </button>
@@ -700,16 +700,16 @@ export default function AdminServiceEditor({
             <button
               type="button"
               onClick={() => goToStep(3)}
-              className="flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-stone-300 bg-stone-50 px-4 text-xs font-bold text-stone-800"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] border border-stone-300 bg-stone-50 px-4 text-xs font-medium text-stone-800"
             >
-              {isAr ? 'إضافات وشروط' : 'Options & Rules'} <NextIcon size={15} />
+              {isAr ? 'إضافات وشروط' : 'Options & rules'} <NextIcon size={15} />
             </button>
             <button
               type="submit"
               disabled={uploadingPhoto}
-              className="primary-button flex min-h-12 items-center justify-center bg-ink px-4 text-xs disabled:opacity-60"
+              className="primary-button flex min-h-11 items-center justify-center bg-ink px-4 text-xs disabled:opacity-60"
             >
-              {service ? (isAr ? 'حفظ التعديلات ✅' : 'Save Changes ✅') : (isAr ? 'نشر الخدمة ✅' : 'Publish ✅')}
+              {service ? (isAr ? 'حفظ التعديلات' : 'Save changes') : (isAr ? 'نشر الخدمة' : 'Publish')}
             </button>
           </div>
         </div>
@@ -722,8 +722,9 @@ export default function AdminServiceEditor({
           <div className="rounded-2xl bg-white p-4 shadow-sm">
             <label className="flex cursor-pointer items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-stone-900">
-                  🎛️ {isAr ? 'أحجام / أنواع وإضافات اختيارية' : 'Variants / Sizes & Optional Add-ons'}
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">
+                  <SlidersHorizontal size={14} strokeWidth={1.5} className="text-stone-600" />
+                  <span>{isAr ? 'أحجام / أنواع وإضافات اختيارية' : 'Variants / sizes & optional add-ons'}</span>
                 </p>
                 <p className="text-xs text-stone-500">
                   {isAr ? 'مثال: طول متوسط أو إكستنشن إضافي' : 'e.g. Medium / Large or paid extras'}
@@ -854,8 +855,9 @@ export default function AdminServiceEditor({
           <div className="rounded-2xl bg-white p-4 shadow-sm">
             <label className="flex cursor-pointer items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-stone-900">
-                  📋 {isAr ? 'شروط تجهيز وأسئلة للعميل' : 'Prep Checklist & Client Questions'}
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">
+                  <ClipboardCheck size={14} strokeWidth={1.5} className="text-stone-600" />
+                  <span>{isAr ? 'شروط تجهيز وأسئلة للعميل' : 'Prep checklist & client questions'}</span>
                 </p>
                 <p className="text-xs text-stone-500">
                   {isAr ? 'تنبيه يوافق عليه العميل قبل تأكيد الحجز' : 'Required condition or intake questions'}
@@ -900,8 +902,9 @@ export default function AdminServiceEditor({
           <div className="rounded-2xl bg-white p-4 shadow-sm">
             <label className="flex cursor-pointer items-center justify-between gap-3">
               <div>
-                <p className="text-sm font-bold text-stone-900">
-                  🏷️ {isAr ? 'شروط إيجار وضمان' : 'Rental Return & Collateral'}
+                <p className="flex items-center gap-1.5 text-sm font-semibold text-stone-900">
+                  <Tag size={14} strokeWidth={1.5} className="text-stone-600" />
+                  <span>{isAr ? 'شروط إيجار وضمان' : 'Rental return & collateral'}</span>
                 </p>
                 <p className="text-xs text-stone-500">
                   {isAr ? 'موعد الإرجاع وطلب إثبات شخصية عند الاستلام' : 'Return deadline and ID requirement'}
@@ -945,16 +948,16 @@ export default function AdminServiceEditor({
             <button
               type="button"
               onClick={() => goToStep(2)}
-              className="flex min-h-12 items-center justify-center gap-1.5 rounded-full border border-stone-300 bg-white px-4 text-xs font-bold text-stone-800"
+              className="flex min-h-11 items-center justify-center gap-1.5 rounded-[10px] border border-stone-300 bg-white px-4 text-xs font-medium text-stone-800"
             >
               <PrevIcon size={15} /> {isAr ? 'السابق' : 'Back'}
             </button>
             <button
               type="submit"
               disabled={uploadingPhoto}
-              className="primary-button flex min-h-12 items-center justify-center bg-ink px-4 text-sm disabled:opacity-60"
+              className="primary-button flex min-h-11 items-center justify-center bg-ink px-4 text-sm disabled:opacity-60"
             >
-              {service ? (isAr ? 'حفظ التعديلات ✅' : 'Save Changes ✅') : (isAr ? 'نشر الخدمة الآن ✅' : 'Publish Service ✅')}
+              {service ? (isAr ? 'حفظ التعديلات' : 'Save changes') : (isAr ? 'نشر الخدمة الآن' : 'Publish service')}
             </button>
           </div>
         </div>

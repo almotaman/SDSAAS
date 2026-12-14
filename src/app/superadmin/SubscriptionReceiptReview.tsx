@@ -271,16 +271,16 @@ export default function SubscriptionReceiptReview({
 
   return (
     <section className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+      <header className="flex flex-wrap items-end justify-between gap-3 rounded-2xl border border-stone-200 bg-white p-5">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-stone-500">
-            Subscription &amp; Add-On Receipts
+          <p className="text-xs font-medium text-stone-500">
+            Subscription &amp; add-on receipts
           </p>
-          <h2 className="mt-1 font-display text-2xl font-bold text-stone-950">
-            Receipt Review Queue ({filteredPayments.length})
+          <h2 className="mt-1 font-display text-2xl font-medium tabular-nums text-stone-950">
+            Receipt review queue ({filteredPayments.length})
           </h2>
           <p className="mt-1 text-sm text-stone-600">
-            Inspect AI assessment separately from manual admin approval &amp; override decisions.
+            Inspect AI assessment separately from manual admin approval and override decisions.
           </p>
         </div>
 
@@ -290,13 +290,13 @@ export default function SubscriptionReceiptReview({
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search store or ref…"
-            className="rounded-full border border-stone-300 bg-stone-50 px-4 py-2 text-xs outline-none focus:border-stone-900 focus:bg-white"
+            className="rounded-lg border border-stone-300 bg-stone-50 px-3.5 py-2 text-xs outline-none focus:border-stone-900 focus:bg-white"
           />
           <button
             type="button"
             onClick={() => void refresh()}
             disabled={loading}
-            className="rounded-full border border-stone-300 bg-white px-4 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50 disabled:opacity-50"
+            className="rounded-lg border border-stone-300 bg-white px-3.5 py-2 text-xs font-medium text-stone-800 hover:bg-stone-50 disabled:opacity-50"
           >
             {loading ? 'Refreshing…' : 'Refresh'}
           </button>
@@ -356,7 +356,7 @@ export default function SubscriptionReceiptReview({
             return (
               <article
                 key={payment.$id}
-                className="space-y-4 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm"
+                className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
@@ -443,10 +443,10 @@ export default function SubscriptionReceiptReview({
                           type="button"
                           onClick={() => void review(payment, 'approve')}
                           disabled={isBusy || payment.duplicateReference || payment.status === 'processing'}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-medium text-white disabled:opacity-50"
                         >
-                          {isBusy ? <LoaderCircle size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
-                          Approve &amp; Activate
+                          {isBusy ? <LoaderCircle size={14} className="animate-spin" /> : <CheckCircle2 size={14} strokeWidth={1.5} />}
+                          Approve &amp; activate
                         </button>
                       )}
                       {reviewable && (
@@ -454,18 +454,18 @@ export default function SubscriptionReceiptReview({
                           type="button"
                           onClick={() => void review(payment, 'reject')}
                           disabled={isBusy}
-                          className="rounded-full border border-rose-300 px-4 py-2 text-xs font-bold text-rose-900 disabled:opacity-50"
+                          className="rounded-lg border border-rose-300 px-3.5 py-2 text-xs font-medium text-rose-900 disabled:opacity-50"
                         >
-                          Reject Receipt
+                          Reject receipt
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() => void review(payment, 'override')}
                         disabled={isBusy || !canOverride}
-                        className="rounded-full border border-amber-400 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-950 disabled:opacity-50"
+                        className="rounded-lg border border-amber-400 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-950 disabled:opacity-50"
                       >
-                        Override &amp; Activate
+                        Override &amp; activate
                       </button>
                     </div>
                   </div>

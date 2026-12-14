@@ -16,7 +16,7 @@ interface LocationPickerProps {
 
 const LocationMap = dynamic(() => import('./LocationMap'), {
   ssr: false,
-  loading: () => <div className="h-52 animate-pulse rounded-2xl bg-stone-100" />,
+  loading: () => <div className="skeleton-shimmer h-52 rounded-xl bg-stone-100" />,
 });
 
 export default function LocationPicker({ value, onChange }: LocationPickerProps) {
@@ -80,7 +80,7 @@ export default function LocationPicker({ value, onChange }: LocationPickerProps)
               setPosition(null);
               onChange({ ...value, mapUrl: '' });
             }}
-            className="rounded-full p-1 hover:bg-stone-200"
+            className="rounded-md p-1 hover:bg-stone-200"
           >
             <X size={14} />
           </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { Bell, Check, Info, Minus, Plus, ShieldAlert, Truck } from 'lucide-react';
+import { Bell, Check, Clock3, Info, Minus, Plus, ShieldAlert, Truck } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { ParticleBurstLayer, useParticleBurst } from '@/components/MotionPrimitives';
 import { formatCurrency } from '@/lib/currencyPricing';
@@ -90,9 +90,9 @@ export function ServiceCustomizers({
                             };
                           })
                         }
-                        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-semibold transition ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-medium transition-colors duration-150 ${
                           active
-                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white shadow-sm'
+                            ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                             : 'border-stone-200 bg-white text-stone-800 hover:border-stone-300'
                         }`}
                       >
@@ -174,7 +174,7 @@ export function ServiceCustomizers({
                   {t.quantityLabel}
                   {cfg.unitLabel ? ` (${cfg.unitLabel})` : ''}
                 </span>
-                <div className="inline-flex items-center gap-2 rounded-full border border-stone-200 bg-white px-2 py-1">
+                <div className="inline-flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-2 py-1">
                   <button
                     type="button"
                     disabled={qty <= cfg.minQty}
@@ -186,11 +186,11 @@ export function ServiceCustomizers({
                       }))
                     }
                     aria-label="Decrease quantity"
-                    className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-stone-800 disabled:opacity-40"
+                    className="grid h-6 w-6 place-items-center rounded-md bg-stone-100 text-stone-800 disabled:opacity-40"
                   >
                     <Minus size={12} />
                   </button>
-                  <span className="min-w-6 text-center font-bold">{qty}</span>
+                  <span className="min-w-6 text-center font-medium tabular-nums">{qty}</span>
                   <button
                     type="button"
                     disabled={qty >= cfg.maxQty}
@@ -202,7 +202,7 @@ export function ServiceCustomizers({
                       }))
                     }
                     aria-label="Increase quantity"
-                    className="grid h-6 w-6 place-items-center rounded-full bg-stone-100 text-stone-800 disabled:opacity-40"
+                    className="grid h-6 w-6 place-items-center rounded-md bg-stone-100 text-stone-800 disabled:opacity-40"
                   >
                     <Plus size={12} />
                   </button>
@@ -283,7 +283,7 @@ export function ServiceNoticesPanel({
           key={`ret-${item.serviceId}`}
           className="flex items-start gap-2 rounded-xl border border-amber-300/70 bg-amber-100/70 px-3 py-2 font-semibold text-amber-950"
         >
-          <span aria-hidden="true" className="shrink-0">⏱️</span>
+          <Clock3 size={15} className="mt-0.5 shrink-0 text-amber-800" aria-hidden="true" />
           <span>
             {services.length > 1 ? `${item.serviceTitle}: ` : ''}
             {copy.rentalReturnLabel} {item.note}
@@ -310,8 +310,9 @@ export function ServiceNoticesPanel({
       )}
 
       {hasPaymentNote && (
-        <div className="rounded-xl border border-amber-200 bg-white px-3 py-2 font-semibold text-amber-950">
-          ⚠️ {notices.paymentNote}
+        <div className="flex items-start gap-1.5 rounded-xl border border-amber-200 bg-white px-3 py-2 font-medium text-amber-950">
+          <ShieldAlert size={13} strokeWidth={1.5} className="mt-0.5 shrink-0 text-amber-700" />
+          <span>{notices.paymentNote}</span>
         </div>
       )}
     </section>
@@ -352,7 +353,7 @@ export function ServiceAddonsOverview({
             {cfg.variants.map((variant) => (
               <span
                 key={variant.id}
-                className="rounded-full border border-stone-200 bg-white px-2.5 py-1 font-semibold text-stone-800"
+                className="rounded-md border border-stone-200 bg-white px-2.5 py-1 font-medium tabular-nums text-stone-800"
               >
                 {variant.label}
                 {variant.priceDelta > 0 ? ` (+${formatCurrency(variant.priceDelta, currency)})` : ''}
@@ -368,7 +369,7 @@ export function ServiceAddonsOverview({
             {cfg.addons.map((addon) => (
               <span
                 key={addon.id}
-                className="rounded-full border border-stone-200 bg-white px-2.5 py-1 font-semibold text-stone-800"
+                className="rounded-md border border-stone-200 bg-white px-2.5 py-1 font-medium tabular-nums text-stone-800"
               >
                 + {addon.label}
                 {addon.price > 0 ? ` (${formatCurrency(addon.price, currency)})` : ''}
@@ -475,8 +476,9 @@ export function ServiceRequirementsPanel({
         <div className="space-y-2 rounded-2xl border border-stone-200 bg-white p-4 text-xs">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="font-bold text-stone-900">
-                ✅ {t.requiredChecklistTitle} ({checkedCount}/{checkboxes.length})
+              <p className="flex items-center gap-1.5 font-semibold text-stone-900 tabular-nums">
+                <Check size={13} strokeWidth={2} className="text-emerald-700" />
+                <span>{t.requiredChecklistTitle} ({checkedCount}/{checkboxes.length})</span>
               </p>
               <p className="mt-0.5 text-[11px] text-stone-500">{t.requiredCheckboxesHint}</p>
             </div>
@@ -484,7 +486,7 @@ export function ServiceRequirementsPanel({
               <button
                 type="button"
                 onClick={(event) => toggleAll(event.currentTarget)}
-                className="shrink-0 rounded-full border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-bold text-stone-800 hover:bg-stone-100"
+                className="shrink-0 rounded-lg border border-stone-200 bg-stone-50 px-3 py-1 text-[11px] font-medium text-stone-800 hover:bg-stone-100"
               >
                 {allChecked ? t.clear : t.checkAllLabel}
               </button>

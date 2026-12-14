@@ -1,17 +1,22 @@
 'use client';
 
 import {
+  AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BadgeCheck,
   CalendarDays,
   Check,
   Clock3,
   Copy,
+  CreditCard,
   Globe,
+  Heart,
+  HelpCircle,
   Info,
   MapPin,
   Search,
-  Sparkles,
+  SlidersHorizontal,
   Trash2,
   Upload,
   UserCheck,
@@ -759,8 +764,8 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
 
   if (mode !== 'book' && !initData) {
     return (
-      <main style={themeStyle} dir={isRtl ? 'rtl' : 'ltr'} className="grid min-h-screen place-items-center bg-[#fbf8f4] p-6 text-center text-stone-900">
-        <section className="max-w-sm rounded-3xl bg-white p-6 shadow-sm">
+      <main style={themeStyle} dir={isRtl ? 'rtl' : 'ltr'} className="grid min-h-screen place-items-center bg-paper p-6 text-center text-stone-900">
+        <section className="max-w-sm rounded-2xl border border-stone-200 bg-white p-6">
           <h1 className="font-display text-2xl">{t.openInsideTelegramTitle}</h1>
           <p className="mt-2 text-sm text-stone-600">{t.openInsideTelegramBody}</p>
         </section>
@@ -792,7 +797,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
     : '';
 
   return (
-    <main style={themeStyle} dir={isRtl ? 'rtl' : 'ltr'} className="mx-auto min-h-screen max-w-lg bg-[#fbf8f4] pb-32 text-stone-900">
+    <main style={themeStyle} dir={isRtl ? 'rtl' : 'ltr'} className="mx-auto min-h-screen max-w-lg bg-paper pb-32 text-stone-900">
       {/* Compact Studio Header */}
       <header className="relative overflow-hidden bg-[#271d1a] px-4 pb-5 pt-4 text-white">
         {coverImageUrl && (
@@ -805,20 +810,20 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
               decoding="async"
               className="absolute inset-0 h-full w-full object-cover opacity-30"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-[#271d1a] via-[#271d1a]/80 to-[#271d1a]/60" />
+            <div className="absolute inset-0 bg-[#271d1a]/75" />
           </>
         )}
         <div className="relative z-10">
           <div className="flex items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-1 rounded-full bg-white/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[.12em] text-amber-200 backdrop-blur">
-              <Sparkles size={11} /> {t.verifiedStudio}
+            <span className="inline-flex items-center gap-1 rounded-md bg-white/15 px-2.5 py-1 text-[11px] font-medium text-amber-100">
+              <BadgeCheck size={12} strokeWidth={1.75} /> {t.verifiedStudio}
             </span>
             <div className="flex items-center gap-1.5">
               {mode === 'book' && step !== 'catalog' && !confirmation && (
                 <button
                   type="button"
                   onClick={() => setStep(step === 'step2' ? 'step1' : 'catalog')}
-                  className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white hover:bg-white/25"
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-white/25"
                 >
                   <BackIcon size={13} /> {t.back}
                 </button>
@@ -827,7 +832,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 type="button"
                 onClick={toggleLang}
                 aria-label="Switch language"
-                className="inline-flex items-center gap-1 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white hover:bg-white/25"
+                className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-white/25"
               >
                 <Globe size={12} /> {t.langToggleLabel}
               </button>
@@ -835,7 +840,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
           </div>
           <div className="mt-3 flex items-center gap-3">
             <span
-              className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-full border border-white/25 font-display text-lg font-semibold text-white"
+              className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/25 font-display text-lg font-semibold text-white"
               style={{ backgroundColor: provider.accentColor || '#8b5e68' }}
             >
               {provider.logoUrl ? (
@@ -883,11 +888,11 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
         <>
           {/* Step Progress Strip */}
           {!confirmation && selectedServices.length > 0 && (
-            <nav aria-label="Booking steps" className="mx-4 mt-3 grid grid-cols-3 gap-1.5 rounded-2xl bg-white p-1.5 text-center text-[11px] font-semibold shadow-sm">
+            <nav aria-label="Booking steps" className="mx-4 mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-stone-200 bg-white p-1.5 text-center text-[11px] font-medium">
               <button
                 type="button"
                 onClick={() => setStep('catalog')}
-                className={`rounded-xl py-2 transition ${step === 'catalog' ? 'bg-[var(--accent)] text-white' : 'text-stone-600'}`}
+                className={`rounded-lg py-2 tabular-nums transition-colors ${step === 'catalog' ? 'bg-[var(--accent)] text-white' : 'text-stone-600'}`}
               >
                 {t.stepServices} ({selectedServices.length})
               </button>
@@ -895,7 +900,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 type="button"
                 disabled={selectedServices.length === 0}
                 onClick={() => setStep('step1')}
-                className={`rounded-xl py-2 transition disabled:opacity-40 ${step === 'step1' ? 'bg-[var(--accent)] text-white' : 'text-stone-600'}`}
+                className={`rounded-lg py-2 transition-colors disabled:opacity-40 ${step === 'step1' ? 'bg-[var(--accent)] text-white' : 'text-stone-600'}`}
               >
                 {t.stepTimeInfo}
               </button>
@@ -903,7 +908,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 type="button"
                 disabled={!selectedTime || !clientName.trim() || !clientWhatsapp.trim()}
                 onClick={validateStep1AndAdvance}
-                className={`rounded-xl py-2 transition disabled:opacity-40 ${step === 'step2' ? 'bg-[var(--accent)] text-white' : 'text-stone-600'}`}
+                className={`rounded-lg py-2 transition-colors disabled:opacity-40 ${step === 'step2' ? 'bg-[var(--accent)] text-white' : 'text-stone-600'}`}
               >
                 {t.stepConfirm}
               </button>
@@ -915,21 +920,21 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             <section className="px-4 pt-4">
               <div className="flex items-center gap-2">
                 <label className="relative min-w-0 flex-1">
-                  <Search size={15} className={`pointer-events-none absolute top-1/2 -translate-y-1/2 text-stone-400 ${isRtl ? 'right-3.5' : 'left-3.5'}`} />
+                  <Search size={15} className="pointer-events-none absolute start-3.5 top-1/2 -translate-y-1/2 text-stone-400" />
                   <input
                     type="search"
                     value={search}
                     onChange={(event) => setSearch(event.target.value)}
                     placeholder={t.searchPlaceholder}
                     aria-label={t.searchPlaceholder}
-                    className={`w-full rounded-2xl border border-stone-200 bg-white py-2.5 text-sm outline-none transition focus:border-[var(--accent)] ${isRtl ? 'pl-8 pr-9' : 'pl-9 pr-8'}`}
+                    className="w-full rounded-[10px] border border-stone-200 bg-white py-2.5 pe-8 ps-9 text-sm outline-none transition-colors focus:border-[var(--accent)]"
                   />
                   {search && (
                     <button
                       type="button"
                       onClick={() => setSearch('')}
                       aria-label={t.clear}
-                      className={`absolute top-1/2 -translate-y-1/2 rounded-full p-1 text-stone-400 hover:bg-stone-100 ${isRtl ? 'left-2.5' : 'right-2.5'}`}
+                      className="absolute end-2.5 top-1/2 -translate-y-1/2 rounded-lg p-1 text-stone-400 hover:bg-stone-100"
                     >
                       <X size={13} />
                     </button>
@@ -942,7 +947,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       triggerHaptic('select');
                       setShowComparison(true);
                     }}
-                    className="shrink-0 rounded-2xl border border-stone-300 bg-white px-3 py-2.5 text-xs font-semibold text-stone-800 shadow-sm"
+                    className="shrink-0 rounded-[10px] border border-stone-300 bg-white px-3 py-2.5 text-xs font-medium text-stone-800 tabular-nums"
                   >
                     {t.compare} ({compareIds.length})
                   </button>
@@ -960,7 +965,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         setCategory(entry);
                       }}
                       aria-pressed={category === entry}
-                      className={`shrink-0 rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                      className={`shrink-0 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                         category === entry
                           ? 'bg-[#271d1a] text-white'
                           : 'border border-stone-200 bg-white text-stone-700'
@@ -1002,10 +1007,10 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       aria-disabled={access.isExpired}
                       onClick={() => toggleService(entry)}
                       onKeyDown={(event) => handleCardKeyDown(event, entry)}
-                      className={`group relative cursor-pointer rounded-2xl border p-3.5 transition select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
+                      className={`group relative cursor-pointer rounded-2xl border p-3.5 transition-colors select-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-[var(--accent)] ${
                         isSelected
-                          ? 'border-[var(--accent)] bg-amber-50/50 ring-1 ring-[var(--accent)] shadow-sm'
-                          : 'border-stone-200/90 bg-white hover:border-stone-300'
+                          ? 'border-[var(--accent)] bg-amber-50/50 ring-1 ring-[var(--accent)]'
+                          : 'border-stone-200 bg-white hover:border-stone-300'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -1023,7 +1028,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         <div className="min-w-0 flex-1">
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <span className="text-[10px] font-bold uppercase tracking-[.12em] text-stone-500">
+                              <span className="text-[11px] font-medium text-stone-500">
                                 {localizedCategory(entry.category, lang)}
                               </span>
                               <h2 className="mt-0.5 font-display text-lg leading-snug text-stone-900">
@@ -1031,7 +1036,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                               </h2>
                             </div>
                             <span
-                              className={`grid h-6 w-6 shrink-0 place-items-center rounded-full border text-xs transition ${
+                              className={`grid h-6 w-6 shrink-0 place-items-center rounded-lg border text-xs transition-colors ${
                                 isSelected
                                   ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                                   : 'border-stone-300 bg-white text-transparent'
@@ -1049,32 +1054,32 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                           )}
 
                           {(optionsCount > 0 || hasNotices || svcCfg.unitLabel) && (
-                            <div className="mt-2 flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                            <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-medium tabular-nums">
                               {optionsCount > 0 && (
-                                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
-                                  🎛️ {optionsCount} {t.optionsAvailableBadge}
+                                <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">
+                                  <SlidersHorizontal size={11} /> {optionsCount} {t.optionsAvailableBadge}
                                 </span>
                               )}
                               {svcCfg.unitLabel && (
-                                <span className="rounded-full bg-stone-100 px-2 py-0.5 text-stone-700">
+                                <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">
                                   / {svcCfg.unitLabel}
                                 </span>
                               )}
                               {hasNotices && (
-                                <span className="rounded-full bg-amber-50 px-2 py-0.5 text-amber-900">
-                                  🔔 {t.hasNoticesBadge}
+                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-amber-900">
+                                  <AlertCircle size={11} /> {t.hasNoticesBadge}
                                 </span>
                               )}
                             </div>
                           )}
 
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                              <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 font-medium text-stone-700">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs tabular-nums">
+                              <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 font-medium text-stone-700">
                                 <Clock3 size={11} /> {formatDurationLabel(entry.durationMinutes)}
                               </span>
                               {preferredLine && (
-                                <span className="font-bold text-stone-900">
+                                <span className="font-semibold text-stone-900">
                                   {formatConfiguredServicePrice(provider, entry, preferredLine.currency, t.startingFromWord)}
                                 </span>
                               )}
@@ -1096,7 +1101,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                                   triggerHaptic('select');
                                   setDetailService(entry);
                                 }}
-                                className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-stone-700 hover:bg-stone-50"
+                                className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:bg-stone-50"
                               >
                                 <Info size={11} /> {t.details}
                               </button>
@@ -1104,7 +1109,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                                 type="button"
                                 aria-pressed={isCompared}
                                 onClick={() => toggleComparison(entry)}
-                                className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition ${
+                                className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                                   isCompared
                                     ? 'border-[#271d1a] bg-[#271d1a] text-white'
                                     : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
@@ -1120,7 +1125,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   );
                 })}
                 {filteredServices.length === 0 && (
-                  <p className="rounded-2xl bg-white p-6 text-center text-sm text-stone-600">
+                  <p className="rounded-xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-600">
                     {t.noSearchResults}
                   </p>
                 )}
@@ -1131,13 +1136,13 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
           {/* Step 1: Selected Review + Specialist + Date & Slot + Client Details */}
           {step === 'step1' && activeQuote && (
             <section className="space-y-4 px-4 pt-4">
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4">
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="font-display text-xl">{t.yourServices}</h2>
                   <button
                     type="button"
                     onClick={() => setStep('catalog')}
-                    className="text-xs font-semibold text-[var(--accent)] underline underline-offset-4"
+                    className="text-xs font-medium text-[var(--accent)] underline underline-offset-4"
                   >
                     {t.addMore}
                   </button>
@@ -1150,7 +1155,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       <li key={entry.$id} className="flex items-start justify-between gap-3 py-2.5 text-sm">
                         <div className="min-w-0">
                           <p className="truncate font-semibold text-stone-900">{entry.title}</p>
-                          <p className="text-xs text-stone-500">
+                          <p className="text-xs text-stone-500 tabular-nums">
                             {formatDurationLabel(entry.durationMinutes)}
                             {line ? ` · ${formatCurrency(line.amount, line.currency)}` : ''}
                           </p>
@@ -1164,7 +1169,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                           type="button"
                           onClick={() => removeSelectedService(entry.$id)}
                           aria-label={`${t.remove} ${entry.title}`}
-                          className="rounded-full p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
+                          className="rounded-lg p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
                         >
                           <Trash2 size={14} />
                         </button>
@@ -1172,21 +1177,21 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     );
                   })}
                 </ul>
-                <div className="mt-2 flex items-center justify-between border-t border-stone-100 pt-2.5 text-xs font-semibold text-stone-700">
+                <div className="mt-2 flex items-center justify-between border-t border-stone-100 pt-2.5 text-xs font-medium text-stone-700 tabular-nums">
                   <span>{t.combinedDuration}: {formatDurationLabel(activeQuote.totalDurationMinutes)}</span>
                   <span>{t.subtotal}: {formatCurrency(activeQuote.totalPrice, activeCurrency)}</span>
                 </div>
 
                 {currencyLines.length > 1 && (
                   <div className="mt-3 flex items-center gap-2">
-                    <span className="text-xs font-semibold text-stone-600">{t.currency}:</span>
+                    <span className="text-xs font-medium text-stone-600">{t.currency}:</span>
                     {currencyLines.map((line) => (
                       <button
                         key={line.currency}
                         type="button"
                         aria-pressed={activeCurrency === line.currency}
                         onClick={() => setCurrency(line.currency)}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        className={`rounded-lg px-3 py-1 text-xs font-medium ${
                           activeCurrency === line.currency
                             ? 'bg-[#271d1a] text-white'
                             : 'border border-stone-200 bg-stone-50 text-stone-700'
@@ -1225,8 +1230,8 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
               />
 
               {/* Specialist Preference */}
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <p className="flex items-center gap-1.5 text-xs font-bold text-stone-600">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4">
+                <p className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
                   <UserCheck size={14} /> {t.preferredSpecialist}
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2">
@@ -1237,7 +1242,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       triggerHaptic('select');
                       setSpecialistId('any');
                     }}
-                    className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                    className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                       specialistId === 'any'
                         ? 'bg-[var(--accent)] text-white'
                         : 'border border-stone-200 bg-stone-50 text-stone-700'
@@ -1254,7 +1259,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         triggerHaptic('select');
                         setSpecialistId(member.$id);
                       }}
-                      className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                      className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors ${
                         specialistId === member.$id
                           ? 'bg-[var(--accent)] text-white'
                           : 'border border-stone-200 bg-stone-50 text-stone-700'
@@ -1267,25 +1272,25 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
               </div>
 
               {/* Date & Time Slots */}
-              <div className="rounded-2xl bg-white p-4 shadow-sm">
-                <label className="block text-xs font-bold text-stone-600">
+              <div className="rounded-2xl border border-stone-200 bg-white p-4">
+                <label className="block text-xs font-semibold text-stone-700">
                   <span className="flex items-center gap-1.5"><CalendarDays size={14} /> {t.pickDate}</span>
                   <input
                     type="date"
                     min={getLocalDateString(new Date())}
                     value={date}
                     onChange={(event) => setDate(event.target.value)}
-                    className="mt-2 w-full rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm font-medium text-stone-900"
+                    className="mt-2 w-full rounded-[10px] border border-stone-200 bg-stone-50 p-3 text-sm font-medium text-stone-900 tabular-nums"
                   />
                 </label>
 
                 <div className="mt-4">
-                  <p className="flex items-center justify-between text-xs font-bold text-stone-600">
+                  <p className="flex items-center justify-between text-xs font-semibold text-stone-700 tabular-nums">
                     <span>{t.availableTimes} ({formatDurationLabel(activeQuote.totalDurationMinutes)})</span>
                     {selectedSlot && (
-                      <span className="font-semibold text-[var(--accent)]">
+                      <bdi dir="ltr" className="font-medium text-[var(--accent)]">
                         {selectedSlot.startTime}–{selectedSlot.endTime}
-                      </span>
+                      </bdi>
                     )}
                   </p>
                   {slotsLoading ? (
@@ -1308,13 +1313,13 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                             triggerHaptic('select');
                             setSelectedTime(slot.startTime);
                           }}
-                          className={`rounded-xl border px-2 py-2.5 text-xs font-semibold transition disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400 disabled:line-through ${
+                          className={`rounded-[10px] border px-2 py-2.5 text-xs font-medium tabular-nums transition-colors disabled:cursor-not-allowed disabled:bg-stone-100 disabled:text-stone-400 disabled:line-through ${
                             selectedTime === slot.startTime
                               ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
                               : 'border-stone-200 bg-white text-stone-800'
                           }`}
                         >
-                          {slot.startTime}
+                          <bdi dir="ltr">{slot.startTime}</bdi>
                         </button>
                       ))}
                     </div>
@@ -1323,7 +1328,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
               </div>
 
               {/* Client Details & Notes */}
-              <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+              <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
                 <h2 className="font-display text-xl">{t.yourDetails}</h2>
                 {provider.offersHomeService && (
                   <div className="grid grid-cols-2 gap-2">
@@ -1411,7 +1416,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   type="button"
                   onClick={validateStep1AndAdvance}
                   disabled={!selectedTime || slotsLoading}
-                  className="w-full rounded-full bg-[var(--accent)] py-3.5 text-sm font-bold text-white transition hover:brightness-95 disabled:opacity-50"
+                  className="w-full rounded-[10px] bg-[var(--accent)] py-3.5 text-sm font-medium text-white transition-colors hover:brightness-95 disabled:opacity-50"
                 >
                   {t.continueToPayBtn}
                 </button>
@@ -1423,9 +1428,9 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
           {step === 'step2' && activeQuote && (
             <section className="space-y-4 px-4 pt-4">
               {confirmation ? (
-                <div className="space-y-4 rounded-3xl bg-white p-5 text-center shadow-sm">
+                <div className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 text-center">
                   <div
-                    className={`mx-auto grid h-14 w-14 place-items-center rounded-full ${
+                    className={`mx-auto grid h-12 w-12 place-items-center rounded-xl ${
                       confirmation.bookingStatus === 'confirmed'
                         ? 'bg-emerald-100 text-emerald-700'
                         : confirmation.receiptOutcome === 'rejected' || confirmation.receiptOutcome === 'unverified'
@@ -1433,10 +1438,10 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                           : 'bg-amber-100 text-amber-800'
                     }`}
                   >
-                    <Check size={24} />
+                    <Check size={22} strokeWidth={1.75} />
                   </div>
                   <div>
-                    <p className="text-[11px] font-bold uppercase tracking-[.12em] text-stone-500">
+                    <p className="text-xs font-medium text-stone-500">
                       {confirmation.bookingStatus === 'confirmed'
                         ? t.confirmedBadge
                         : confirmation.receiptOutcome === 'rejected'
@@ -1466,7 +1471,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   {confirmation.verificationMessage && (
                     <div
                       role={confirmation.receiptOutcome === 'rejected' ? 'alert' : 'status'}
-                      className={`whitespace-pre-line rounded-2xl border p-3.5 text-start text-xs leading-5 ${
+                      className={`whitespace-pre-line rounded-xl border p-3.5 text-start text-xs leading-5 ${
                         confirmation.bookingStatus === 'confirmed'
                           ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
                           : confirmation.receiptOutcome === 'rejected'
@@ -1474,22 +1479,23 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                             : 'border-amber-200 bg-amber-50 text-amber-950'
                       }`}
                     >
-                      <p className="font-semibold">{confirmation.verificationMessage}</p>
+                      <p className="font-medium">{confirmation.verificationMessage}</p>
                     </div>
                   )}
 
                   {(confirmation.paymentShareUrl || confirmation.paymentShareToken) &&
                     confirmation.depositStatus !== 'verified' && (
-                      <div className="rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-start text-xs">
-                        <p className="font-extrabold text-amber-950">
-                          💳 {lang === 'ar' ? 'رابط دفع مباشر ومشاركة (مثلاً للعريس):' : 'Shareable Payer Link (e.g. Groom):'}
+                      <div className="rounded-xl border border-amber-200 bg-amber-50/80 p-3.5 text-start text-xs">
+                        <p className="flex items-center gap-1.5 font-semibold text-amber-950">
+                          <CreditCard size={14} className="shrink-0" />
+                          <span>{lang === 'ar' ? 'رابط دفع مباشر ومشاركة (مثلاً للعريس):' : 'Shareable payer link (e.g. Groom):'}</span>
                         </p>
-                        <p className="mt-1 break-all rounded-xl bg-white p-2 font-mono text-[11px] text-stone-800" dir="ltr">
+                        <p className="mt-1.5 break-all rounded-lg bg-white p-2 font-mono text-[11px] text-stone-800" dir="ltr">
                           {confirmation.paymentShareUrl?.startsWith('http')
                             ? confirmation.paymentShareUrl
                             : `${typeof window !== 'undefined' ? window.location.origin : 'https://www.zahya.tech'}/pay/${confirmation.paymentShareToken}`}
                         </p>
-                        <div className="mt-2 flex flex-wrap gap-2">
+                        <div className="mt-2.5 flex flex-wrap gap-2">
                           <button
                             type="button"
                             onClick={() => {
@@ -1498,18 +1504,18 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                                 : `${typeof window !== 'undefined' ? window.location.origin : 'https://www.zahya.tech'}/pay/${confirmation.paymentShareToken}`;
                               copyPaymentValue('paylink', link);
                             }}
-                            className="inline-flex items-center gap-1 rounded-full bg-[#271d1a] px-3 py-1.5 font-bold text-white"
+                            className="inline-flex items-center gap-1 rounded-lg bg-[#271d1a] px-3 py-1.5 font-medium text-white"
                           >
                             <Copy size={11} />
                             {copiedHandle === 'paylink'
-                              ? lang === 'ar' ? 'تم النسخ!' : 'Copied!'
-                              : lang === 'ar' ? 'نسخ رابط الدفع' : 'Copy Pay Link'}
+                              ? lang === 'ar' ? 'تم النسخ' : 'Copied'
+                              : lang === 'ar' ? 'نسخ رابط الدفع' : 'Copy pay link'}
                           </button>
                           <a
                             href="/tg/wedding"
-                            className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-white px-3 py-1.5 font-bold text-rose-800"
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1.5 font-medium text-[#8b1e2b]"
                           >
-                            💍 {lang === 'ar' ? 'منصة الزفاف' : 'Wedding Planner'}
+                            <Heart size={12} strokeWidth={1.75} /> {lang === 'ar' ? 'منصة الزفاف' : 'Wedding planner'}
                           </a>
                         </div>
                       </div>
@@ -1517,12 +1523,12 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
 
                   {/* ALWAYS Show QR Code right in Checkout Confirmation */}
                   {confirmation.qrDataUrl && (
-                    <div className={`rounded-2xl border p-4 ${
+                    <div className={`rounded-xl border p-4 ${
                       confirmation.bookingStatus === 'confirmed'
                         ? 'border-emerald-200 bg-emerald-50/50'
-                        : 'border-amber-200 bg-[#fbf8f4]'
+                        : 'border-amber-200 bg-paper'
                     }`}>
-                      <p className="text-xs font-bold text-stone-900">
+                      <p className="text-xs font-semibold text-stone-900">
                         {confirmation.bookingStatus === 'confirmed' ? t.qrReadyHeading : t.qrPendingHeading}
                       </p>
                       <p className="mt-1 text-[11px] text-stone-600">
@@ -1533,14 +1539,14 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         alt="Booking QR pass"
                         width={200}
                         height={200}
-                        className="mx-auto mt-3 rounded-xl bg-white p-2 shadow-sm"
+                        className="mx-auto mt-3 rounded-xl border border-stone-200 bg-white p-2"
                       />
                       {confirmation.qrPassUrl && (
                         <a
                           href={confirmation.qrPassUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-3 inline-flex text-xs font-bold text-[var(--accent)] underline underline-offset-4"
+                          className="mt-3 inline-flex text-xs font-medium text-[var(--accent)] underline underline-offset-4"
                         >
                           {t.openFullPass}
                         </a>
@@ -1565,7 +1571,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         type="button"
                         disabled={replacingReceipt || replacementUncertain}
                         onClick={() => replacementInputRef.current?.click()}
-                        className="w-full rounded-full border border-stone-300 bg-white py-3 text-xs font-bold text-stone-900 hover:bg-stone-50 disabled:opacity-50"
+                        className="w-full rounded-[10px] border border-stone-300 bg-white py-3 text-xs font-medium text-stone-900 transition-colors hover:bg-stone-50 disabled:opacity-50"
                       >
                         {replacingReceipt
                           ? t.checkingReplacement
@@ -1579,12 +1585,12 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     </div>
                   )}
 
-                  <div className="space-y-2 rounded-2xl bg-stone-50 p-4 text-start text-xs">
+                  <div className="space-y-2 rounded-xl bg-stone-50 p-4 text-start text-xs tabular-nums">
                     <p className="flex justify-between">
                       <span className="text-stone-500">{t.whenLabel}</span>
-                      <span className="font-semibold">
+                      <bdi dir="ltr" className="font-semibold">
                         {confirmation.bookingDate} · {confirmation.startTime}–{confirmation.endTime}
-                      </span>
+                      </bdi>
                     </p>
                     {confirmation.specialistName && (
                       <p className="flex justify-between">
@@ -1600,7 +1606,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       <span className="text-stone-500">{t.depositLabel}</span>
                       <span className="font-semibold">{formatCurrency(confirmation.depositRequired, confirmation.currency || activeCurrency)}</span>
                     </p>
-                    <p className="flex justify-between border-t border-stone-200 pt-2 font-bold">
+                    <p className="flex justify-between border-t border-stone-200 pt-2 font-semibold">
                       <span>{t.dueAtStudio}</span>
                       <span>
                         {formatCurrency(
@@ -1630,7 +1636,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         href={confirmedSummaryUrl}
                         target="_blank"
                         rel="noreferrer"
-                        className="w-full rounded-full bg-[#271d1a] py-3 text-xs font-bold text-white"
+                        className="w-full rounded-[10px] bg-[#271d1a] py-3 text-xs font-medium text-white"
                       >
                         {t.messageOnWhatsApp}
                       </a>
@@ -1638,7 +1644,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     <button
                       type="button"
                       onClick={resetBookingFlow}
-                      className="text-xs font-semibold text-stone-500 underline underline-offset-4"
+                      className="text-xs font-medium text-stone-500 underline underline-offset-4"
                     >
                       {t.bookAnother}
                     </button>
@@ -1646,18 +1652,18 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 </div>
               ) : (
                 <>
-                  <div className="rounded-2xl bg-white p-4 shadow-sm">
+                  <div className="rounded-2xl border border-stone-200 bg-white p-4">
                     <h2 className="font-display text-xl">{t.summaryPayment}</h2>
-                    <div className="mt-3 space-y-2 text-xs">
+                    <div className="mt-3 space-y-2 text-xs tabular-nums">
                       <p className="flex justify-between gap-3">
                         <span className="text-stone-500">{t.servicesLabel}</span>
                         <span className="text-end font-semibold">{activeQuote.configuredTitlesSummary}</span>
                       </p>
                       <p className="flex justify-between gap-3">
                         <span className="text-stone-500">{t.whenLabel}</span>
-                        <span className="font-semibold">
+                        <bdi dir="ltr" className="font-semibold">
                           {date} · {selectedSlot ? `${selectedSlot.startTime}–${selectedSlot.endTime}` : selectedTime} ({formatDurationLabel(activeQuote.totalDurationMinutes)})
-                        </span>
+                        </bdi>
                       </p>
                       <p className="flex justify-between gap-3">
                         <span className="text-stone-500">{t.specialistLabel}</span>
@@ -1670,8 +1676,8 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         </p>
                       )}
                       {activeQuote.distanceFeeTbd && (
-                        <p className="rounded-xl bg-amber-50 p-2 text-[11px] font-medium text-amber-900">
-                          📌 {t.onSiteFeeTbdNote}
+                        <p className="flex items-start gap-1.5 rounded-xl bg-amber-50 p-2 text-[11px] font-medium text-amber-900">
+                          <AlertCircle size={12} className="mt-0.5 shrink-0" /> <span>{t.onSiteFeeTbdNote}</span>
                         </p>
                       )}
                       <p className="flex justify-between gap-3 border-t border-stone-100 pt-2">
@@ -1686,10 +1692,10 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         <p className="text-[11px] text-stone-500">* {t.estimatedPriceNote}</p>
                       )}
                       <p className="flex justify-between gap-3 text-[var(--accent)]">
-                        <span className="font-semibold">{t.depositDueNow}</span>
-                        <span className="font-bold">{formatCurrency(activeQuote.depositRequired, activeCurrency)}</span>
+                        <span className="font-medium">{t.depositDueNow}</span>
+                        <span className="font-semibold">{formatCurrency(activeQuote.depositRequired, activeCurrency)}</span>
                       </p>
-                      <p className="flex justify-between gap-3 font-bold text-stone-900">
+                      <p className="flex justify-between gap-3 font-semibold text-stone-900">
                         <span>{t.dueAtStudio}</span>
                         <span>{formatCurrency(activeQuote.balanceDue, activeCurrency)}</span>
                       </p>
@@ -1697,17 +1703,17 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   </div>
 
                   {activeQuote.depositRequired > 0 ? (
-                    <div className="space-y-3 rounded-2xl bg-white p-4 shadow-sm">
+                    <div className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4">
                       {(provider.instapayHandle || provider.vodafoneCashNumber || provider.bankakAccount) && (
                         <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-xs text-amber-950">
-                          <p className="font-bold">{t.payUsingHeader} ({formatCurrency(activeQuote.depositRequired, activeCurrency)})</p>
+                          <p className="font-semibold tabular-nums">{t.payUsingHeader} ({formatCurrency(activeQuote.depositRequired, activeCurrency)})</p>
                           {provider.instapayHandle && (
                             <div className="flex items-center justify-between gap-2">
                               <span>InstaPay: <b dir="ltr">{provider.instapayHandle}</b></span>
                               <button
                                 type="button"
                                 onClick={() => copyPaymentValue('instapay', provider.instapayHandle!)}
-                                className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold"
+                                className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-medium"
                               >
                                 <Copy size={11} /> {copiedHandle === 'instapay' ? t.copied : t.copy}
                               </button>
@@ -1719,7 +1725,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                               <button
                                 type="button"
                                 onClick={() => copyPaymentValue('vfcash', provider.vodafoneCashNumber!)}
-                                className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold"
+                                className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-medium"
                               >
                                 <Copy size={11} /> {copiedHandle === 'vfcash' ? t.copied : t.copy}
                               </button>
@@ -1731,15 +1737,15 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                               <button
                                 type="button"
                                 onClick={() => copyPaymentValue('bankak', provider.bankakAccount!)}
-                                className="inline-flex items-center gap-1 rounded-full bg-white px-2 py-0.5 text-[11px] font-semibold"
+                                className="inline-flex items-center gap-1 rounded-md border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-medium"
                               >
                                 <Copy size={11} /> {copiedHandle === 'bankak' ? t.copied : t.copy}
                               </button>
                             </div>
                           )}
                           {storeCfg.paymentNote && (
-                            <p className="mt-2 whitespace-pre-line rounded-lg bg-white/80 p-2 text-[11px] font-semibold text-amber-900">
-                              ⚠️ {storeCfg.paymentNote}
+                            <p className="mt-2 flex items-start gap-1.5 whitespace-pre-line rounded-lg bg-white/80 p-2 text-[11px] font-medium text-amber-900">
+                              <AlertCircle size={12} className="mt-0.5 shrink-0" /> <span>{storeCfg.paymentNote}</span>
                             </p>
                           )}
                         </div>
@@ -1760,7 +1766,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                         <button
                           type="button"
                           onClick={() => receiptInputRef.current?.click()}
-                          className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-stone-300 bg-stone-50 py-4 text-xs font-bold text-stone-700 hover:border-[var(--accent)]"
+                          className="flex w-full items-center justify-center gap-2 rounded-xl border border-dashed border-stone-300 bg-stone-50 py-4 text-xs font-medium text-stone-700 transition-colors hover:border-[var(--accent)]"
                         >
                           <Upload size={16} />
                           {receiptFile ? `${t.selectedFilePrefix} ${receiptFile.name}` : t.uploadReceiptBtn}
@@ -1772,7 +1778,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                               setReceiptFile(null);
                               if (receiptInputRef.current) receiptInputRef.current.value = '';
                             }}
-                            className="mt-1.5 text-[11px] font-semibold text-stone-500 underline"
+                            className="mt-1.5 text-[11px] font-medium text-stone-500 underline"
                           >
                             {t.removeFile}
                           </button>
@@ -1780,8 +1786,8 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                       </div>
                     </div>
                   ) : (
-                    <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-5 text-emerald-950">
-                      <p className="font-bold">{t.freeBookingBannerTitle}</p>
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs leading-5 text-emerald-950">
+                      <p className="font-semibold">{t.freeBookingBannerTitle}</p>
                       <p className="mt-1">{t.freeBookingBannerText}</p>
                     </div>
                   )}
@@ -1794,7 +1800,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     type="button"
                     disabled={busy || submissionUncertain}
                     onClick={() => void submitBooking()}
-                    className="w-full rounded-full bg-[var(--accent)] py-3.5 text-sm font-bold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
+                    className="w-full rounded-[10px] bg-[var(--accent)] py-3.5 text-sm font-medium text-white transition-colors hover:brightness-95 disabled:opacity-50"
                   >
                     {submissionUncertain
                       ? t.contactStudioBeforeRetry
@@ -1812,7 +1818,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
           )}
         </>
       ) : (
-        <section className="mx-4 mt-4 space-y-3 rounded-3xl bg-white p-5 shadow-sm">
+        <section className="mx-4 mt-4 space-y-3 rounded-2xl border border-stone-200 bg-white p-5">
           <h2 className="font-display text-2xl">
             {mode === 'edit' ? t.rescheduleTitle : t.cancelTitle}
           </h2>
@@ -1820,7 +1826,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             <p className="text-sm text-stone-600">{t.noUpcomingBookings}</p>
           )}
           {bookings.map((booking) => (
-            <article key={booking.$id} className="rounded-2xl border border-stone-200 p-4">
+            <article key={booking.$id} className="rounded-xl border border-stone-200 p-4">
               <label className="flex items-start gap-3 text-sm">
                 <input
                   type="radio"
@@ -1832,9 +1838,9 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   }}
                 />
                 <span>
-                  <b>{booking.serviceTitle || services.find((entry) => entry.$id === booking.serviceId)?.title || t.servicesLabel}</b>
-                  <span className="mt-1 block text-xs text-stone-600">
-                    {booking.bookingDate} · {booking.startTime}–{booking.endTime} · {booking.bookingStatus}
+                  <span className="font-semibold">{booking.serviceTitle || services.find((entry) => entry.$id === booking.serviceId)?.title || t.servicesLabel}</span>
+                  <span className="mt-1 block text-xs text-stone-600 tabular-nums">
+                    <bdi dir="ltr">{booking.bookingDate} · {booking.startTime}–{booking.endTime}</bdi> · {booking.bookingStatus}
                   </span>
                 </span>
               </label>
@@ -1842,7 +1848,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
           ))}
           {mode === 'edit' && selectedBooking && (
             <>
-              <label className="block text-sm font-semibold">
+              <label className="block text-sm font-medium">
                 {t.newDate}
                 <input
                   type="date"
@@ -1852,15 +1858,15 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     setManageDate(event.target.value);
                     setManageTime('');
                   }}
-                  className="mt-2 w-full rounded-xl border p-3"
+                  className="mt-2 w-full rounded-[10px] border p-3 tabular-nums"
                 />
               </label>
-              <label className="block text-sm font-semibold">
+              <label className="block text-sm font-medium">
                 {t.availableTimes}
                 <select
                   value={manageTime}
                   onChange={(event) => setManageTime(event.target.value)}
-                  className="mt-2 w-full rounded-xl border p-3"
+                  className="mt-2 w-full rounded-[10px] border p-3 tabular-nums"
                 >
                   <option value="">{t.chooseSlot}</option>
                   {manageSlots.map((slot) => (
@@ -1880,7 +1886,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                     startTime: manageTime,
                   })
                 }
-                className="w-full rounded-full bg-[#1c1917] p-3 font-bold text-white disabled:opacity-50"
+                className="w-full rounded-[10px] bg-ink p-3 font-medium text-white disabled:opacity-50"
               >
                 {t.saveNewTime}
               </button>
@@ -1891,7 +1897,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
               type="button"
               disabled={busy}
               onClick={() => void submitManage({ action: 'cancel', bookingId: selectedBooking })}
-              className="w-full rounded-full bg-rose-800 p-3 font-bold text-white disabled:opacity-50"
+              className="w-full rounded-[10px] bg-rose-800 p-3 font-medium text-white disabled:opacity-50"
             >
               {t.cancelBookingBtn}
             </button>
@@ -1901,10 +1907,10 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
 
       {/* Sticky Summary Bar on Catalog Step */}
       {mode === 'book' && step === 'catalog' && selectedServices.length >= 1 && activeQuote && !detailService && !showComparison && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 shadow-[0_-8px_24px_rgba(0,0,0,0.08)] backdrop-blur-md">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.9rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md">
           <div className="mx-auto flex max-w-lg items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs font-bold text-stone-900">
+            <div className="min-w-0 tabular-nums">
+              <p className="text-xs font-semibold text-stone-900">
                 {t.serviceWord(selectedServices.length)} · {formatDurationLabel(activeQuote.totalDurationMinutes)}
               </p>
               <p className="mt-0.5 truncate text-[11px] text-stone-600">
@@ -1920,7 +1926,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                   triggerHaptic('select');
                   setStep('step1');
                 }}
-                className="shrink-0 rounded-full bg-[var(--accent)] px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-95"
+                className="shrink-0 rounded-[10px] bg-[var(--accent)] px-5 py-2.5 text-xs font-medium text-white transition-colors hover:brightness-95"
               >
                 {t.continueBtn}
               </button>
@@ -1942,11 +1948,11 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             role="dialog"
             aria-modal="true"
             aria-label={detailService.title}
-            className="relative z-10 max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
+            className="relative z-10 max-h-[88dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-stone-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_20px_50px_rgba(33,28,26,0.16)] sm:rounded-2xl"
           >
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-bold uppercase tracking-[.12em] text-stone-500">
+                <p className="text-xs font-medium text-stone-500">
                   {localizedCategory(detailService.category, lang)}
                 </p>
                 <h2 className="mt-1 font-display text-2xl">{detailService.title}</h2>
@@ -1955,7 +1961,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 type="button"
                 onClick={() => setDetailService(null)}
                 aria-label={t.close}
-                className="rounded-full p-2 text-stone-500 hover:bg-stone-100"
+                className="rounded-lg p-2 text-stone-500 hover:bg-stone-100"
               >
                 <X size={18} />
               </button>
@@ -1966,13 +1972,13 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 alt={detailService.title}
                 width={700}
                 height={380}
-                className="mt-3 max-h-48 w-full rounded-2xl object-cover"
+                className="mt-3 max-h-48 w-full rounded-xl object-cover"
               />
             )}
             <p className="mt-3 whitespace-pre-line text-sm leading-6 text-stone-600">
               {detailService.description || t.personalizedFallback}
             </p>
-            <div className="mt-4 space-y-1.5 rounded-2xl bg-stone-50 p-3.5 text-xs">
+            <div className="mt-4 space-y-1.5 rounded-xl bg-stone-50 p-3.5 text-xs tabular-nums">
               <p className="flex justify-between">
                 <span className="text-stone-500">{t.durationWord}</span>
                 <b>
@@ -2018,13 +2024,13 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 const previewQuestions = parseServiceConfig(detailService.serviceConfig).intakeQuestions;
                 if (previewChecks.length === 0 && previewQuestions.length === 0) return null;
                 return (
-                  <div className="space-y-1.5 rounded-2xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs">
-                    <p className="font-bold text-stone-900">✅ {t.requiredChecklistTitle}</p>
+                  <div className="space-y-1.5 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 text-xs">
+                    <p className="font-semibold text-stone-900">{t.requiredChecklistTitle}</p>
                     {previewChecks.map((chk) => (
-                      <p key={chk.id} className="text-stone-700">☑️ {chk.text}</p>
+                      <p key={chk.id} className="flex items-start gap-1.5 text-stone-700"><Check size={12} className="mt-0.5 shrink-0 text-emerald-700" /> <span>{chk.text}</span></p>
                     ))}
                     {previewQuestions.map((q) => (
-                      <p key={q} className="text-stone-600">❓ {q}</p>
+                      <p key={q} className="flex items-start gap-1.5 text-stone-600"><HelpCircle size={12} className="mt-0.5 shrink-0 text-stone-500" /> <span>{q}</span></p>
                     ))}
                   </div>
                 );
@@ -2036,7 +2042,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 toggleService(detailService);
                 setDetailService(null);
               }}
-              className="mt-4 w-full rounded-full bg-[var(--accent)] py-3 text-sm font-bold text-white"
+              className="mt-4 w-full rounded-[10px] bg-[var(--accent)] py-3 text-sm font-medium text-white"
             >
               {selectedIds.includes(detailService.$id) ? t.removeFromSelection : t.selectThisService}
             </button>
@@ -2057,7 +2063,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             role="dialog"
             aria-modal="true"
             aria-label={t.compareTitle}
-            className="relative z-10 w-full max-w-lg rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:rounded-3xl"
+            className="relative z-10 w-full max-w-lg rounded-t-2xl border border-stone-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-[0_20px_50px_rgba(33,28,26,0.16)] sm:rounded-2xl"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-2xl">{t.compareTitle}</h2>
@@ -2065,7 +2071,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                 type="button"
                 onClick={() => setShowComparison(false)}
                 aria-label={t.close}
-                className="rounded-full p-2 text-stone-500 hover:bg-stone-100"
+                className="rounded-lg p-2 text-stone-500 hover:bg-stone-100"
               >
                 <X size={18} />
               </button>
@@ -2073,13 +2079,13 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
             {comparedServices.length < 2 ? (
               <p className="mt-3 text-sm text-stone-600">{t.compareNeedTwo}</p>
             ) : (
-              <div className="mt-3 overflow-x-auto rounded-2xl border border-stone-200">
-                <table className="min-w-full text-start text-xs">
+              <div className="mt-3 overflow-x-auto rounded-xl border border-stone-200">
+                <table className="min-w-full text-start text-xs tabular-nums">
                   <thead>
                     <tr className="bg-stone-50">
                       <th className="p-2.5 text-stone-500">{t.compareFeature}</th>
                       {comparedServices.map((entry) => (
-                        <th key={entry.$id} className="min-w-28 p-2.5 font-bold text-stone-900">
+                        <th key={entry.$id} className="min-w-28 p-2.5 font-semibold text-stone-900">
                           {entry.title}
                         </th>
                       ))}
@@ -2125,7 +2131,7 @@ export default function TelegramMiniApp({ provider, services, specialists, cover
                             <button
                               type="button"
                               onClick={() => toggleService(entry)}
-                              className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+                              className={`rounded-lg px-3 py-1 text-xs font-medium ${
                                 isPicked ? 'bg-[var(--accent)] text-white' : 'bg-stone-900 text-white'
                               }`}
                             >

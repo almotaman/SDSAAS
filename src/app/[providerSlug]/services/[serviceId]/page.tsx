@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, HelpCircle } from 'lucide-react';
 import StudioLocationButtons from '@/components/StudioLocationButtons';
 import ServiceDetailBooking from '@/components/ServiceDetailBooking';
 import { isValidProviderSlug } from '@/lib/providerSlug';
@@ -93,11 +93,11 @@ export default async function ServiceDetailPage({
       <header className="sticky top-0 z-40 border-b border-stone-200 bg-paper/90 backdrop-blur-md">
         <div className="mx-auto flex min-h-16 max-w-7xl items-center justify-between gap-3 px-3 py-2 sm:min-h-[76px] sm:gap-4 sm:px-8 sm:py-3">
           <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
-            <Link href={`/${encodeURIComponent(provider.slug)}/`} className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-full px-2 text-sm font-bold text-ink transition hover:bg-white/70 sm:gap-3 sm:px-3">
-              <ArrowLeft size={19} className="shrink-0" />
+            <Link href={`/${encodeURIComponent(provider.slug)}/`} className="inline-flex min-h-[44px] min-w-0 items-center gap-2 rounded-lg px-2 text-sm font-medium text-ink transition-colors duration-150 hover:bg-white/70 sm:gap-3 sm:px-3">
+              <ArrowLeft size={18} strokeWidth={1.5} className="shrink-0" />
               <span className="truncate">Back to <span className="hidden sm:inline">{provider.name}</span><span className="sm:hidden">shop</span></span>
             </Link>
-            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-full font-display text-sm font-semibold text-white sm:h-11 sm:w-11 sm:text-base" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
+            <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-lg font-display text-sm font-medium text-white sm:h-10 sm:w-10 sm:text-base" style={{ backgroundColor: provider.accentColor || '#8b5e68' }}>
               {provider.logoUrl ? <img src={getOptimizedStorageImageUrl(provider.logoUrl, { width: 128 })} alt="" width={44} height={44} decoding="async" className="h-full w-full object-cover" /> : provider.name.trim().charAt(0).toUpperCase()}
             </span>
           </div>
@@ -117,45 +117,45 @@ export default async function ServiceDetailPage({
       </div>
 
       <section className="mx-auto grid max-w-7xl gap-8 px-4 pb-14 sm:px-8 lg:grid-cols-[1.05fr_.95fr] lg:items-start">
-        <div className="overflow-hidden rounded-3xl bg-stone-100">
+        <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-stone-100">
           {service.imageUrl ? (
             <img src={getOptimizedStorageImageUrl(service.imageUrl, { width: 1400 })} alt={service.title} width={1400} height={900} fetchPriority="high" loading="eager" decoding="async" className="max-h-[42rem] min-h-72 w-full object-cover" />
           ) : (
             <div className="grid min-h-72 place-items-center text-stone-400">{categoryLabel(service.category)}</div>
           )}
         </div>
-        <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-8">
-          <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(service.category)}</span>
-          <h1 className="mt-4 font-display text-4xl leading-tight sm:text-5xl">{service.title}</h1>
+        <div className="rounded-2xl border border-stone-200/80 bg-white p-5 sm:p-8">
+          <span className="inline-flex rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">{categoryLabel(service.category)}</span>
+          <h1 className="mt-4 font-display text-4xl font-medium leading-tight sm:text-5xl">{service.title}</h1>
           <p className="mt-4 whitespace-pre-line text-sm leading-7 text-stone-600">
             {service.description || 'Contact the studio for more details about this service or rental.'}
           </p>
 
-          <section aria-labelledby="service-pricing" className="mt-7 rounded-2xl bg-stone-50 p-4 sm:p-5">
-            <h2 id="service-pricing" className="font-display text-2xl">Price & deposit</h2>
-            <div className="mt-4 space-y-3 text-sm">
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong>{formatConfiguredServiceAllPrices(provider, service)}</strong></p>
-              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong>{depositLines.map((x) => formatCurrency(x.amount, x.currency)).join(' / ')}</strong></p>
-              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-bold"><span>Remaining balance due at your visit</span><span>{prices.map((x, idx) => formatCurrency(Math.max(0, x.amount - (depositLines[idx]?.amount ?? 0)), x.currency)).join(' / ')}</span></p>
+          <section aria-labelledby="service-pricing" className="mt-7 rounded-xl border border-stone-200/70 bg-stone-50 p-4 sm:p-5">
+            <h2 id="service-pricing" className="font-display text-2xl font-medium">Price & deposit</h2>
+            <div className="mt-4 space-y-3 text-sm tabular-nums">
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Full price</span><strong className="font-semibold">{formatConfiguredServiceAllPrices(provider, service)}</strong></p>
+              <p className="flex justify-between gap-4"><span className="text-stone-500">Deposit required</span><strong className="font-semibold">{depositLines.map((x) => formatCurrency(x.amount, x.currency)).join(' / ')}</strong></p>
+              <p className="flex justify-between gap-4 border-t border-stone-200 pt-3 font-semibold"><span>Remaining balance due at your visit</span><span>{prices.map((x, idx) => formatCurrency(Math.max(0, x.amount - (depositLines[idx]?.amount ?? 0)), x.currency)).join(' / ')}</span></p>
             </div>
           </section>
 
           <section aria-labelledby="service-timing" className="mt-6">
-            <h2 id="service-timing" className="font-display text-2xl">Timing & location</h2>
+            <h2 id="service-timing" className="font-display text-2xl font-medium">Timing & location</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
-              <div className="rounded-2xl bg-stone-50 p-4">
-                <p className="text-xs font-semibold text-stone-500">Time needed</p>
-                <p className="mt-1 font-semibold">{durationLabel(service.durationMinutes)}</p>
-                {service.bufferMinutes > 0 && <p className="mt-1 text-xs text-stone-500">Plus {durationLabel(service.bufferMinutes)} cleanup / prep time</p>}
+              <div className="rounded-xl border border-stone-200/70 bg-stone-50 p-4">
+                <p className="text-xs font-medium text-stone-500">Time needed</p>
+                <p className="mt-1 font-medium tabular-nums">{durationLabel(service.durationMinutes)}</p>
+                {service.bufferMinutes > 0 && <p className="mt-1 text-xs tabular-nums text-stone-500">Plus {durationLabel(service.bufferMinutes)} cleanup / prep time</p>}
               </div>
-              <div className="rounded-2xl bg-stone-50 p-4">
-                <p className="text-xs font-semibold text-stone-500">Open days & hours</p>
-                <p className="mt-1 font-semibold">{workingDays || 'Ask the studio'}</p>
-                <p className="mt-1 text-xs text-stone-500">{provider.is24Hours ? 'Open 24/7' : `${formatTime(provider.openTime ?? '09:00')} – ${formatTime(provider.closeTime ?? '21:00')}`}</p>
+              <div className="rounded-xl border border-stone-200/70 bg-stone-50 p-4">
+                <p className="text-xs font-medium text-stone-500">Open days & hours</p>
+                <p className="mt-1 font-medium">{workingDays || 'Ask the studio'}</p>
+                <p className="mt-1 text-xs tabular-nums text-stone-500">{provider.is24Hours ? 'Open 24/7' : `${formatTime(provider.openTime ?? '09:00')} – ${formatTime(provider.closeTime ?? '21:00')}`}</p>
               </div>
             </div>
-            <div className="mt-3 rounded-2xl bg-stone-50 p-4">
-              <p className="font-semibold">Studio {provider.studioAddress ? `· ${provider.studioAddress}` : ''}</p>
+            <div className="mt-3 rounded-xl border border-stone-200/70 bg-stone-50 p-4">
+              <p className="font-medium">Studio {provider.studioAddress ? `· ${provider.studioAddress}` : ''}</p>
               <p className="mt-1 text-xs text-stone-500">{provider.offersHomeService ? 'Studio or home service available.' : 'Studio visit available.'}</p>
               <StudioLocationButtons
                 className="mt-3"
@@ -186,13 +186,22 @@ export default async function ServiceDetailPage({
               includePaymentNote
             />
             {(detailCheckboxes.length > 0 || serviceCfg.intakeQuestions.length > 0) && (
-              <section className="space-y-2 rounded-2xl border border-stone-200 bg-stone-50 p-4 text-xs">
-                <p className="font-bold text-stone-900">✅ {tAr.requiredChecklistTitle}</p>
+              <section className="space-y-2 rounded-xl border border-stone-200 bg-stone-50 p-4 text-xs">
+                <p className="flex items-center gap-1.5 font-semibold text-stone-900">
+                  <CheckCircle2 size={14} strokeWidth={1.5} className="text-emerald-700" />
+                  <span>{tAr.requiredChecklistTitle}</span>
+                </p>
                 {detailCheckboxes.map((chk) => (
-                  <p key={chk.id} className="text-stone-700">☑️ {chk.text}</p>
+                  <p key={chk.id} className="flex items-start gap-1.5 text-stone-700">
+                    <Check size={13} strokeWidth={1.75} className="mt-0.5 shrink-0 text-stone-500" />
+                    <span>{chk.text}</span>
+                  </p>
                 ))}
                 {serviceCfg.intakeQuestions.map((q) => (
-                  <p key={q} className="text-stone-600">❓ {q}</p>
+                  <p key={q} className="flex items-start gap-1.5 text-stone-600">
+                    <HelpCircle size={13} strokeWidth={1.5} className="mt-0.5 shrink-0 text-stone-400" />
+                    <span>{q}</span>
+                  </p>
                 ))}
               </section>
             )}
@@ -211,9 +220,9 @@ export default async function ServiceDetailPage({
           <h2 className="section-title">Related photos</h2>
           <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
             {relatedPortfolio.slice(0, 4).map((item) => (
-              <figure key={item.$id} className="overflow-hidden rounded-2xl bg-white">
+              <figure key={item.$id} className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white">
                 <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} alt={item.title} width={700} height={700} loading="lazy" decoding="async" className="aspect-square w-full object-cover" />
-                <figcaption className="p-3 text-sm font-semibold">{item.title}</figcaption>
+                <figcaption className="p-3 text-sm font-medium">{item.title}</figcaption>
               </figure>
             ))}
           </div>
@@ -228,12 +237,12 @@ export default async function ServiceDetailPage({
           </div>
           <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {otherServices.map((item) => (
-              <Link key={item.$id} href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(item.$id)}/`} className="overflow-hidden rounded-2xl bg-white transition hover:-translate-y-0.5 hover:shadow-md">
+              <Link key={item.$id} href={`/${encodeURIComponent(provider.slug)}/services/${encodeURIComponent(item.$id)}/`} className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white transition-colors duration-150 hover:border-stone-300">
                 {item.imageUrl ? <img src={getOptimizedStorageImageUrl(item.imageUrl, { width: 700 })} alt="" width={700} height={500} loading="lazy" decoding="async" className="aspect-[1.4/1] w-full object-cover" /> : <div className="grid aspect-[1.4/1] place-items-center bg-stone-100 text-sm text-stone-500">{categoryLabel(item.category)}</div>}
                 <div className="p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-stone-500">{categoryLabel(item.category)}</p>
-                  <h3 className="mt-1 font-display text-xl">{item.title}</h3>
-                  <p className="mt-2 text-sm font-semibold">{formatConfiguredServiceAllPrices(provider, item)}</p>
+                  <p className="text-xs font-medium text-stone-500">{categoryLabel(item.category)}</p>
+                  <h3 className="mt-1 font-display text-xl font-medium">{item.title}</h3>
+                  <p className="mt-2 text-sm font-semibold tabular-nums">{formatConfiguredServiceAllPrices(provider, item)}</p>
                 </div>
               </Link>
             ))}

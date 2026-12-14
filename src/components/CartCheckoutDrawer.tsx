@@ -102,7 +102,7 @@ export default function CartCheckoutDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="cart-title"
-        className="absolute bottom-0 right-0 flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-w-lg sm:rounded-none"
+        className="absolute bottom-0 end-0 flex h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-paper sm:top-0 sm:h-full sm:max-w-lg sm:rounded-none sm:border-s sm:border-stone-200"
       >
         <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 sm:px-7">
           <div className="flex items-center gap-3">
@@ -133,10 +133,10 @@ export default function CartCheckoutDrawer({
             <p className="mt-3 max-w-sm text-sm leading-6 text-stone-600">
               Your request is with {brand.brandName}. They’ll message you on WhatsApp shortly to confirm the details.
             </p>
-            <div className="my-7 w-full rounded-2xl bg-white p-4 text-left">
-              <p className="text-xs font-semibold uppercase tracking-[.15em] text-stone-500">Request summary</p>
+            <div className="my-7 w-full rounded-xl border border-stone-200/80 bg-white p-4 text-start">
+              <p className="text-xs font-medium text-stone-500">Request summary</p>
               <p className="mt-2 text-sm leading-6">{submittedSummary?.items || 'Request received'}</p>
-              <p className="mt-3 text-sm font-semibold">{new Intl.NumberFormat('en').format(submittedSummary?.total ?? 0)} {brand.currency}</p>
+              <p className="mt-3 text-sm font-semibold tabular-nums">{new Intl.NumberFormat('en').format(submittedSummary?.total ?? 0)} {brand.currency}</p>
             </div>
             <a
               className="primary-button w-full"
@@ -179,9 +179,9 @@ export default function CartCheckoutDrawer({
                             <p className="whitespace-nowrap text-xs font-medium">{new Intl.NumberFormat('en').format(item.price * quantity)} {brand.currency}</p>
                           </div>
                           <div className="mt-3 flex items-center justify-between">
-                            <div className="flex items-center gap-2 rounded-full border border-stone-200 px-2 py-1">
+                            <div className="flex items-center gap-2 rounded-lg border border-stone-200 bg-white px-2 py-1">
                               <button type="button" aria-label={`Decrease ${item.title}`} onClick={() => onQuantityChange(item.id, variant, quantity - 1)} className="p-1"><Minus size={13} /></button>
-                              <span className="min-w-4 text-center text-xs">{quantity}</span>
+                              <span className="min-w-4 text-center text-xs tabular-nums">{quantity}</span>
                               <button type="button" aria-label={`Increase ${item.title}`} onClick={() => onQuantityChange(item.id, variant, quantity + 1)} className="p-1"><Plus size={13} /></button>
                             </div>
                             <button type="button" onClick={() => onRemove(item.id, variant)} aria-label={`Remove ${item.title}`} className="text-stone-400 hover:text-rose-700"><Trash2 size={15} /></button>

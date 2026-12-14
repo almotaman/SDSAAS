@@ -12,7 +12,7 @@ export default function StudioLocationButtons({
   const links = getStudioLocationLinks(location);
   if (!links.hasLocation) return null;
 
-  const buttonClass = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-stone-200 bg-white px-4 text-xs font-semibold text-ink transition hover:border-rose-300 hover:bg-rose-50';
+  const buttonClass = 'inline-flex min-h-10 items-center justify-center gap-2 rounded-lg border border-stone-200 bg-white px-4 text-xs font-medium text-ink transition-colors duration-150 hover:border-stone-300 hover:bg-stone-50';
   return (
     <div className={`flex flex-wrap gap-2 ${className}`} aria-label="Studio directions and rides">
       {links.mapsUrl && (

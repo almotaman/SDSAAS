@@ -165,7 +165,7 @@ export default function AdminTeam() {
   }
 
   return (
-    <section className="rounded-3xl bg-white p-6">
+    <section className="rounded-2xl border border-stone-200 bg-white p-6">
       <h2 className="font-display text-3xl">Team Members & Ops Access</h2>
       <p className="mt-1 text-sm text-stone-600">
         Create an invite, set a personal Ops Passcode for active staff, and share their one-time Ops Telegram link

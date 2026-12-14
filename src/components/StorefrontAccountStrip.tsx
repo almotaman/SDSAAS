@@ -1,6 +1,6 @@
 'use client';
 
-import { Heart, Sparkles } from 'lucide-react';
+import { Heart, Store } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useState } from 'react';
 import CustomerAuthBar from '@/components/CustomerAuthBar';
@@ -24,20 +24,20 @@ export default function StorefrontAccountStrip() {
   return (
     <div
       dir={isAr ? 'rtl' : 'ltr'}
-      className="border-b border-stone-200/70 bg-stone-50/90 px-4 py-1.5 text-stone-700 backdrop-blur"
+      className="border-b border-stone-200/80 bg-stone-50/90 px-4 py-2 text-stone-700 backdrop-blur"
     >
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px]">
-        <div className="flex flex-wrap items-center gap-3">
-          <a href="/" className="inline-flex items-center gap-1 font-bold text-stone-800 hover:underline">
-            <Sparkles size={11} className="text-amber-600" />
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-4">
+          <a href="/" className="inline-flex items-center gap-1.5 font-medium text-stone-800 hover:underline">
+            <Store size={13} strokeWidth={1.5} className="text-stone-500" />
             {isAr ? 'دليل زاهية' : 'Zahya'}
           </a>
           <a
             href="/wedding"
-            className="inline-flex items-center gap-1 font-bold text-rose-700 hover:underline"
+            className="inline-flex items-center gap-1.5 font-medium text-[#8b1e2b] hover:underline"
           >
-            <Heart size={11} className="fill-rose-500 text-rose-500" />
-            {isAr ? 'منصة الزفاف' : 'Wedding Planner'}
+            <Heart size={13} strokeWidth={1.5} className="text-[#8b1e2b]" />
+            {isAr ? 'منصة الزفاف' : 'Wedding planner'}
           </a>
         </div>
         <CustomerAuthBar lang={lang} compact />

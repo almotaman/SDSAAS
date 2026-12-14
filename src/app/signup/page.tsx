@@ -138,15 +138,15 @@ export default function SignupPage() {
       dir={isAr ? 'rtl' : 'ltr'}
       className="grid min-h-screen place-items-center bg-paper px-5 py-10 text-ink"
     >
-      <section className="w-full max-w-md rounded-3xl border border-stone-200/80 bg-white p-7 shadow-sm sm:p-9">
+      <section className="w-full max-w-md rounded-2xl border border-stone-200/80 bg-white p-7 sm:p-9">
         <div className="flex items-center justify-between gap-3">
-          <a href="/" className="font-display text-xl tracking-tight text-ink hover:opacity-80">
+          <a href="/" className="font-display text-xl font-medium tracking-tight text-ink hover:opacity-80">
             Zahya
           </a>
           <button
             type="button"
             onClick={toggleLang}
-            className="rounded-full border border-stone-200 px-3 py-1 text-xs font-semibold text-stone-700 transition hover:bg-stone-50"
+            className="rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors duration-150 hover:bg-stone-50"
           >
             {isAr ? 'English' : 'العربية'}
           </button>
@@ -155,7 +155,7 @@ export default function SignupPage() {
         <p className="eyebrow mt-7">
           {isAr ? 'زاهية · بوابة أصحاب الأعمال' : 'Zahya · Business registration'}
         </p>
-        <h1 className="mt-2 font-display text-3xl tracking-tight text-ink sm:text-4xl">
+        <h1 className="mt-2 font-display text-3xl font-medium tracking-tight text-ink sm:text-4xl">
           {isAr ? `ابدأ تجربتك المجانية (${trialDays} يوماً)` : `Start your ${trialDays}-day free trial`}
         </h1>
         <p className="mt-2.5 text-sm leading-6 text-stone-600">
@@ -235,27 +235,25 @@ export default function SignupPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••"
-                className={`field-input ${isAr ? 'pl-11' : 'pr-11'}`}
+                className="field-input pe-11"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className={`absolute top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-800 ${
-                  isAr ? 'left-3.5' : 'right-3.5'
-                }`}
+                className="absolute end-3.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-800"
               >
-                {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                {showPassword ? <EyeOff size={16} strokeWidth={1.5} /> : <Eye size={16} strokeWidth={1.5} />}
               </button>
             </div>
-            <p className="mt-1 text-xs text-stone-500">
-              {isAr ? '٨ أحرف على الأقل' : 'At least 8 characters'}
+            <p className="mt-1 text-xs tabular-nums text-stone-500">
+              {isAr ? '8 أحرف على الأقل' : 'At least 8 characters'}
             </p>
           </div>
 
           <div>
             <label htmlFor="signup-whatsapp" className="field-label">
-              {isAr ? 'رقم الواتساب' : 'WhatsApp Number'}
+              {isAr ? 'رقم الواتساب' : 'WhatsApp number'}
             </label>
             <input
               id="signup-whatsapp"
@@ -263,10 +261,11 @@ export default function SignupPage() {
               type="tel"
               name="whatsappNumber"
               autoComplete="tel"
+              dir="ltr"
               value={whatsappNumber}
               onChange={(e) => setWhatsappNumber(e.target.value)}
               placeholder="+20 100 000 0000"
-              className="field-input"
+              className="field-input text-start tabular-nums"
             />
           </div>
 
@@ -276,11 +275,11 @@ export default function SignupPage() {
               {conflictHref && (
                 <a
                   href={conflictHref}
-                  className="inline-block text-xs font-semibold underline underline-offset-4"
+                  className="inline-block text-xs font-medium underline underline-offset-4"
                 >
                   {conflictHref === '/admin/login'
-                    ? isAr ? 'الانتقال لتسجيل دخول المتاجر ←' : 'Go to Business Sign In →'
-                    : isAr ? 'الانتقال للصفحة المناسبة ←' : 'Open matching sign-in page →'}
+                    ? isAr ? 'الانتقال لتسجيل دخول المتاجر' : 'Go to business sign in'
+                    : isAr ? 'الانتقال للصفحة المناسبة' : 'Open matching sign-in page'}
                 </a>
               )}
             </div>
@@ -289,7 +288,7 @@ export default function SignupPage() {
           <button
             type="submit"
             disabled={busy}
-            className="flex min-h-12 w-full items-center justify-center rounded-full bg-[#271d1a] px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="flex min-h-11 w-full items-center justify-center rounded-[10px] bg-[#271d1a] px-6 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {busy
               ? isAr ? 'جاري إنشاء صفحتك…' : 'Creating your page…'
@@ -298,8 +297,8 @@ export default function SignupPage() {
         </form>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-5 text-xs text-stone-600">
-          <a href="/admin/login" className="font-semibold text-ink hover:underline underline-offset-4">
-            {isAr ? 'لديك متجر بالفعل؟ تسجيل الدخول ←' : 'Already have a business? Sign in →'}
+          <a href="/admin/login" className="font-medium text-ink hover:underline underline-offset-4">
+            {isAr ? 'لديك متجر بالفعل؟ تسجيل الدخول' : 'Already have a business? Sign in'}
           </a>
           <a href="/" className="hover:text-ink hover:underline underline-offset-4">
             {isAr ? 'العودة لزاهية' : 'Back to Zahya'}

@@ -65,18 +65,18 @@ export default async function WeddingInvitePage({
 
   if (!ws) {
     return (
-      <main className="grid min-h-screen place-items-center bg-[#f7f2ec] p-5 text-center">
-        <section className="w-full max-w-md rounded-[2rem] border border-stone-200 bg-white p-8 shadow-xl">
-          <p className="text-xs font-bold uppercase tracking-widest text-rose-700">Zahya Weddings</p>
-          <h1 className="mt-3 font-display text-2xl font-bold text-stone-900">
-            الدعوة غير موجودة · Invitation Not Found
+      <main className="grid min-h-screen place-items-center bg-paper p-5 text-center">
+        <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8">
+          <p className="eyebrow text-[#8b1e2b]">Zahya Weddings</p>
+          <h1 className="mt-3 font-display text-2xl font-semibold text-stone-900">
+            الدعوة غير موجودة · Invitation not found
           </h1>
           <p className="mt-2 text-sm text-stone-600">
             تأكد من رابط الدعوة أو صمّم دعوتك الإلكترونية مجاناً عبر منصة زاهية.
           </p>
           <a
             href="/wedding"
-            className="mt-6 inline-flex rounded-full bg-stone-900 px-5 py-2.5 text-xs font-bold text-white"
+            className="mt-6 inline-flex rounded-[10px] bg-stone-900 px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-stone-800"
           >
             فتح منصة الزفاف · Zahya Weddings
           </a>
@@ -102,7 +102,7 @@ export default async function WeddingInvitePage({
 
   return (
     <AnimatedWeddingInvite
-      initial={{
+      initialData={{
         slug: ws.workspaceSlug,
         active,
         expired: !isInviteActive(ws),

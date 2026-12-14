@@ -15,7 +15,6 @@ import {
   Scissors,
   Share2,
   ShieldCheck,
-  Sparkles,
   Trash2,
   UserCheck,
   UserPlus,
@@ -308,8 +307,8 @@ export default function OpsMiniApp({
         setQrResult({
           ok: true,
           text: isAr
-            ? `✅ تم تسجيل دخول ${res.booking.clientName} (${res.booking.startTime})`
-            : `✅ Checked in ${res.booking.clientName} (${res.booking.startTime})`,
+            ? `تم تسجيل دخول ${res.booking.clientName} (${res.booking.startTime})`
+            : `Checked in ${res.booking.clientName} (${res.booking.startTime})`,
         });
         const dash = await opsFetch<OpsDashboardPayload>('/dashboard');
         setDashboard(dash);
@@ -615,9 +614,9 @@ export default function OpsMiniApp({
 
   if (!initData && !loading) {
     return (
-      <main style={themeStyle} dir={isAr ? 'rtl' : 'ltr'} className="grid min-h-screen place-items-center bg-[#fbf8f4] p-6 text-center text-stone-900">
-        <section className="max-w-sm rounded-3xl bg-white p-6 shadow-sm">
-          <ShieldCheck size={32} className="mx-auto text-emerald-700" />
+      <main style={themeStyle} dir={isAr ? 'rtl' : 'ltr'} className="grid min-h-screen place-items-center bg-paper p-6 text-center text-stone-900">
+        <section className="max-w-sm rounded-2xl border border-stone-200 bg-white p-6">
+          <ShieldCheck size={32} strokeWidth={1.5} className="mx-auto text-emerald-700" />
           <h1 className="mt-3 font-display text-2xl">
             {isAr ? 'افتح التطبيق من بوت الإدارة في تيليجرام' : 'Open from your Telegram Ops Bot'}
           </h1>
@@ -632,13 +631,13 @@ export default function OpsMiniApp({
   }
 
   return (
-    <main style={themeStyle} dir={isAr ? 'rtl' : 'ltr'} className="mx-auto min-h-screen max-w-lg bg-[#fbf8f4] pb-28 text-stone-900">
+    <main style={themeStyle} dir={isAr ? 'rtl' : 'ltr'} className="mx-auto min-h-screen max-w-lg bg-paper pb-28 text-stone-900">
       {/* Ops Header */}
       <header className="bg-[#271d1a] px-4 pb-4 pt-4 text-white">
         <div className="flex items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2.5">
             <span
-              className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-full border border-white/20 font-display text-base font-bold text-white"
+              className="grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl border border-white/20 font-display text-base font-semibold text-white"
               style={{ backgroundColor: provider.accentColor }}
             >
               {provider.logoUrl ? (
@@ -670,7 +669,7 @@ export default function OpsMiniApp({
               <button
                 type="button"
                 onClick={launchQuickQrScan}
-                className="inline-flex items-center gap-1 rounded-full bg-emerald-500 px-3 py-1.5 text-xs font-bold text-stone-950 shadow-sm"
+                className="inline-flex items-center gap-1 rounded-lg bg-emerald-500 px-3 py-1.5 text-xs font-medium text-stone-950 transition-colors hover:bg-emerald-400"
               >
                 <QrCode size={14} /> {isAr ? 'مسح QR' : 'Scan QR'}
               </button>
@@ -680,7 +679,7 @@ export default function OpsMiniApp({
                 type="button"
                 onClick={() => void lockNow()}
                 aria-label={isAr ? 'قفل الجلسة' : 'Lock'}
-                className="rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+                className="rounded-lg bg-white/15 p-2 text-white transition-colors hover:bg-white/25"
               >
                 <Lock size={14} />
               </button>
@@ -688,7 +687,7 @@ export default function OpsMiniApp({
             <button
               type="button"
               onClick={toggleLanguage}
-              className="inline-flex items-center gap-1 rounded-full bg-white/15 px-2.5 py-1.5 text-[11px] font-semibold text-white"
+              className="inline-flex items-center gap-1 rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-medium text-white transition-colors hover:bg-white/25"
             >
               <Globe size={12} /> {isAr ? 'EN' : 'عربي'}
             </button>
@@ -701,14 +700,14 @@ export default function OpsMiniApp({
           {isAr ? 'جاري التحقق من الحساب…' : 'Checking studio access…'}
         </div>
       ) : authError ? (
-        <section className="m-4 rounded-3xl bg-white p-6 text-center shadow-sm">
-          <p className="font-bold text-rose-700">{authError}</p>
+        <section className="m-4 rounded-2xl border border-stone-200 bg-white p-6 text-center">
+          <p className="font-semibold text-rose-700">{authError}</p>
         </section>
       ) : !status?.unlocked ? (
         /* Passcode Unlock Gate */
-        <section className="m-4 rounded-3xl bg-white p-6 shadow-sm">
-          <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-stone-100 text-stone-800">
-            <KeyRound size={24} />
+        <section className="m-4 rounded-2xl border border-stone-200 bg-white p-6">
+          <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-stone-100 text-stone-800">
+            <KeyRound size={22} strokeWidth={1.5} />
           </div>
           <h2 className="mt-4 text-center font-display text-2xl">
             {isAr ? 'أدخل رمز المرور للمتابعة' : 'Enter Ops Passcode'}
@@ -719,7 +718,7 @@ export default function OpsMiniApp({
               : isAr ? `أهلاً ${status?.displayName} — اكتب رمز مرور الموظف` : `Hi ${status?.displayName} — enter Staff Passcode`}
           </p>
           {!status?.hasPasscodeConfigured ? (
-            <p className="mt-4 rounded-2xl bg-amber-50 p-3 text-center text-xs font-medium text-amber-900">
+            <p className="mt-4 rounded-xl bg-amber-50 p-3 text-center text-xs font-medium text-amber-900">
               {isAr
                 ? 'لم يتم تعيين رمز مرور بعد في لوحة التحكم (/admin).'
                 : 'No Ops Passcode is set yet in /admin.'}
@@ -728,25 +727,26 @@ export default function OpsMiniApp({
             <form onSubmit={(e) => void submitUnlock(e)} className="mt-5 space-y-3">
               <input
                 type="password"
+                dir="ltr"
                 inputMode="text"
                 maxLength={16}
                 required
                 value={passcode}
                 onChange={(e) => setPasscode(e.target.value)}
                 placeholder={isAr ? 'رمز المرور (4-16)' : 'Passcode (4-16)'}
-                className="w-full rounded-2xl border border-stone-300 bg-stone-50 p-3.5 text-center text-lg font-bold tracking-widest"
+                className="w-full rounded-[10px] border border-stone-300 bg-stone-50 p-3.5 text-center text-lg font-medium tabular-nums"
               />
               {unlockError && (
-                <p role="alert" className="rounded-xl bg-rose-50 p-2.5 text-center text-xs font-semibold text-rose-800">
+                <p role="alert" className="rounded-xl bg-rose-50 p-2.5 text-center text-xs font-medium text-rose-800">
                   {unlockError}
                 </p>
               )}
               <button
                 type="submit"
                 disabled={unlockBusy || !passcode.trim()}
-                className="w-full rounded-full bg-[var(--accent)] py-3.5 text-sm font-bold text-white disabled:opacity-50"
+                className="w-full rounded-[10px] bg-[var(--accent)] py-3.5 text-sm font-medium text-white transition-colors hover:brightness-95 disabled:opacity-50"
               >
-                {unlockBusy ? (isAr ? 'جاري الفتح…' : 'Unlocking…') : isAr ? 'فتح الإدارة 🔓' : 'Unlock Ops 🔓'}
+                {unlockBusy ? (isAr ? 'جاري الفتح…' : 'Unlocking…') : isAr ? 'فتح الإدارة' : 'Unlock Ops'}
               </button>
             </form>
           )}
@@ -754,7 +754,7 @@ export default function OpsMiniApp({
       ) : dashboard ? (
         <>
           {notice && (
-            <p role="status" className="mx-4 mt-3 rounded-2xl bg-emerald-50 p-3 text-center text-xs font-bold text-emerald-900">
+            <p role="status" className="mx-4 mt-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-center text-xs font-medium text-emerald-900">
               {notice}
             </p>
           )}
@@ -762,17 +762,17 @@ export default function OpsMiniApp({
           {/* Owner Summary Strip */}
           {dashboard.role === 'owner' && dashboard.summary && tab !== 'qr' && (
             <div className="mx-4 mt-3 grid grid-cols-3 gap-2">
-              <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
-                <p className="text-[10px] text-stone-500">{isAr ? 'مواعيد اليوم' : 'Today'}</p>
-                <p className="mt-0.5 text-lg font-bold">{dashboard.summary.todayCount}</p>
+              <div className="rounded-xl border border-stone-200 bg-white p-3 text-center">
+                <p className="text-[11px] text-stone-500">{isAr ? 'مواعيد اليوم' : 'Today'}</p>
+                <p className="mt-0.5 text-lg font-semibold tabular-nums">{dashboard.summary.todayCount}</p>
               </div>
-              <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
-                <p className="text-[10px] text-stone-500">{isAr ? 'في الانتظار' : 'Pending'}</p>
-                <p className="mt-0.5 text-lg font-bold text-amber-700">{dashboard.summary.pendingCount}</p>
+              <div className="rounded-xl border border-stone-200 bg-white p-3 text-center">
+                <p className="text-[11px] text-stone-500">{isAr ? 'في الانتظار' : 'Pending'}</p>
+                <p className="mt-0.5 text-lg font-semibold text-amber-700 tabular-nums">{dashboard.summary.pendingCount}</p>
               </div>
-              <div className="rounded-2xl bg-white p-3 text-center shadow-sm">
-                <p className="text-[10px] text-stone-500">{isAr ? 'مبيعات اليوم' : 'Today Rev'}</p>
-                <p className="mt-0.5 text-lg font-bold text-emerald-700">
+              <div className="rounded-xl border border-stone-200 bg-white p-3 text-center">
+                <p className="text-[11px] text-stone-500">{isAr ? 'مبيعات اليوم' : 'Today rev'}</p>
+                <p className="mt-0.5 text-lg font-semibold text-emerald-700 tabular-nums">
                   {new Intl.NumberFormat('en').format(dashboard.summary.todayRevenue)}
                 </p>
               </div>
@@ -780,11 +780,11 @@ export default function OpsMiniApp({
           )}
 
           {/* Tabs */}
-          <div className="mx-4 mt-3 flex gap-1.5 overflow-x-auto pb-1 text-xs font-bold">
+          <div className="mx-4 mt-3 flex gap-1.5 overflow-x-auto pb-1 text-xs font-medium">
             <button
               type="button"
               onClick={() => setTab('schedule')}
-              className={`shrink-0 rounded-full px-3.5 py-2 ${tab === 'schedule' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
+              className={`shrink-0 rounded-lg px-3.5 py-2 transition-colors ${tab === 'schedule' ? 'bg-[#271d1a] text-white' : 'border border-stone-200 bg-white text-stone-700'}`}
             >
               {isAr ? 'الجدول' : 'Schedule'}
             </button>
@@ -792,7 +792,7 @@ export default function OpsMiniApp({
               <button
                 type="button"
                 onClick={() => setTab('pending')}
-                className={`shrink-0 rounded-full px-3.5 py-2 ${tab === 'pending' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
+                className={`shrink-0 rounded-lg px-3.5 py-2 tabular-nums transition-colors ${tab === 'pending' ? 'bg-[#271d1a] text-white' : 'border border-stone-200 bg-white text-stone-700'}`}
               >
                 {isAr ? `معلقة (${dashboard.summary?.pendingCount ?? 0})` : `Pending (${dashboard.summary?.pendingCount ?? 0})`}
               </button>
@@ -800,7 +800,7 @@ export default function OpsMiniApp({
             <button
               type="button"
               onClick={() => setTab('qr')}
-              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 ${tab === 'qr' ? 'bg-emerald-700 text-white' : 'bg-emerald-50 text-emerald-900'}`}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3.5 py-2 transition-colors ${tab === 'qr' ? 'bg-emerald-700 text-white' : 'border border-emerald-200 bg-emerald-50 text-emerald-900'}`}
             >
               <QrCode size={13} /> {isAr ? 'مسح QR' : 'Scan QR'}
             </button>
@@ -809,21 +809,21 @@ export default function OpsMiniApp({
                 <button
                   type="button"
                   onClick={() => setTab('services')}
-                  className={`shrink-0 rounded-full px-3.5 py-2 ${tab === 'services' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
+                  className={`shrink-0 rounded-lg px-3.5 py-2 transition-colors ${tab === 'services' ? 'bg-[#271d1a] text-white' : 'border border-stone-200 bg-white text-stone-700'}`}
                 >
                   {isAr ? 'الخدمات' : 'Services'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab('team')}
-                  className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3.5 py-2 ${tab === 'team' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-3.5 py-2 transition-colors ${tab === 'team' ? 'bg-[#271d1a] text-white' : 'border border-stone-200 bg-white text-stone-700'}`}
                 >
                   <Users size={13} /> {isAr ? 'الفريق' : 'Team'}
                 </button>
                 <button
                   type="button"
                   onClick={() => setTab('links')}
-                  className={`shrink-0 rounded-full px-3.5 py-2 ${tab === 'links' ? 'bg-[#271d1a] text-white' : 'bg-white text-stone-700'}`}
+                  className={`shrink-0 rounded-lg px-3.5 py-2 transition-colors ${tab === 'links' ? 'bg-[#271d1a] text-white' : 'border border-stone-200 bg-white text-stone-700'}`}
                 >
                   {isAr ? 'الروابط' : 'Links'}
                 </button>
@@ -833,7 +833,7 @@ export default function OpsMiniApp({
               type="button"
               onClick={() => void loadStatusAndDashboard()}
               aria-label="Refresh"
-              className="shrink-0 rounded-full bg-white p-2 text-stone-600"
+              className="shrink-0 rounded-lg border border-stone-200 bg-white p-2 text-stone-600"
             >
               <RefreshCw size={14} />
             </button>
@@ -844,13 +844,13 @@ export default function OpsMiniApp({
             <section className="space-y-3 px-4 pt-3">
               {tab === 'schedule' && (
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex gap-1.5 text-xs font-semibold">
+                  <div className="flex gap-1.5 text-xs font-medium">
                     {(['today', 'tomorrow', 'all'] as const).map((key) => (
                       <button
                         key={key}
                         type="button"
                         onClick={() => setDateFilter(key)}
-                        className={`rounded-full px-3 py-1.5 ${dateFilter === key ? 'bg-[var(--accent)] text-white' : 'bg-white text-stone-600'}`}
+                        className={`rounded-lg px-3 py-1.5 transition-colors ${dateFilter === key ? 'bg-[var(--accent)] text-white' : 'border border-stone-200 bg-white text-stone-600'}`}
                       >
                         {key === 'today' ? (isAr ? 'اليوم' : 'Today') : key === 'tomorrow' ? (isAr ? 'بكرة' : 'Tomorrow') : (isAr ? 'الكل' : 'All')}
                       </button>
@@ -860,8 +860,8 @@ export default function OpsMiniApp({
                     <button
                       type="button"
                       onClick={() => setStaffFilter((f) => (f === 'all' ? 'mine' : 'all'))}
-                      className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                        staffFilter === 'mine' ? 'bg-emerald-700 text-white' : 'bg-white text-stone-700'
+                      className={`inline-flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
+                        staffFilter === 'mine' ? 'bg-emerald-700 text-white' : 'border border-stone-200 bg-white text-stone-700'
                       }`}
                     >
                       <UserCheck size={12} /> {staffFilter === 'mine' ? (isAr ? 'مواعيدي فقط' : 'My Bookings') : (isAr ? 'كل المتجر' : 'All Team')}
@@ -871,38 +871,38 @@ export default function OpsMiniApp({
               )}
 
               {visibleBookings.length === 0 ? (
-                <p className="rounded-3xl bg-white p-6 text-center text-sm text-stone-500">
+                <p className="rounded-2xl border border-stone-200 bg-white p-6 text-center text-sm text-stone-500">
                   {isAr ? 'مفيش حجوزات هنا دلوقتي.' : 'No bookings in this view.'}
                 </p>
               ) : (
                 visibleBookings.map((b) => (
                   <article
                     key={b.$id}
-                    className={`rounded-3xl border bg-white p-4 shadow-sm ${
-                      b.assignedToMe ? 'border-emerald-400 ring-1 ring-emerald-400' : 'border-stone-200/80'
+                    className={`rounded-2xl border bg-white p-4 ${
+                      b.assignedToMe ? 'border-emerald-400 ring-1 ring-emerald-400' : 'border-stone-200'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-[11px] font-bold">
-                            <Clock3 size={11} /> {b.bookingDate} · {b.startTime}–{b.endTime}
+                          <span className="inline-flex items-center gap-1 rounded-md bg-stone-100 px-2 py-0.5 text-[11px] font-medium tabular-nums">
+                            <Clock3 size={11} /> <bdi dir="ltr">{b.bookingDate} · {b.startTime}–{b.endTime}</bdi>
                           </span>
                           {b.durationLabel && (
-                            <span className="text-[11px] text-stone-500">({b.durationLabel})</span>
+                            <span className="text-[11px] text-stone-500 tabular-nums">({b.durationLabel})</span>
                           )}
                           {b.assignedToMe && (
-                            <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-900">
+                            <span className="rounded-md bg-emerald-100 px-2 py-0.5 text-[10px] font-medium text-emerald-900">
                               {isAr ? 'مخصص لك' : 'Assigned to you'}
                             </span>
                           )}
                         </div>
                         <h3 className="mt-2 font-display text-lg">{b.clientName}</h3>
                         {b.clientWhatsapp && (
-                          <p dir="ltr" className="text-xs text-stone-500">{b.clientWhatsapp}</p>
+                          <p dir="ltr" className="text-xs text-stone-500 tabular-nums">{b.clientWhatsapp}</p>
                         )}
                       </div>
-                      <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${
+                      <span className={`rounded-md px-2.5 py-0.5 text-[11px] font-medium ${
                         b.bookingStatus === 'confirmed'
                           ? 'bg-emerald-100 text-emerald-900'
                           : b.bookingStatus === 'checked_in'
@@ -917,7 +917,7 @@ export default function OpsMiniApp({
 
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {b.serviceNames.map((svc, idx) => (
-                        <span key={`${svc}-${idx}`} className="rounded-full bg-[#fbf8f4] px-2.5 py-1 text-xs font-semibold text-stone-800">
+                        <span key={`${svc}-${idx}`} className="rounded-md bg-paper px-2.5 py-1 text-xs font-medium text-stone-800">
                           {svc}
                         </span>
                       ))}
@@ -925,32 +925,32 @@ export default function OpsMiniApp({
 
                     {b.specialistName && (
                       <p className="mt-2 text-xs text-stone-600">
-                        👤 {isAr ? 'المختص:' : 'Specialist:'} <b>{b.specialistName}</b>
+                        {isAr ? 'المختص:' : 'Specialist:'} <span className="font-medium text-stone-900">{b.specialistName}</span>
                       </p>
                     )}
 
                     {b.clientNotes && (
                       <p className="mt-2 rounded-xl bg-stone-50 p-2.5 text-xs text-stone-700">
-                        📝 {b.clientNotes}
+                        {b.clientNotes}
                       </p>
                     )}
 
                     {dashboard.role === 'owner' && (
                       <div className="mt-3 space-y-2 border-t border-stone-100 pt-3">
-                        <p className="flex justify-between text-xs">
+                        <p className="flex justify-between text-xs tabular-nums">
                           <span className="text-stone-500">{isAr ? 'الإجمالي / العربون' : 'Total / Deposit'}</span>
-                          <b>
+                          <span className="font-medium">
                             {b.totalPrice ?? 0} ({b.depositRequired ?? 0} · {b.depositStatus})
-                          </b>
+                          </span>
                         </p>
                         <div className="flex flex-wrap gap-2">
                           {b.hasReceipt && (
                             <button
                               type="button"
                               onClick={() => void openReceipt(b.$id)}
-                              className="inline-flex items-center gap-1 rounded-full border border-stone-300 px-3 py-1.5 text-xs font-semibold text-stone-800"
+                              className="inline-flex items-center gap-1 rounded-lg border border-stone-300 px-3 py-1.5 text-xs font-medium text-stone-800"
                             >
-                              <Eye size={13} /> {isAr ? 'عرض الإيصال' : 'View Receipt'}
+                              <Eye size={13} /> {isAr ? 'عرض الإيصال' : 'View receipt'}
                             </button>
                           )}
                           {b.bookingStatus === 'pending' && (
@@ -959,7 +959,7 @@ export default function OpsMiniApp({
                                 type="button"
                                 disabled={busyBookingId === b.$id}
                                 onClick={() => void mutateBooking(b.$id, 'approve')}
-                                className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                               >
                                 <Check size={13} /> {isAr ? 'تأكيد' : 'Approve'}
                               </button>
@@ -967,7 +967,7 @@ export default function OpsMiniApp({
                                 type="button"
                                 disabled={busyBookingId === b.$id}
                                 onClick={() => void mutateBooking(b.$id, 'reject')}
-                                className="inline-flex items-center gap-1 rounded-full bg-rose-700 px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-50"
+                                className="inline-flex items-center gap-1 rounded-lg bg-rose-700 px-3.5 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                               >
                                 <X size={13} /> {isAr ? 'رفض' : 'Reject'}
                               </button>
@@ -978,9 +978,9 @@ export default function OpsMiniApp({
                               type="button"
                               disabled={busyBookingId === b.$id}
                               onClick={() => void mutateBooking(b.$id, 'complete')}
-                              className="rounded-full bg-[#271d1a] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+                              className="rounded-lg bg-[#271d1a] px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
                             >
-                              {isAr ? 'تمت الخدمة' : 'Mark Completed'}
+                              {isAr ? 'تمت الخدمة' : 'Mark completed'}
                             </button>
                           )}
                         </div>
@@ -994,13 +994,13 @@ export default function OpsMiniApp({
 
           {/* Easy QR Scanner Tab */}
           {tab === 'qr' && (
-            <section className="mx-4 mt-3 space-y-4 rounded-3xl bg-white p-5 shadow-sm">
+            <section className="mx-4 mt-3 space-y-4 rounded-2xl border border-stone-200 bg-white p-5">
               <div className="text-center">
-                <div className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-100 text-emerald-800">
-                  <QrCode size={26} />
+                <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-emerald-100 text-emerald-800">
+                  <QrCode size={24} strokeWidth={1.5} />
                 </div>
                 <h2 className="mt-3 font-display text-2xl">
-                  {isAr ? 'تسجيل دخول العميل بـ QR' : 'QR Pass Check-In'}
+                  {isAr ? 'تسجيل دخول العميل بـ QR' : 'QR pass check-in'}
                 </h2>
                 <p className="mt-1 text-xs text-stone-600">
                   {isAr
@@ -1014,51 +1014,51 @@ export default function OpsMiniApp({
                   <button
                     type="button"
                     onClick={launchQuickQrScan}
-                    className="inline-flex items-center gap-2 rounded-full bg-emerald-700 px-5 py-3 text-sm font-bold text-white shadow-sm"
+                    className="inline-flex items-center gap-2 rounded-[10px] bg-emerald-700 px-5 py-3 text-sm font-medium text-white transition-colors hover:bg-emerald-800"
                   >
-                    <Camera size={16} /> {isAr ? 'مسح بكاميرا تيليجرام' : 'Open Telegram QR Scanner'}
+                    <Camera size={16} /> {isAr ? 'مسح بكاميرا تيليجرام' : 'Open Telegram QR scanner'}
                   </button>
                 )}
                 <button
                   type="button"
                   onClick={() => setCameraActive((v) => !v)}
-                  className="inline-flex items-center gap-2 rounded-full border border-stone-300 bg-stone-50 px-4 py-3 text-xs font-bold text-stone-800"
+                  className="inline-flex items-center gap-2 rounded-[10px] border border-stone-300 bg-stone-50 px-4 py-3 text-xs font-medium text-stone-800"
                 >
-                  <Camera size={14} /> {cameraActive ? (isAr ? 'إيقاف الكاميرا' : 'Stop Camera') : (isAr ? 'كاميرا المتصفح' : 'Browser Camera')}
+                  <Camera size={14} /> {cameraActive ? (isAr ? 'إيقاف الكاميرا' : 'Stop camera') : (isAr ? 'كاميرا المتصفح' : 'Browser camera')}
                 </button>
               </div>
 
               {cameraActive && (
-                <div className="overflow-hidden rounded-2xl bg-black">
+                <div className="overflow-hidden rounded-xl bg-black">
                   <video ref={videoRef} playsInline muted className="max-h-64 w-full object-cover" />
                 </div>
               )}
 
               <div className="space-y-2 border-t border-stone-100 pt-3">
-                <label className="block text-xs font-bold text-stone-600">
+                <label className="block text-xs font-medium text-stone-600">
                   {isAr ? 'أو الصق كود التذكرة يدوياً' : 'Or paste pass code manually'}
                   <input
                     value={qrInput}
                     dir="ltr"
                     onChange={(e) => setQrInput(e.target.value)}
                     placeholder="https://www.zahya.tech/check-in/..."
-                    className="mt-1.5 w-full rounded-xl border border-stone-200 p-3 text-xs"
+                    className="mt-1.5 w-full rounded-[10px] border border-stone-200 p-3 text-xs"
                   />
                 </label>
                 <button
                   type="button"
                   disabled={qrBusy || !qrInput.trim()}
                   onClick={() => void redeemQrCode(qrInput)}
-                  className="w-full rounded-full bg-[#271d1a] py-3 text-xs font-bold text-white disabled:opacity-40"
+                  className="w-full rounded-[10px] bg-[#271d1a] py-3 text-xs font-medium text-white disabled:opacity-40"
                 >
-                  {qrBusy ? (isAr ? 'جاري التحقق…' : 'Checking…') : (isAr ? 'تسجيل الدخول الآن ✅' : 'Redeem & Check In')}
+                  {qrBusy ? (isAr ? 'جاري التحقق…' : 'Checking…') : (isAr ? 'تسجيل الدخول الآن' : 'Redeem & check in')}
                 </button>
               </div>
 
               {qrResult && (
                 <div
                   role={qrResult.ok ? 'status' : 'alert'}
-                  className={`rounded-2xl p-4 text-center text-sm font-bold ${
+                  className={`rounded-xl p-4 text-center text-sm font-medium ${
                     qrResult.ok ? 'bg-emerald-50 text-emerald-900' : 'bg-rose-50 text-rose-900'
                   }`}
                 >
@@ -1072,12 +1072,12 @@ export default function OpsMiniApp({
           {tab === 'services' && dashboard.role === 'owner' && dashboard.services && (
             <section className="mx-4 mt-3 space-y-2.5">
               {dashboard.services.map((svc) => (
-                <div key={svc.$id} className="flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm">
+                <div key={svc.$id} className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4">
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 truncate font-semibold text-sm">
-                      <Scissors size={14} /> {svc.title}
+                      <Scissors size={14} strokeWidth={1.5} /> {svc.title}
                     </p>
-                    <p className="text-xs text-stone-500">
+                    <p className="text-xs text-stone-500 tabular-nums">
                       {svc.durationMinutes}m · {svc.fullPrice}
                     </p>
                   </div>
@@ -1085,7 +1085,7 @@ export default function OpsMiniApp({
                     type="button"
                     disabled={busyServiceId === svc.$id}
                     onClick={() => void toggleService(svc)}
-                    className={`shrink-0 rounded-full px-4 py-2 text-xs font-bold ${
+                    className={`shrink-0 rounded-lg px-4 py-2 text-xs font-medium ${
                       svc.isActive ? 'bg-emerald-100 text-emerald-900' : 'bg-stone-200 text-stone-700'
                     }`}
                   >
@@ -1099,14 +1099,14 @@ export default function OpsMiniApp({
           {/* Owner Team Onboarding & Management */}
           {tab === 'team' && dashboard.role === 'owner' && (
             <section className="mx-4 mt-3 space-y-3">
-              <form onSubmit={addStaffMember} className="rounded-3xl bg-white p-5 shadow-sm">
+              <form onSubmit={addStaffMember} className="rounded-2xl border border-stone-200 bg-white p-5">
                 <h2 className="flex items-center gap-2 font-display text-xl">
-                  <UserPlus size={18} /> {isAr ? 'إضافة عضو فريق' : 'Add Staff Member'}
+                  <UserPlus size={18} strokeWidth={1.5} /> {isAr ? 'إضافة عضو فريق' : 'Add staff member'}
                 </h2>
                 <p className="mt-1 text-xs text-stone-600">
                   {isAr
                     ? 'اكتب اسم عضو الفريق فقط، وسنجهز رابط دخول ورمز PIN من 6 أرقام فوراً.'
-                    : 'Enter their display name only — we auto-create a 6-digit PIN & one-time invite link.'}
+                    : 'Enter their display name only — we create a 6-digit PIN & one-time invite link.'}
                 </p>
                 <div className="mt-3 flex gap-2">
                   <input
@@ -1115,30 +1115,30 @@ export default function OpsMiniApp({
                     required
                     onChange={(e) => setStaffNameInput(e.target.value)}
                     placeholder={isAr ? 'مثال: سارة أحمد' : 'e.g. Sara Ahmed'}
-                    className="min-w-0 flex-1 rounded-2xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
+                    className="min-w-0 flex-1 rounded-[10px] border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-sm"
                   />
                   <button
                     type="submit"
                     disabled={staffBusy || staffNameInput.trim().length < 2}
-                    className="shrink-0 rounded-full bg-[var(--accent)] px-4 py-2.5 text-xs font-bold text-white disabled:opacity-50"
+                    className="shrink-0 rounded-[10px] bg-[var(--accent)] px-4 py-2.5 text-xs font-medium text-white disabled:opacity-50"
                   >
-                    {staffBusy ? (isAr ? 'جاري الإضافة…' : 'Adding…') : (isAr ? 'إضافة وإنشاء دعوة' : 'Add & Invite')}
+                    {staffBusy ? (isAr ? 'جاري الإضافة…' : 'Adding…') : (isAr ? 'إضافة وإنشاء دعوة' : 'Add & invite')}
                   </button>
                 </div>
                 {staffError && (
-                  <p role="alert" className="mt-2 rounded-xl bg-rose-50 p-2.5 text-xs font-semibold text-rose-800">
+                  <p role="alert" className="mt-2 rounded-xl bg-rose-50 p-2.5 text-xs font-medium text-rose-800">
                     {staffError}
                   </p>
                 )}
               </form>
 
               {staffInvite && (
-                <div className="rounded-3xl border border-emerald-300 bg-emerald-50 p-4 text-xs shadow-sm">
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-xs">
                   <div className="flex items-center justify-between gap-2">
-                    <p className="font-bold text-emerald-950">
-                      ✅ {isAr ? `دعوة جاهزة لـ ${staffInvite.member.name}` : `Invite ready for ${staffInvite.member.name}`}
+                    <p className="font-semibold text-emerald-950">
+                      {isAr ? `دعوة جاهزة لـ ${staffInvite.member.name}` : `Invite ready for ${staffInvite.member.name}`}
                     </p>
-                    <span dir="ltr" className="rounded-full bg-white px-2.5 py-1 font-mono font-bold text-emerald-900">
+                    <span dir="ltr" className="rounded-md bg-white px-2.5 py-1 font-mono font-semibold text-emerald-900 tabular-nums">
                       PIN: {staffInvite.passcode}
                     </span>
                   </div>
@@ -1149,23 +1149,23 @@ export default function OpsMiniApp({
                     <button
                       type="button"
                       onClick={() => copyLink('staffMsg', staffInvite.messageText)}
-                      className="inline-flex items-center gap-1 rounded-full bg-[#271d1a] px-3.5 py-2 font-bold text-white"
+                      className="inline-flex items-center gap-1 rounded-lg bg-[#271d1a] px-3.5 py-2 font-medium text-white"
                     >
                       {copiedKey === 'staffMsg' ? <Check size={13} /> : <Copy size={13} />}
-                      {copiedKey === 'staffMsg' ? (isAr ? 'اتنسخت الرسالة!' : 'Copied!') : (isAr ? 'نسخ رسالة الدعوة' : 'Copy Invite')}
+                      {copiedKey === 'staffMsg' ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ رسالة الدعوة' : 'Copy invite')}
                     </button>
                     <button
                       type="button"
                       onClick={() => copyLink('staffUrl', staffInvite.linkUrl)}
-                      className="inline-flex items-center gap-1 rounded-full bg-white px-3.5 py-2 font-semibold text-stone-800 shadow-sm"
+                      className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3.5 py-2 font-medium text-stone-800"
                     >
-                      <Copy size={13} /> {copiedKey === 'staffUrl' ? (isAr ? 'اتنسخ الرابط!' : 'Copied Link!') : (isAr ? 'نسخ الرابط' : 'Copy Link')}
+                      <Copy size={13} /> {copiedKey === 'staffUrl' ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ الرابط' : 'Copy link')}
                     </button>
                     <a
                       href={staffInvite.shareUrl}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-emerald-700 px-3.5 py-2 font-bold text-white"
+                      className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3.5 py-2 font-medium text-white"
                     >
                       <Share2 size={13} /> {isAr ? 'إرسال على تيليجرام' : 'Share on Telegram'}
                     </a>
@@ -1175,26 +1175,26 @@ export default function OpsMiniApp({
 
               <div className="space-y-2.5">
                 {staffLoading ? (
-                  <p className="rounded-2xl bg-white p-5 text-center text-xs text-stone-500">
+                  <p className="rounded-xl border border-stone-200 bg-white p-5 text-center text-xs text-stone-500">
                     {isAr ? 'جاري تحميل الفريق…' : 'Loading team…'}
                   </p>
                 ) : staffList.length === 0 ? (
-                  <p className="rounded-2xl bg-white p-5 text-center text-xs text-stone-500">
+                  <p className="rounded-xl border border-stone-200 bg-white p-5 text-center text-xs text-stone-500">
                     {isAr ? 'لا يوجد فريق مضاف حالياً. ابدأ بإضافة أول عضو فوق.' : 'No active staff yet. Add your first member above.'}
                   </p>
                 ) : (
                   staffList.map((member) => (
-                    <div key={member.$id} className="flex items-center justify-between gap-2 rounded-2xl bg-white p-4 shadow-sm">
+                    <div key={member.$id} className="flex items-center justify-between gap-2 rounded-xl border border-stone-200 bg-white p-4">
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-bold">{member.name}</p>
-                        <span className={`mt-1 inline-block rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                        <p className="truncate text-sm font-semibold">{member.name}</p>
+                        <span className={`mt-1 inline-block rounded-md px-2 py-0.5 text-[11px] font-medium ${
                           member.hasOpsTelegramLinked
                             ? 'bg-emerald-100 text-emerald-900'
                             : 'bg-amber-100 text-amber-900'
                         }`}>
                           {member.hasOpsTelegramLinked
-                            ? (isAr ? 'مربوطة ✅' : 'Linked ✅')
-                            : (isAr ? 'في انتظار الربط ⏳' : 'Pending link ⏳')}
+                            ? (isAr ? 'مربوط' : 'Linked')
+                            : (isAr ? 'في انتظار الربط' : 'Pending link')}
                         </span>
                       </div>
                       <div className="flex shrink-0 items-center gap-1.5">
@@ -1202,7 +1202,7 @@ export default function OpsMiniApp({
                           type="button"
                           disabled={staffBusy}
                           onClick={() => void reinviteStaff(member)}
-                          className="inline-flex items-center gap-1 rounded-full border border-stone-200 px-3 py-1.5 text-[11px] font-bold text-stone-800 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-stone-200 px-3 py-1.5 text-xs font-medium text-stone-800 disabled:opacity-50"
                         >
                           <RefreshCw size={11} /> {isAr ? 'دعوة جديدة' : 'New PIN'}
                         </button>
@@ -1211,7 +1211,7 @@ export default function OpsMiniApp({
                           disabled={staffBusy}
                           onClick={() => void removeStaff(member)}
                           aria-label={isAr ? `إزالة ${member.name}` : `Remove ${member.name}`}
-                          className="inline-flex items-center gap-1 rounded-full border border-rose-200 px-3 py-1.5 text-[11px] font-bold text-rose-700 disabled:opacity-50"
+                          className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 disabled:opacity-50"
                         >
                           <Trash2 size={11} /> {isAr ? 'إزالة' : 'Remove'}
                         </button>
@@ -1225,31 +1225,31 @@ export default function OpsMiniApp({
 
           {/* Owner Share Links */}
           {tab === 'links' && dashboard.role === 'owner' && dashboard.shareLinks && (
-            <section className="mx-4 mt-3 space-y-3 rounded-3xl bg-white p-5 shadow-sm">
+            <section className="mx-4 mt-3 space-y-3 rounded-2xl border border-stone-200 bg-white p-5">
               <h2 className="flex items-center gap-2 font-display text-xl">
-                <Share2 size={18} /> {isAr ? 'روابط المتجر للعملاء' : 'Store Booking Links'}
+                <Share2 size={18} strokeWidth={1.5} /> {isAr ? 'روابط المتجر للعملاء' : 'Store booking links'}
               </h2>
               <div className="space-y-3 text-xs">
-                <div className="rounded-2xl bg-stone-50 p-3">
-                  <p className="font-bold">{isAr ? 'رابط بوت / تطبيق العملاء على تيليجرام' : 'Customer Telegram Bot'}</p>
+                <div className="rounded-xl bg-stone-50 p-3">
+                  <p className="font-semibold">{isAr ? 'رابط بوت / تطبيق العملاء على تيليجرام' : 'Customer Telegram Bot'}</p>
                   <p dir="ltr" className="mt-1 break-all font-mono text-stone-600">{dashboard.shareLinks.clientMiniAppUrl}</p>
                   <button
                     type="button"
                     onClick={() => copyLink('tg', dashboard.shareLinks!.clientMiniAppUrl)}
-                    className="mt-2 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-semibold shadow-sm"
+                    className="mt-2 inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1 font-medium text-stone-800"
                   >
-                    <Copy size={12} /> {copiedKey === 'tg' ? (isAr ? 'اتنسخ!' : 'Copied!') : (isAr ? 'نسخ' : 'Copy')}
+                    <Copy size={12} /> {copiedKey === 'tg' ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy')}
                   </button>
                 </div>
-                <div className="rounded-2xl bg-stone-50 p-3">
-                  <p className="font-bold">{isAr ? 'رابط صفحة الحجز على الويب' : 'Web Booking Storefront'}</p>
+                <div className="rounded-xl bg-stone-50 p-3">
+                  <p className="font-semibold">{isAr ? 'رابط صفحة الحجز على الويب' : 'Web Booking Storefront'}</p>
                   <p dir="ltr" className="mt-1 break-all font-mono text-stone-600">{dashboard.shareLinks.webStorefrontUrl}</p>
                   <button
                     type="button"
                     onClick={() => copyLink('web', dashboard.shareLinks!.webStorefrontUrl)}
-                    className="mt-2 inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-semibold shadow-sm"
+                    className="mt-2 inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-white px-3 py-1 font-medium text-stone-800"
                   >
-                    <Copy size={12} /> {copiedKey === 'web' ? (isAr ? 'اتنسخ!' : 'Copied!') : (isAr ? 'نسخ' : 'Copy')}
+                    <Copy size={12} /> {copiedKey === 'web' ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ' : 'Copy')}
                   </button>
                 </div>
               </div>
@@ -1260,18 +1260,18 @@ export default function OpsMiniApp({
 
       {/* Persistent Bottom Quick-Scan QR Bar (when unlocked & not already on QR tab) */}
       {status?.unlocked && tab !== 'qr' && (
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white/95 px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-6px_20px_rgba(0,0,0,0.08)] backdrop-blur">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-paper/95 px-4 pb-[max(0.85rem,env(safe-area-inset-bottom))] pt-2.5 backdrop-blur">
           <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-xs font-semibold text-stone-600">
-              <Sparkles size={13} className="text-[var(--accent)]" />
-              {status.role === 'owner' ? (isAr ? 'إدارة المالك مفتوحة' : 'Owner Unlocked') : (isAr ? 'حساب الفريق مفتوح' : 'Staff Unlocked')}
+            <span className="flex items-center gap-1.5 text-xs font-medium text-stone-600">
+              <ShieldCheck size={14} strokeWidth={1.5} className="text-[var(--accent)]" />
+              {status.role === 'owner' ? (isAr ? 'إدارة المالك مفتوحة' : 'Owner unlocked') : (isAr ? 'حساب الفريق مفتوح' : 'Staff unlocked')}
             </span>
             <button
               type="button"
               onClick={launchQuickQrScan}
-              className="inline-flex items-center gap-1.5 rounded-full bg-emerald-700 px-5 py-2.5 text-xs font-bold text-white shadow-sm"
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-emerald-700 px-5 py-2.5 text-xs font-medium text-white transition-colors hover:bg-emerald-800"
             >
-              <QrCode size={15} /> {isAr ? 'امسح كود QR للدخول' : 'Scan Check-In QR'}
+              <QrCode size={15} /> {isAr ? 'امسح كود QR للدخول' : 'Scan check-in QR'}
             </button>
           </div>
         </div>
@@ -1280,16 +1280,16 @@ export default function OpsMiniApp({
       {/* Owner Receipt Preview Modal */}
       {(receiptLoading || receiptUrl) && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4">
-          <div className="relative max-h-[88dvh] w-full max-w-md overflow-auto rounded-3xl bg-white p-4">
+          <div className="relative max-h-[88dvh] w-full max-w-md overflow-auto rounded-2xl border border-stone-200 bg-white p-4">
             <div className="mb-3 flex items-center justify-between">
-              <p className="font-display text-lg">{isAr ? 'صورة إيصال التحويل' : 'Deposit Receipt'}</p>
+              <p className="font-display text-lg">{isAr ? 'صورة إيصال التحويل' : 'Deposit receipt'}</p>
               <button
                 type="button"
                 onClick={() => {
                   if (receiptUrl) URL.revokeObjectURL(receiptUrl);
                   setReceiptUrl(null);
                 }}
-                className="rounded-full p-2 text-stone-500 hover:bg-stone-100"
+                className="rounded-lg p-2 text-stone-500 hover:bg-stone-100"
               >
                 <X size={18} />
               </button>
@@ -1301,12 +1301,12 @@ export default function OpsMiniApp({
                 href={receiptUrl!}
                 target="_blank"
                 rel="noreferrer"
-                className="block rounded-2xl bg-stone-100 p-6 text-center text-sm font-bold text-[var(--accent)] underline"
+                className="block rounded-xl bg-stone-100 p-6 text-center text-sm font-medium text-[var(--accent)] underline"
               >
-                {isAr ? 'افتح ملف الـ PDF' : 'Open PDF Receipt'}
+                {isAr ? 'افتح ملف الـ PDF' : 'Open PDF receipt'}
               </a>
             ) : (
-              <img src={receiptUrl!} alt="Deposit receipt preview" className="max-h-[68dvh] w-full rounded-2xl object-contain" />
+              <img src={receiptUrl!} alt="Deposit receipt preview" className="max-h-[68dvh] w-full rounded-xl object-contain" />
             )}
           </div>
         </div>

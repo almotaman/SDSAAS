@@ -1,6 +1,6 @@
 'use client';
 
-import { ExternalLink, Heart, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Calendar, ExternalLink, Heart, Plus, Star, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { superadminFetch } from '@/lib/superadminClient';
 import { notifyZahyaLiveSync } from '@/lib/liveSync';
@@ -161,12 +161,12 @@ export default function SuperadminWeddingPanel() {
     <section className="mx-auto w-full max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-rose-700">
+          <p className="text-xs font-medium text-[#8b1e2b]" dir="ltr">
             wedding.zahya.tech Control Center
           </p>
-          <h2 className="mt-1 flex items-center gap-2 text-2xl font-bold text-stone-950">
-            <Heart size={20} className="fill-rose-600 text-rose-600" />
-            Wedding Recommendations &amp; E-Invites
+          <h2 className="mt-1 flex items-center gap-2 text-2xl font-semibold text-stone-950">
+            <Heart size={19} strokeWidth={1.5} className="text-[#8b1e2b]" />
+            Wedding recommendations &amp; E-Invites
           </h2>
           <p className="mt-1 text-sm text-stone-600">
             Set curated recommendations per wedding milestone and manage couple E-Invite expiration dates.
@@ -175,9 +175,9 @@ export default function SuperadminWeddingPanel() {
         <button
           type="button"
           onClick={() => void loadData()}
-          className="rounded-full border border-stone-300 px-4 py-2 text-xs font-bold text-stone-800 hover:bg-stone-50"
+          className="rounded-lg border border-stone-300 bg-white px-4 py-2 text-xs font-medium text-stone-800 hover:bg-stone-50"
         >
-          Refresh Wedding Data
+          Refresh wedding data
         </button>
       </header>
 
@@ -186,21 +186,21 @@ export default function SuperadminWeddingPanel() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Recommendations Card */}
-        <article className="space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-          <h3 className="flex items-center gap-2 text-lg font-bold text-stone-900">
-            <Sparkles size={17} className="text-amber-600" />
-            Wedding Stage Recommendations
+        <article className="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-6">
+          <h3 className="flex items-center gap-2 text-lg font-semibold text-stone-900">
+            <Star size={16} strokeWidth={1.5} className="text-amber-700" />
+            Wedding stage recommendations
           </h3>
 
           <form onSubmit={addRecommendation} className="grid gap-3 sm:grid-cols-2">
             <select
               value={stageKey}
               onChange={(e) => setStageKey(e.target.value as WeddingStageKey)}
-              className="rounded-xl border border-stone-200 bg-stone-50 px-3 py-2.5 text-xs font-bold"
+              className="rounded-[10px] border border-stone-200 bg-white px-3 py-2.5 text-xs font-medium"
             >
               {WEDDING_STAGES.map((st) => (
                 <option key={st.key} value={st.key}>
-                  {st.emoji} {st.labelAr} ({st.labelEn})
+                  {st.labelAr} ({st.labelEn})
                 </option>
               ))}
             </select>
@@ -264,9 +264,9 @@ export default function SuperadminWeddingPanel() {
             <button
               type="submit"
               disabled={busy}
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-stone-900 px-4 py-2.5 text-xs font-bold text-white sm:col-span-2"
+              className="inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-stone-900 px-4 py-2.5 text-xs font-medium text-white sm:col-span-2"
             >
-              <Plus size={14} /> {busy ? 'Saving…' : 'Publish Recommendation'}
+              <Plus size={14} strokeWidth={1.5} /> {busy ? 'Saving…' : 'Publish recommendation'}
             </button>
           </form>
 
@@ -281,23 +281,23 @@ export default function SuperadminWeddingPanel() {
                 return (
                   <div
                     key={rec.$id}
-                    className="flex items-start justify-between gap-3 rounded-2xl border border-stone-200 bg-stone-50/70 p-3 text-xs"
+                    className="flex items-start justify-between gap-3 rounded-xl border border-stone-200 bg-stone-50/70 p-3 text-xs"
                   >
                     <div>
-                      <span className="font-bold text-rose-700">
-                        {st?.emoji} {st?.labelEn || rec.stageKey}
+                      <span className="font-medium text-[#8b1e2b]">
+                        {st?.labelEn || rec.stageKey}
                       </span>{' '}
-                      · <span className="font-semibold text-amber-800">{rec.badge}</span>
-                      <p className="mt-0.5 font-bold text-stone-900">{rec.titleAr}</p>
+                      · <span className="font-medium text-amber-800">{rec.badge}</span>
+                      <p className="mt-0.5 font-semibold text-stone-900">{rec.titleAr}</p>
                       {rec.descriptionAr && <p className="text-stone-600">{rec.descriptionAr}</p>}
                     </div>
                     <div className="flex shrink-0 items-center gap-1.5">
                       <button
                         type="button"
                         onClick={() => void toggleRecActive(rec)}
-                        className={`rounded-full px-2.5 py-1 text-[11px] font-bold ${
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium ${
                           rec.isActive
-                            ? 'bg-emerald-100 text-emerald-900'
+                            ? 'bg-emerald-50 text-emerald-900 border border-emerald-200/70'
                             : 'bg-stone-200 text-stone-700'
                         }`}
                       >
@@ -306,10 +306,10 @@ export default function SuperadminWeddingPanel() {
                       <button
                         type="button"
                         onClick={() => void deleteRec(rec.$id)}
-                        className="rounded-full p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
+                        className="rounded-md p-1.5 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
                         aria-label="Delete recommendation"
                       >
-                        <Trash2 size={13} />
+                        <Trash2 size={13} strokeWidth={1.5} />
                       </button>
                     </div>
                   </div>
@@ -320,35 +320,36 @@ export default function SuperadminWeddingPanel() {
         </article>
 
         {/* E-Invites & Workspaces Card */}
-        <article className="space-y-4 rounded-3xl border border-stone-200 bg-white p-6 shadow-sm">
-          <h3 className="text-lg font-bold text-stone-900">
-            Couple Workspaces &amp; E-Invite Expiry ({workspaces.length})
+        <article className="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-6">
+          <h3 className="text-lg font-semibold tabular-nums text-stone-900">
+            Couple workspaces &amp; E-Invite expiry ({workspaces.length})
           </h3>
           {workspaces.length === 0 ? (
             <p className="text-xs text-stone-500">No couple wedding workspaces created yet.</p>
           ) : (
-            <div className="max-h-[460px] space-y-2.5 overflow-y-auto pr-1">
+            <div className="max-h-[460px] space-y-2.5 overflow-y-auto pe-1">
               {workspaces.map((ws) => (
                 <div
                   key={ws.$id}
-                  className="rounded-2xl border border-stone-200 bg-stone-50/60 p-3.5 text-xs"
+                  className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5 text-xs"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <p className="font-bold text-stone-900">
+                      <p className="font-semibold text-stone-900">
                         {ws.brideName} &amp; {ws.groomName}
                       </p>
-                      <p className="text-stone-500">
-                        📅 {ws.weddingDate || 'No date'} {ws.city ? `· ${ws.city}` : ''}
+                      <p className="mt-0.5 flex items-center gap-1 tabular-nums text-stone-500">
+                        <Calendar size={11} strokeWidth={1.5} />
+                        <bdi dir="ltr">{ws.weddingDate || 'No date'}</bdi> {ws.city ? `· ${ws.city}` : ''}
                       </p>
                     </div>
                     <a
                       href={`/wedding/i/${encodeURIComponent(ws.workspaceSlug)}`}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 font-bold text-rose-700 ring-1 ring-rose-200"
+                      className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-white px-3 py-1 font-medium text-[#8b1e2b]"
                     >
-                      Open E-Invite <ExternalLink size={11} />
+                      Open E-Invite <ExternalLink size={11} strokeWidth={1.5} />
                     </a>
                   </div>
 

@@ -2,10 +2,13 @@
 
 import {
   AlertCircle,
+  AlertTriangle,
   CalendarDays,
   Check,
   Clock3,
+  CreditCard,
   Hourglass,
+  MapPin,
   Trash2,
   Upload,
   UserCheck,
@@ -461,7 +464,7 @@ export default function BookingDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby="booking-title"
-        className={`absolute bottom-0 flex h-[96dvh] w-full flex-col overflow-hidden rounded-t-[28px] bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-w-xl sm:rounded-none ${isRtl ? 'left-0' : 'right-0'}`}
+        className="absolute bottom-0 end-0 flex h-[96dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-paper sm:top-0 sm:h-full sm:max-w-xl sm:rounded-none sm:border-s sm:border-stone-200"
         style={{ '--accent': provider.accentColor } as React.CSSProperties}
       >
         <div className="flex items-center justify-between border-b border-stone-200 px-5 py-4 sm:px-7">
@@ -518,7 +521,7 @@ export default function BookingDrawer({
                     ? t.unclearBadge
                     : t.pendingBadge}
             </p>
-            <h3 className="mt-2 font-display text-3xl font-bold">
+            <h3 className="mt-2 font-display text-3xl font-medium">
               {isConfirmed
                 ? t.confirmedTitle
                 : isReceiptRejected
@@ -564,7 +567,7 @@ export default function BookingDrawer({
                       type="button"
                       disabled={replacingReceipt || replacementUncertain}
                       onClick={() => replacementInput.current?.click()}
-                      className={`mt-3 inline-flex min-h-11 items-center justify-center rounded-full px-5 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 ${
+                      className={`mt-3 inline-flex min-h-11 items-center justify-center rounded-[10px] px-5 text-sm font-medium text-white transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60 ${
                         isReceiptRejected ? 'bg-rose-700 hover:bg-rose-800' : 'bg-amber-800 hover:bg-amber-900'
                       }`}
                     >
@@ -600,7 +603,7 @@ export default function BookingDrawer({
                       type="button"
                       disabled={replacingReceipt || replacementUncertain}
                       onClick={() => replacementInput.current?.click()}
-                      className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full border border-amber-800 px-5 font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+                      className="mt-3 inline-flex min-h-11 items-center justify-center rounded-[10px] border border-amber-800 px-5 text-sm font-medium text-amber-950 transition-colors duration-150 hover:bg-amber-100 disabled:opacity-60"
                     >
                       {replacingReceipt
                         ? t.checkingReplacement
@@ -784,7 +787,7 @@ export default function BookingDrawer({
                               type="button"
                               onClick={() => handleRemove(entry.$id)}
                               aria-label={`${t.remove} ${entry.title}`}
-                              className="rounded-full p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
+                              className="rounded-md p-1 text-stone-400 hover:bg-rose-50 hover:text-rose-700"
                             >
                               <Trash2 size={13} />
                             </button>
@@ -804,7 +807,7 @@ export default function BookingDrawer({
                         type="button"
                         aria-pressed={activeCurrency === line.currency}
                         onClick={() => setCurrency(line.currency)}
-                        className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                        className={`rounded-lg px-3 py-1 text-xs font-medium tabular-nums ${
                           activeCurrency === line.currency
                             ? 'bg-[#271d1a] text-white'
                             : 'border border-stone-200 bg-stone-50 text-stone-700'
@@ -851,8 +854,9 @@ export default function BookingDrawer({
                     </p>
                   )}
                   {quote.distanceFeeTbd && (
-                    <p className="rounded-xl bg-amber-50 p-2 text-[11px] font-medium text-amber-900">
-                      📌 {t.onSiteFeeTbdNote}
+                    <p className="flex items-center gap-1.5 rounded-xl bg-amber-50 p-2.5 text-[11px] font-medium text-amber-900">
+                      <MapPin size={13} strokeWidth={1.5} className="shrink-0" />
+                      <span>{t.onSiteFeeTbdNote}</span>
                     </p>
                   )}
                   <p className="flex justify-between gap-2">
@@ -883,8 +887,9 @@ export default function BookingDrawer({
                     {provider.vodafoneCashNumber && <p className="mt-1">Vodafone Cash: <b dir="ltr">{provider.vodafoneCashNumber}</b></p>}
                     {provider.bankakAccount && <p className="mt-1">Bankak: <b dir="ltr">{provider.bankakAccount}</b></p>}
                     {storeCfg.paymentNote && (
-                      <p className="mt-2 whitespace-pre-line rounded-lg bg-white/80 p-2 text-[11px] font-semibold text-amber-900">
-                        ⚠️ {storeCfg.paymentNote}
+                      <p className="mt-2 flex items-start gap-1.5 whitespace-pre-line rounded-lg bg-white/80 p-2 text-[11px] font-medium text-amber-900">
+                        <AlertTriangle size={13} strokeWidth={1.5} className="mt-0.5 shrink-0" />
+                        <span>{storeCfg.paymentNote}</span>
                       </p>
                     )}
                   </div>
@@ -899,7 +904,7 @@ export default function BookingDrawer({
                       type="button"
                       aria-pressed={specialistId === 'any'}
                       onClick={() => setSpecialistId('any')}
-                      className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                      className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors duration-150 ${
                         specialistId === 'any'
                           ? 'bg-[var(--accent)] text-white'
                           : 'border border-stone-200 bg-stone-50 text-stone-700'
@@ -913,7 +918,7 @@ export default function BookingDrawer({
                         type="button"
                         aria-pressed={specialistId === member.$id}
                         onClick={() => setSpecialistId(member.$id)}
-                        className={`rounded-full px-3.5 py-2 text-xs font-semibold transition ${
+                        className={`rounded-lg px-3.5 py-2 text-xs font-medium transition-colors duration-150 ${
                           specialistId === member.$id
                             ? 'bg-[var(--accent)] text-white'
                             : 'border border-stone-200 bg-stone-50 text-stone-700'
@@ -1090,27 +1095,35 @@ export default function BookingDrawer({
                       <button
                         type="button"
                         onClick={() => setPreferGroomPayLink((prev) => !prev)}
-                        className={`rounded-full px-3 py-1 text-[11px] font-bold transition ${
+                        className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-medium transition-colors duration-150 ${
                           preferGroomPayLink
-                            ? 'bg-rose-700 text-white'
+                            ? 'bg-[#8b1e2b] text-white'
                             : 'border border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100'
                         }`}
                       >
-                        {preferGroomPayLink
-                          ? (isRtl ? '✓ الدفع برابط للعريس' : '✓ Groom Pay Link Selected')
-                          : (isRtl ? '💳 أو طلع رابط دفع للعريس' : '💳 Or Use Groom Pay Link')}
+                        {preferGroomPayLink ? (
+                          <>
+                            <Check size={12} strokeWidth={1.75} />
+                            {isRtl ? 'الدفع برابط للعريس' : 'Groom Pay Link selected'}
+                          </>
+                        ) : (
+                          <>
+                            <CreditCard size={12} strokeWidth={1.5} />
+                            {isRtl ? 'أو إنشاء رابط دفع للعريس' : 'Use Groom Pay Link'}
+                          </>
+                        )}
                       </button>
                     )}
                   </div>
                   {preferGroomPayLink ? (
-                    <p className="rounded-xl bg-amber-50 p-3 text-xs font-semibold text-amber-950">
+                    <p className="rounded-xl bg-amber-50 p-3 text-xs font-medium text-amber-950">
                       {isRtl
-                        ? 'تمام! اضغط إرسال الحجز وهنجهزلك فوراً رابط دفع مباشر تبعته للعريس يرفع عليه الإيصال.'
-                        : 'Great! Submit to reserve your slot and immediately get a unique Groom Payment Link to share.'}
+                        ? 'اضغط إرسال الحجز وسنجهز لك رابط دفع مباشر لإرساله إلى العريس لرفع الإيصال.'
+                        : 'Submit to reserve your slot and receive a Groom Payment Link to share.'}
                     </p>
                   ) : (
                     <>
-                      <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:mr-3 file:rounded-full file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
+                      <input id="booking-receipt" name="receipt" type="file" accept="image/*,application/pdf" className="field-input file:me-3 file:rounded-md file:border-0 file:bg-stone-100 file:px-3 file:py-1.5 file:text-xs" />
                       <p className="text-[10px] text-stone-500">{t.receiptHelpText}</p>
                     </>
                   )}
@@ -1151,7 +1164,7 @@ export default function BookingDrawer({
                     : quote.depositRequired === 0
                       ? t.confirmAppointment
                       : preferGroomPayLink
-                        ? (isRtl ? 'احجز وطلع رابط الدفع للعريس ✨' : 'Reserve & Generate Groom Pay Link ✨')
+                        ? (isRtl ? 'حجز وإنشاء رابط الدفع للعريس' : 'Reserve & generate Groom Pay Link')
                         : t.sendBookingRequest}
               </button>
             </div>

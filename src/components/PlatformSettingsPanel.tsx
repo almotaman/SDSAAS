@@ -106,21 +106,21 @@ export default function PlatformSettingsPanel() {
   ];
 
   return (
-    <section className="rounded-3xl bg-white p-6">
-      <h2 className="font-display text-3xl">Platform Pricing &amp; Settings</h2>
+    <section className="rounded-2xl border border-stone-200/80 bg-white p-6">
+      <h2 className="font-display text-3xl font-medium">Platform pricing &amp; settings</h2>
       <p className="mt-1 text-sm text-stone-600">Changes are loaded by signup and Billing &amp; Plan without redeployment.</p>
       <form onSubmit={save} className="mt-5 grid gap-4 sm:grid-cols-2">
         {fields.map(([key, label]) => (
-          <label key={key} className="grid gap-1 text-sm font-semibold">
+          <label key={key} className="grid gap-1 text-xs font-medium text-stone-700">
             {label}
-            <input value={String(value[key])} onChange={(e) => set(key, e.target.value)} className="rounded-xl border p-3 font-normal" />
+            <input value={String(value[key])} onChange={(e) => set(key, e.target.value)} className="field-input font-normal" />
           </label>
         ))}
-        <label className="grid gap-1 text-sm font-semibold">
+        <label className="grid gap-1 text-xs font-medium text-stone-700">
           Default free trial days
-          <input type="number" min={1} max={90} value={value.defaultTrialDays} onChange={(e) => set('defaultTrialDays', Number(e.target.value))} className="rounded-xl border p-3 font-normal" />
+          <input type="number" min={1} max={90} value={value.defaultTrialDays} onChange={(e) => set('defaultTrialDays', Number(e.target.value))} className="field-input font-normal tabular-nums" />
         </label>
-        <label className="flex items-center gap-3 rounded-2xl border border-stone-200 bg-stone-50 p-3 text-sm font-semibold sm:col-span-2">
+        <label className="flex items-center gap-3 rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm font-medium sm:col-span-2">
           <input
             type="checkbox"
             checked={value.autoApproveSubscriptions !== false}
@@ -132,8 +132,8 @@ export default function PlatformSettingsPanel() {
           </span>
         </label>
         <div className="flex gap-3 sm:col-span-2">
-          <button disabled={busy} className="rounded-full bg-[#1C1917] px-5 py-3 font-semibold text-white">{busy ? 'Saving…' : 'Save Settings'}</button>
-          <button type="button" onClick={() => { setValue(initial); setMessage('Unsaved changes reset.'); }} className="rounded-full border px-5 py-3 font-semibold">Reset</button>
+          <button disabled={busy} className="rounded-[10px] bg-[#1C1917] px-5 py-2.5 text-sm font-medium text-white transition-colors duration-150 hover:bg-stone-800">{busy ? 'Saving…' : 'Save settings'}</button>
+          <button type="button" onClick={() => { setValue(initial); setMessage('Unsaved changes reset.'); }} className="rounded-[10px] border border-stone-200 px-5 py-2.5 text-sm font-medium hover:bg-stone-50">Reset</button>
         </div>
       </form>
       {message && <p role="status" className="mt-4 text-sm">{message}</p>}

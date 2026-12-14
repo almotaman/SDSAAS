@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
 
 interface PassLiveTransitionProps {
   token: string;
@@ -39,14 +40,16 @@ export default function PassLiveTransition({ token, studioName, clientName, serv
 
   if (!complete) return <>{children}</>;
   return (
-    <main className="grid min-h-screen place-items-center bg-[#f7f2ec] p-5">
-      <section className="w-full max-w-md rounded-[2rem] border border-[#e7d8c6] bg-white p-8 text-center shadow-xl">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-100 text-3xl text-emerald-800">✓</div>
-        <p className="mt-5 text-xs font-bold uppercase tracking-[.25em] text-[#9b7653]">{studioName}</p>
-        <h1 className="mt-3 font-display text-3xl text-[#271d1a]">Thank You! You’re Checked In</h1>
-        <p className="mt-3 text-stone-600">We’re happy to welcome you, {clientName}.</p>
-        <p className="mt-2 font-semibold text-stone-800">{serviceName}</p>
-        {checkedInAt && <p className="mt-4 text-sm text-stone-500">Checked in at {new Date(checkedInAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</p>}
+    <main className="grid min-h-screen place-items-center bg-paper p-5">
+      <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-8 text-center">
+        <div className="mx-auto grid h-14 w-14 place-items-center rounded-xl bg-emerald-100 text-emerald-800">
+          <Check size={28} strokeWidth={1.75} />
+        </div>
+        <p className="eyebrow mt-5">{studioName}</p>
+        <h1 className="mt-2 font-display text-3xl text-ink">Checked in</h1>
+        <p className="mt-3 text-stone-600">Welcome, {clientName}.</p>
+        <p className="mt-2 font-medium text-stone-800">{serviceName}</p>
+        {checkedInAt && <p className="mt-4 text-sm text-stone-500 tabular-nums">Checked in at <bdi dir="ltr">{new Date(checkedInAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</bdi></p>}
       </section>
     </main>
   );

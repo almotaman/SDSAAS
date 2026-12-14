@@ -5,7 +5,7 @@ import type { DragEvent, FormEvent, KeyboardEvent } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import { Channel } from 'appwrite';
-import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Eye, EyeOff, Globe, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Plus, QrCode, ReceiptText, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
+import { AlertCircle, ArrowDown, ArrowUp, Banknote, CalendarDays, Check, ChevronLeft, ChevronRight, Clock3, Copy, Download, Eye, EyeOff, Globe, Heart, HelpCircle, Home, Images, LoaderCircle, MessageCircle, Pencil, Phone, Pin, Plus, QrCode, ReceiptText, Scissors, Star, Store, Trash2, Upload, X } from 'lucide-react';
 import {
   ElasticScrollContainer,
   EmptyStateTransition,
@@ -240,7 +240,7 @@ export default function AdminDashboardPage() {
     const igError = url.searchParams.get('ig_error');
     if (reqTab === 'settings') setTab('settings');
     if (igConnected === '1') {
-      setNotice(igUser ? `Instagram connected: @${igUser} ✅` : 'Instagram connected successfully ✅');
+      setNotice(igUser ? `Instagram connected: @${igUser}` : 'Instagram connected');
     } else if (igError) {
       setError(
         igError === 'account_in_use'
@@ -593,7 +593,7 @@ export default function AdminDashboardPage() {
       });
       setData((current) => (current ? { ...current, provider: result.provider } : current));
       notifyZahyaLiveSync('providers');
-      setNotice(isAr ? 'تم حفظ أقسام الزفاف ✓' : 'Wedding categories saved ✓');
+      setNotice(isAr ? 'تم حفظ أقسام الزفاف' : 'Wedding categories saved');
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -833,22 +833,22 @@ export default function AdminDashboardPage() {
     return (
       <main className="min-h-screen bg-paper px-5 py-7 sm:px-8">
         <div className="mx-auto max-w-7xl space-y-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-5">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-stone-200 bg-white p-5">
             <div className="flex items-center gap-3">
-              <SkeletonBlock className="h-12 w-12 rounded-full" />
+              <SkeletonBlock className="h-12 w-12 rounded-xl" />
               <div className="space-y-2">
                 <SkeletonBlock className="h-3 w-24" />
                 <SkeletonBlock className="h-7 w-48" />
               </div>
             </div>
-            <SkeletonBlock className="h-10 w-64 rounded-full" />
+            <SkeletonBlock className="h-10 w-64 rounded-lg" />
           </div>
           <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
             {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-              <SkeletonBlock key={i} className="h-16 rounded-2xl sm:h-20" />
+              <SkeletonBlock key={i} className="h-16 rounded-xl sm:h-20" />
             ))}
           </div>
-          <SkeletonBlock className="h-72 w-full rounded-3xl" />
+          <SkeletonBlock className="h-72 w-full rounded-2xl" />
         </div>
       </main>
     );
@@ -858,12 +858,12 @@ export default function AdminDashboardPage() {
     const businessAccessIssue = error.startsWith('Unauthorized:') || error.includes('More than one business');
     return (
       <main className="grid min-h-screen place-items-center bg-paper px-5 text-ink">
-        <section className="max-w-lg rounded-3xl bg-white p-8 text-center">
+        <section className="max-w-lg rounded-2xl border border-stone-200 bg-white p-8 text-center">
           <p className="eyebrow">Business dashboard</p>
           <h1 className="mt-3 font-display text-3xl">{businessAccessIssue ? 'This account is not linked to a business yet' : 'Could not load your dashboard'}</h1>
           <p className="mt-3 text-sm leading-6 text-stone-600">{error || 'Please sign in with the account connected to your business.'}</p>
           {!businessAccessIssue && <button type="button" onClick={() => void refresh()} disabled={loading} className="primary-button mt-6 bg-ink disabled:opacity-60">{loading ? 'Trying again…' : 'Try again'}</button>}
-          <button type="button" onClick={logout} className={`primary-button bg-ink ${businessAccessIssue ? 'mt-6' : 'ml-2 mt-6'}`}>Sign Out</button>
+          <button type="button" onClick={logout} className={`primary-button bg-ink ${businessAccessIssue ? 'mt-6' : 'ms-2 mt-6'}`}>Sign out</button>
         </section>
       </main>
     );
@@ -922,23 +922,23 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-stone-50 px-3.5 text-xs font-bold text-stone-700 hover:bg-stone-100"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-3.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
             >
               <Globe size={14} /> {isAr ? 'English' : 'عربي'}
             </button>
             <button
               type="button"
               onClick={copyPublicShopLink}
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-white px-3.5 text-xs font-bold text-stone-800 hover:bg-stone-50"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-3.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-50"
             >
               {copiedLink ? <Check size={14} className="text-emerald-700" /> : <Copy size={14} />}
-              {copiedLink ? (isAr ? 'اتنسخ الرابط!' : 'Link Copied!') : (isAr ? 'نسخ رابط الحجز' : 'Copy Link')}
+              {copiedLink ? (isAr ? 'تم النسخ' : 'Copied') : (isAr ? 'نسخ رابط الحجز' : 'Copy link')}
             </button>
-            <a href={`/${data.provider.slug}/`} target="_blank" rel="noreferrer" className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">
-              {isAr ? 'شوف صفحتي' : 'View Public Page'}
+            <a href={`/${data.provider.slug}/`} target="_blank" rel="noreferrer" className="inline-flex min-h-10 items-center rounded-lg border border-stone-200 px-3.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-50">
+              {isAr ? 'شوف صفحتي' : 'View public page'}
             </a>
-            <button type="button" onClick={logout} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">
-              {isAr ? 'خروج' : 'Sign Out'}
+            <button type="button" onClick={logout} className="inline-flex min-h-10 items-center rounded-[10px] bg-ink px-4 text-xs font-medium text-white transition-colors hover:bg-stone-800">
+              {isAr ? 'خروج' : 'Sign out'}
             </button>
           </div>
         </div>
@@ -948,10 +948,10 @@ export default function AdminDashboardPage() {
         <nav className="mb-5 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" aria-label="Business dashboard sections">
           {tabs.map((entry) => (
             <button key={entry.value} type="button" onClick={() => { setTab(entry.value); setError(''); setNotice(''); }}
-              className={`flex min-h-16 items-center justify-center gap-2 rounded-2xl border px-3 py-3 text-center text-xs font-bold sm:min-h-20 sm:text-sm ${tab === entry.value ? 'border-ink bg-ink text-white shadow-md' : 'border-stone-200 bg-white text-stone-700'}`}>
-              <entry.icon size={18} />
+              className={`flex min-h-14 items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-center text-xs font-medium transition-colors sm:min-h-16 sm:text-sm ${tab === entry.value ? 'border-ink bg-ink text-white' : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-50'}`}>
+              <entry.icon size={17} />
               <span>{entry.label}</span>
-              {entry.value === 'bookings' && activeBookings.length > 0 && <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px]">{activeBookings.length}</span>}
+              {entry.value === 'bookings' && activeBookings.length > 0 && <span className="rounded-md bg-white/20 px-1.5 py-0.5 text-[11px] tabular-nums">{activeBookings.length}</span>}
             </button>
           ))}
         </nav>
@@ -964,18 +964,18 @@ export default function AdminDashboardPage() {
               onClick={() => {
                 if (pendingBookings[0]) setSelectedBooking(pendingBookings[0]);
               }}
-              className={`flex items-center justify-between rounded-2xl border p-4 text-start transition ${
+              className={`flex items-center justify-between rounded-xl border p-4 text-start transition-colors ${
                 pendingBookings.length > 0
-                  ? 'border-amber-300 bg-amber-50 text-amber-950 shadow-sm hover:bg-amber-100'
+                  ? 'border-amber-300 bg-amber-50 text-amber-950 hover:bg-amber-100'
                   : 'border-stone-200 bg-white text-stone-700'
               }`}
             >
               <div>
-                <p className="text-xs font-bold opacity-75">{isAr ? 'حجوزات محتاجة موافقة' : 'Needs Your Review'}</p>
-                <p className="mt-1 font-display text-2xl">{pendingBookings.length}</p>
+                <p className="text-xs font-medium opacity-75">{isAr ? 'حجوزات محتاجة موافقة' : 'Needs your review'}</p>
+                <p className="mt-1 font-display text-2xl tabular-nums">{pendingBookings.length}</p>
               </div>
-              <span className="rounded-full bg-white px-3 py-1.5 text-xs font-bold shadow-sm">
-                {pendingBookings.length > 0 ? (isAr ? 'راجع الآن ←' : 'Review →') : (isAr ? 'كله تمام ✅' : 'All clear ✅')}
+              <span className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-800">
+                {pendingBookings.length > 0 ? (isAr ? 'راجع الآن' : 'Review') : (isAr ? 'مكتمل' : 'All clear')}
               </span>
             </button>
             <button
@@ -984,14 +984,14 @@ export default function AdminDashboardPage() {
                 setCalendarDate(todayStr);
                 setCalendarView('day');
               }}
-              className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-4 text-start transition hover:bg-stone-50"
+              className="flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4 text-start transition-colors hover:bg-stone-50"
             >
               <div>
-                <p className="text-xs font-bold text-stone-500">{isAr ? 'مواعيد اليوم' : "Today's Visits"}</p>
-                <p className="mt-1 font-display text-2xl">{todayBookings.length}</p>
+                <p className="text-xs font-medium text-stone-500">{isAr ? 'مواعيد اليوم' : "Today's visits"}</p>
+                <p className="mt-1 font-display text-2xl tabular-nums">{todayBookings.length}</p>
               </div>
-              <span className="rounded-full bg-stone-100 px-3 py-1.5 text-xs font-bold text-stone-800">
-                {isAr ? 'عرض اليوم' : 'Show Today'}
+              <span className="rounded-lg bg-stone-100 px-3 py-1.5 text-xs font-medium text-stone-800">
+                {isAr ? 'عرض اليوم' : 'Show today'}
               </span>
             </button>
             <button
@@ -1000,29 +1000,29 @@ export default function AdminDashboardPage() {
                 setEditingService(null);
                 setServiceEditorOpen(true);
               }}
-              className="flex items-center justify-between rounded-2xl border border-stone-200 bg-white p-4 text-start transition hover:bg-stone-50"
+              className="flex items-center justify-between rounded-xl border border-stone-200 bg-white p-4 text-start transition-colors hover:bg-stone-50"
             >
               <div>
-                <p className="text-xs font-bold text-stone-500">{isAr ? 'الخدمات المتاحة' : 'Active Services'}</p>
-                <p className="mt-1 font-display text-2xl">{data.services.filter((s) => s.isActive).length}</p>
+                <p className="text-xs font-medium text-stone-500">{isAr ? 'الخدمات المتاحة' : 'Active services'}</p>
+                <p className="mt-1 font-display text-2xl tabular-nums">{data.services.filter((s) => s.isActive).length}</p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white">
-                <Plus size={13} /> {isAr ? 'ضيف خدمة' : 'Add Service'}
+              <span className="inline-flex items-center gap-1 rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-white">
+                <Plus size={13} /> {isAr ? 'أضف خدمة' : 'Add service'}
               </span>
             </button>
           </div>
         )}
 
-        {(() => { const access=getProviderAccessState(data.provider); return <div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 ${access.isPendingReview?'bg-amber-100 text-amber-950':access.isExpired?'bg-rose-100 text-rose-950':access.isExpiringSoon?'bg-amber-100 text-amber-950':'bg-emerald-50 text-emerald-950'}`}><p className="text-sm font-semibold">{access.isPendingReview?'Subscription Payment Pending Review. The Superadmin team will update your plan after checking the receipt.':access.isExpired?'Your subscription has expired. Public bookings are paused until you renew.':access.isExpiringSoon?`Your plan expires soon (${access.daysRemaining} days). Public bookings pause when expired.`:data.provider.subscriptionStatus==='active'?(isAr?'اشتراكك نشط وشغال ✅':'Subscription active'):`${isAr?'فترة تجريبية مجانية':'Free Trial'} — ${access.daysRemaining} ${isAr?'يوم متبقي':'days left'}`}</p><button onClick={()=>setTab('billing')} className="rounded-full bg-ink px-4 py-2 text-xs font-semibold text-white">{access.isPendingReview?(isAr?'عرض الدفع':'View Payment'):access.isExpired||access.isExpiringSoon?(isAr?'جدد الآن':'Renew Now'):(isAr?'الباقة والاشتراك':'Renew / Upgrade')}</button></div> })()}
+        {(() => { const access=getProviderAccessState(data.provider); return <div className={`mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 ${access.isPendingReview?'border-amber-200 bg-amber-50 text-amber-950':access.isExpired?'border-rose-200 bg-rose-50 text-rose-950':access.isExpiringSoon?'border-amber-200 bg-amber-50 text-amber-950':'border-emerald-200 bg-emerald-50 text-emerald-950'}`}><p className="text-sm font-medium tabular-nums">{access.isPendingReview?'Subscription payment pending review. The Superadmin team will update your plan after checking the receipt.':access.isExpired?'Your subscription has expired. Public bookings are paused until you renew.':access.isExpiringSoon?`Your plan expires soon (${access.daysRemaining} days). Public bookings pause when expired.`:data.provider.subscriptionStatus==='active'?(isAr?'اشتراكك نشط وشغال':'Subscription active'):`${isAr?'فترة تجريبية مجانية':'Free trial'} — ${access.daysRemaining} ${isAr?'يوم متبقي':'days left'}`}</p><button onClick={()=>setTab('billing')} className="rounded-lg bg-ink px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-stone-800">{access.isPendingReview?(isAr?'عرض الدفع':'View payment'):access.isExpired||access.isExpiringSoon?(isAr?'جدد الآن':'Renew now'):(isAr?'الباقة والاشتراك':'Renew / Upgrade')}</button></div> })()}
 
         {tab !== 'billing' && !loading && (!setupDismissed || !hasPaymentAccount || data.services.length === 0) && (
-          <aside className="mb-5 rounded-3xl border border-stone-200 bg-white p-5 shadow-sm">
+          <aside className="mb-5 rounded-2xl border border-stone-200 bg-white p-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <strong className="text-sm">
-                🚀 {isAr ? '3 خطوات سهلة لتجهيز متجرك في دقيقتين:' : '3 easy steps to launch your booking page:'}
+              <strong className="text-sm font-semibold">
+                {isAr ? '3 خطوات سهلة لتجهيز متجرك:' : '3 easy steps to launch your booking page:'}
               </strong>
               {hasPaymentAccount && data.services.length > 0 && (
-                <button onClick={() => { localStorage.setItem('zahya-setup-dismissed', '1'); setSetupDismissed(true); }} className="text-xs underline">
+                <button onClick={() => { localStorage.setItem('zahya-setup-dismissed', '1'); setSetupDismissed(true); }} className="text-xs text-stone-600 underline underline-offset-2">
                   {isAr ? 'إخفاء' : 'Dismiss'}
                 </button>
               )}
@@ -1031,32 +1031,47 @@ export default function AdminDashboardPage() {
               <button
                 type="button"
                 onClick={() => setTab('settings')}
-                className={`flex items-center justify-between rounded-2xl border p-3 text-start text-xs font-bold ${
+                className={`flex items-center justify-between rounded-xl border p-3 text-start text-xs font-medium ${
                   data.provider.logoUrl ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-stone-200 bg-stone-50 text-stone-800'
                 }`}
               >
-                <span>{data.provider.logoUrl ? '✅' : '1️⃣'} {isAr ? 'لوجو ونوع النشاط' : 'Logo & Business Type'}</span>
-                <span className="underline">{isAr ? 'تعديل' : 'Set'}</span>
+                <span className="inline-flex items-center gap-2">
+                  <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] tabular-nums ${data.provider.logoUrl ? 'bg-emerald-700 text-white' : 'bg-stone-200 text-stone-800'}`}>
+                    {data.provider.logoUrl ? <Check size={12} /> : '1'}
+                  </span>
+                  {isAr ? 'لوجو ونوع النشاط' : 'Logo & business type'}
+                </span>
+                <span className="underline underline-offset-2">{isAr ? 'تعديل' : 'Set'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => setTab('settings')}
-                className={`flex items-center justify-between rounded-2xl border p-3 text-start text-xs font-bold ${
+                className={`flex items-center justify-between rounded-xl border p-3 text-start text-xs font-medium ${
                   hasPaymentAccount ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'
                 }`}
               >
-                <span>{hasPaymentAccount ? '✅' : '2️⃣'} {isAr ? 'حساب استلام العربون' : 'Add Payment Account'}</span>
-                <span className="underline">{hasPaymentAccount ? (isAr ? 'مضاف' : 'Ready') : (isAr ? 'أضف الآن' : 'Add')}</span>
+                <span className="inline-flex items-center gap-2">
+                  <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] tabular-nums ${hasPaymentAccount ? 'bg-emerald-700 text-white' : 'bg-amber-200 text-amber-950'}`}>
+                    {hasPaymentAccount ? <Check size={12} /> : '2'}
+                  </span>
+                  {isAr ? 'حساب استلام العربون' : 'Add payment account'}
+                </span>
+                <span className="underline underline-offset-2">{hasPaymentAccount ? (isAr ? 'مضاف' : 'Ready') : (isAr ? 'أضف الآن' : 'Add')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => { setEditingService(null); setServiceEditorOpen(true); }}
-                className={`flex items-center justify-between rounded-2xl border p-3 text-start text-xs font-bold ${
+                className={`flex items-center justify-between rounded-xl border p-3 text-start text-xs font-medium ${
                   data.services.length > 0 ? 'border-emerald-200 bg-emerald-50 text-emerald-950' : 'border-amber-300 bg-amber-50 text-amber-950'
                 }`}
               >
-                <span>{data.services.length > 0 ? '✅' : '3️⃣'} {isAr ? 'إضافة خدماتك وأسعارك' : 'Add Your Services'}</span>
-                <span className="underline">{isAr ? '+ أضف' : '+ Add'}</span>
+                <span className="inline-flex items-center gap-2">
+                  <span className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-[11px] tabular-nums ${data.services.length > 0 ? 'bg-emerald-700 text-white' : 'bg-amber-200 text-amber-950'}`}>
+                    {data.services.length > 0 ? <Check size={12} /> : '3'}
+                  </span>
+                  {isAr ? 'إضافة خدماتك وأسعارك' : 'Add your services'}
+                </span>
+                <span className="underline underline-offset-2">{isAr ? '+ أضف' : '+ Add'}</span>
               </button>
             </div>
           </aside>
@@ -1065,19 +1080,19 @@ export default function AdminDashboardPage() {
         {tab === 'team' && <AdminTeam />}
         {tab === 'receipts' && <AdminReceipts lang={lang} onBookingMutated={refreshScheduleSilently} />}
         {(error || notice) && (
-          <div className="fixed bottom-6 right-6 z-50 flex w-[min(28rem,calc(100vw-3rem))] flex-col gap-2">
+          <div className="fixed bottom-6 end-6 z-50 flex w-[min(28rem,calc(100vw-3rem))] flex-col gap-2">
             {error && (
-              <div role="alert" className="flex items-start gap-3 rounded-2xl border border-rose-300 bg-rose-50 p-4 text-rose-950 shadow-xl animate-toast-enter">
-                <AlertCircle className="mt-0.5 shrink-0 text-rose-700" size={21} />
-                <p className="text-sm font-bold">{error}</p>
-                <button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="ml-auto shrink-0 text-current opacity-60 hover:opacity-100"><X size={17} /></button>
+              <div role="alert" className="flex items-start gap-3 rounded-xl border border-rose-300 bg-rose-50 p-4 text-rose-950 shadow-[0_12px_32px_rgba(33,28,26,0.12)] animate-toast-enter">
+                <AlertCircle className="mt-0.5 shrink-0 text-rose-700" size={20} />
+                <p className="text-sm font-medium">{error}</p>
+                <button type="button" onClick={() => setError('')} aria-label="Dismiss error" className="ms-auto shrink-0 text-current opacity-60 hover:opacity-100"><X size={17} /></button>
               </div>
             )}
             {notice && (
-              <div role="status" className="flex items-start gap-3 rounded-2xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 shadow-xl animate-toast-enter">
-                <Check className="mt-0.5 shrink-0 text-emerald-700" size={21} />
-                <p className="text-sm font-bold">{notice}</p>
-                <button type="button" onClick={() => setNotice('')} aria-label="Dismiss saved message" className="ml-auto shrink-0 text-current opacity-60 hover:opacity-100"><X size={17} /></button>
+              <div role="status" className="flex items-start gap-3 rounded-xl border border-emerald-300 bg-emerald-50 p-4 text-emerald-950 shadow-[0_12px_32px_rgba(33,28,26,0.12)] animate-toast-enter">
+                <Check className="mt-0.5 shrink-0 text-emerald-700" size={20} />
+                <p className="text-sm font-medium">{notice}</p>
+                <button type="button" onClick={() => setNotice('')} aria-label="Dismiss saved message" className="ms-auto shrink-0 text-current opacity-60 hover:opacity-100"><X size={17} /></button>
               </div>
             )}
           </div>
@@ -1090,29 +1105,29 @@ export default function AdminDashboardPage() {
                 <p className="eyebrow">{isAr ? 'مواعيدك القادمة' : 'Your upcoming appointments'}</p>
                 <h2 className="section-title flex flex-wrap items-center gap-3">
                   {isAr ? 'الجدول' : 'Schedule'}
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-emerald-800">
-                    <i className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />Live
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-800">
+                    <i className="h-1.5 w-1.5 rounded-full bg-emerald-600" />Live
                   </span>
                 </h2>
-                <p className="mt-2 text-sm text-stone-600">{activeBookings.length} {isAr ? 'حجز قادم' : activeBookings.length === 1 ? 'upcoming appointment' : 'upcoming appointments'}.</p>
+                <p className="mt-2 text-sm text-stone-600 tabular-nums">{activeBookings.length} {isAr ? 'حجز قادم' : activeBookings.length === 1 ? 'upcoming appointment' : 'upcoming appointments'}.</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowQrScanner((v) => !v)}
                   aria-expanded={showQrScanner}
-                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-bold transition ${
+                  className={`inline-flex min-h-10 items-center gap-1.5 rounded-lg border px-4 py-2 text-xs font-medium transition-colors ${
                     showQrScanner
                       ? 'border-ink bg-ink text-white'
                       : 'border-stone-200 bg-white text-stone-800 hover:bg-stone-50'
                   }`}
                 >
-                  <QrCode size={15} /> {isAr ? 'مسح تذكرة QR' : 'Scan QR Pass'}
+                  <QrCode size={15} /> {isAr ? 'مسح تذكرة QR' : 'Scan QR pass'}
                 </button>
-                <div className="inline-flex rounded-full border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
+                <div className="inline-flex rounded-lg border border-stone-200 bg-white p-1" role="group" aria-label="Calendar view">
                   {(['day', 'week'] as const).map((view) => (
                     <button key={view} type="button" onClick={() => setCalendarView(view)} aria-pressed={calendarView === view}
-                      className={`rounded-full px-4 py-2 text-xs font-semibold capitalize ${calendarView === view ? 'bg-ink text-white' : 'text-stone-600'}`}>
+                      className={`rounded-md px-3.5 py-1.5 text-xs font-medium transition-colors ${calendarView === view ? 'bg-ink text-white' : 'text-stone-600'}`}>
                       {view === 'day' ? (isAr ? 'يومي' : 'Day') : (isAr ? 'أسبوعي' : 'Week')}
                     </button>
                   ))}
@@ -1124,23 +1139,23 @@ export default function AdminDashboardPage() {
                 <BookingQrScanner onSuccess={() => refreshScheduleSilently()} />
               </div>
             )}
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white px-4 py-3">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white px-4 py-3">
               <div className="flex items-center gap-2">
                 <button type="button" aria-label="Previous date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? -1 : -7))} className="icon-button h-9 w-9"><ChevronLeft size={17} /></button>
-                <button type="button" onClick={() => setCalendarDate(cairoTodayString())} className="rounded-full border border-stone-200 px-4 py-2 text-xs font-semibold">Today</button>
+                <button type="button" onClick={() => setCalendarDate(cairoTodayString())} className="rounded-lg border border-stone-200 px-3.5 py-1.5 text-xs font-medium text-stone-800 transition-colors hover:bg-stone-50">Today</button>
                 <button type="button" aria-label="Next date range" onClick={() => setCalendarDate((date) => shiftDate(date, calendarView === 'day' ? 1 : 7))} className="icon-button h-9 w-9"><ChevronRight size={17} /></button>
               </div>
               <div className="flex flex-wrap items-center gap-3">
-                <p className="flex items-center gap-2 text-sm font-semibold text-stone-700"><CalendarDays size={16} />{calendarView === 'day'
+                <p className="flex items-center gap-2 text-sm font-medium text-stone-700 tabular-nums"><CalendarDays size={16} />{calendarView === 'day'
                   ? dateLabel(calendarDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
                   : `${dateLabel(weekStart(calendarDate), { month: 'short', day: 'numeric' })} – ${dateLabel(shiftDate(weekStart(calendarDate), 6), { month: 'short', day: 'numeric', year: 'numeric' })}`}
                 </p>
-                <label className="flex items-center gap-2 text-xs font-semibold text-stone-600">Jump to date
-                  <input aria-label="Jump to date" type="date" value={calendarDate} onChange={(event) => event.target.value && setCalendarDate(event.target.value)} className="rounded-xl border border-stone-200 bg-white px-2 py-2 text-xs text-stone-800" />
+                <label className="flex items-center gap-2 text-xs font-medium text-stone-600">Jump to date
+                  <input aria-label="Jump to date" type="date" value={calendarDate} onChange={(event) => event.target.value && setCalendarDate(event.target.value)} className="rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-800 tabular-nums" />
                 </label>
               </div>
             </div>
-            <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 rounded-2xl bg-white px-4 py-3 text-xs font-medium text-stone-700" aria-label="Booking status legend">
+            <div className="mb-4 flex flex-wrap gap-x-5 gap-y-2 rounded-xl border border-stone-200 bg-white px-4 py-3 text-xs font-medium text-stone-700" aria-label="Booking status legend">
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-amber-400 bg-amber-100" />Waiting for Deposit</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-blue-400 bg-blue-100" />Check Receipt</span>
               <span className="inline-flex items-center gap-2"><i className="h-3 w-3 rounded-sm border border-emerald-400 bg-emerald-100" />Confirmed</span>
@@ -1175,40 +1190,40 @@ export default function AdminDashboardPage() {
             <CategorySequenceManager categories={serviceCategories} onSave={saveCategorySequence} />
             <div className="grid gap-4 lg:grid-cols-2">
               {data.services.map((service) => (
-                <article key={service.$id} className={`overflow-hidden rounded-3xl bg-white shadow-sm ${!service.isActive ? 'opacity-70' : ''}`}>
-                  {service.imageUrl ? <img src={service.imageUrl} alt="" loading="lazy" decoding="async" className="h-40 w-full object-cover" /> : <div className="grid h-32 place-items-center bg-rose-50 text-rose-300"><Scissors size={40} /></div>}
+                <article key={service.$id} className={`overflow-hidden rounded-2xl border border-stone-200 bg-white ${!service.isActive ? 'opacity-70' : ''}`}>
+                  {service.imageUrl ? <img src={service.imageUrl} alt="" loading="lazy" decoding="async" className="h-40 w-full object-cover" /> : <div className="grid h-32 place-items-center bg-stone-100 text-stone-400"><Scissors size={36} strokeWidth={1.5} /></div>}
                   <div className="p-5">
-                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(service.category)}</span>
+                    <span className="inline-flex rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">{categoryLabel(service.category)}</span>
                     <div className="mt-2 flex items-start justify-between gap-3">
-                      <div><h3 className="font-display text-2xl">{service.title}</h3><p className="mt-1 text-sm text-stone-500">{durationLabel(service.durationMinutes)}{service.bufferMinutes ? ` · ${durationLabel(service.bufferMinutes)} break` : ''}</p></div>
-                      {!service.isActive && <span className="rounded-full bg-stone-100 px-3 py-1 text-xs font-semibold text-stone-600">Paused</span>}
+                      <div><h3 className="font-display text-2xl">{service.title}</h3><p className="mt-1 text-sm text-stone-500 tabular-nums">{durationLabel(service.durationMinutes)}{service.bufferMinutes ? ` · ${durationLabel(service.bufferMinutes)} break` : ''}</p></div>
+                      {!service.isActive && <span className="rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">Paused</span>}
                     </div>
-                    <div className="mt-4 grid grid-cols-2 gap-3 rounded-2xl bg-stone-50 p-4">
-                      <p><span className="block text-xs text-stone-500">{isAr ? 'السعر' : 'Price'}</span><strong className="mt-1 block">{formatConfiguredServiceAllPrices(data.provider, service, isAr ? 'يبدأ من' : 'From')}</strong></p>
-                      <p><span className="block text-xs text-stone-500">{isAr ? 'العربون' : 'Deposit'}</span><strong className="mt-1 block">{formatConfiguredDepositPrice(data.provider, service)}</strong></p>
+                    <div className="mt-4 grid grid-cols-2 gap-3 rounded-xl bg-stone-50 p-4">
+                      <p><span className="block text-xs text-stone-500">{isAr ? 'السعر' : 'Price'}</span><strong className="mt-1 block tabular-nums">{formatConfiguredServiceAllPrices(data.provider, service, isAr ? 'يبدأ من' : 'From')}</strong></p>
+                      <p><span className="block text-xs text-stone-500">{isAr ? 'العربون' : 'Deposit'}</span><strong className="mt-1 block tabular-nums">{formatConfiguredDepositPrice(data.provider, service)}</strong></p>
                     </div>
                     {(() => {
                       const cfg = parseServiceConfig(service.serviceConfig);
                       if (!cfg.unitLabel && cfg.variants.length === 0 && cfg.addons.length === 0 && !cfg.prepChecklist && cfg.intakeQuestions.length === 0 && !cfg.rentalReturnNote) return null;
                       return (
-                        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
-                          {cfg.variants.length > 0 && <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-stone-700">{cfg.variants.length} {isAr ? 'خيارات' : 'options'}</span>}
-                          {cfg.addons.length > 0 && <span className="rounded-full bg-stone-100 px-2.5 py-0.5 text-stone-700">+{cfg.addons.length} {isAr ? 'إضافات' : 'add-ons'}</span>}
-                          {cfg.prepChecklist && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-amber-900">⚠️ {isAr ? 'شرط تجهيز' : 'Checklist'}</span>}
-                          {cfg.intakeQuestions.length > 0 && <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-blue-900">❓ {cfg.intakeQuestions.length} {isAr ? 'أسئلة' : 'questions'}</span>}
-                          {cfg.rentalReturnNote && <span className="rounded-full bg-rose-50 px-2.5 py-0.5 text-rose-900">⏱️ {cfg.rentalReturnNote}</span>}
+                        <div className="mt-2.5 flex flex-wrap gap-1.5 text-[11px] font-medium tabular-nums">
+                          {cfg.variants.length > 0 && <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">{cfg.variants.length} {isAr ? 'خيارات' : 'options'}</span>}
+                          {cfg.addons.length > 0 && <span className="rounded-md bg-stone-100 px-2 py-0.5 text-stone-700">+{cfg.addons.length} {isAr ? 'إضافات' : 'add-ons'}</span>}
+                          {cfg.prepChecklist && <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-amber-900"><AlertCircle size={12} /> {isAr ? 'شرط تجهيز' : 'Checklist'}</span>}
+                          {cfg.intakeQuestions.length > 0 && <span className="inline-flex items-center gap-1 rounded-md bg-blue-50 px-2 py-0.5 text-blue-900"><HelpCircle size={12} /> {cfg.intakeQuestions.length} {isAr ? 'أسئلة' : 'questions'}</span>}
+                          {cfg.rentalReturnNote && <span className="inline-flex items-center gap-1 rounded-md bg-rose-50 px-2 py-0.5 text-rose-900"><Clock3 size={12} /> {cfg.rentalReturnNote}</span>}
                         </div>
                       );
                     })()}
                     <div className="mt-4 flex items-center gap-2">
-                      <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-stone-900 text-sm font-bold text-white transition hover:bg-stone-800"><Pencil size={15} /> {isAr ? 'تعديل' : 'Edit'}</button>
-                      <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 px-3.5 text-xs font-bold text-stone-700">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? (isAr ? 'إخفاء' : 'Pause') : (isAr ? 'إظهار' : 'Show')}</button>
+                      <button type="button" onClick={() => { setEditingService(service); setServiceEditorOpen(true); }} className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-[10px] bg-stone-900 text-sm font-medium text-white transition-colors hover:bg-stone-800"><Pencil size={15} /> {isAr ? 'تعديل' : 'Edit'}</button>
+                      <button type="button" onClick={() => void updateService(service.$id, { isActive: !service.isActive })} className="flex min-h-11 items-center justify-center gap-1 rounded-[10px] border border-stone-200 px-3.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50">{service.isActive ? <EyeOff size={15} /> : <Eye size={15} />}{service.isActive ? (isAr ? 'إخفاء' : 'Pause') : (isAr ? 'إظهار' : 'Show')}</button>
                       <HoldToConfirmButton
                         ariaLabel={isAr ? 'اضغط مطولاً لحذف الخدمة' : 'Hold to delete service'}
                         onConfirm={() => deleteService(service.$id)}
                         holdLabel=""
                         fillClassName="bg-rose-700/20"
-                        className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl border border-rose-200 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-50"
+                        className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-[10px] border border-rose-200 px-2.5 text-xs font-medium text-rose-700 transition-colors hover:bg-rose-50"
                       >
                         <Trash2 size={15} />
                       </HoldToConfirmButton>
@@ -1224,24 +1239,24 @@ export default function AdminDashboardPage() {
           <section>
             <div className="mb-5">
               <p className="eyebrow">Show your beautiful work</p>
-              <h2 className="section-title">Photos / Lookbook</h2>
+              <h2 className="section-title">Photos & Lookbook</h2>
             </div>
             <PortfolioUploadForm categories={serviceCategories} onUpload={uploadPortfolioImage} onAdd={addPortfolioItem} />
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {data.portfolio.map((item) => (
-                <article key={item.$id} className="overflow-hidden rounded-3xl bg-white shadow-sm">
+                <article key={item.$id} className="overflow-hidden rounded-2xl border border-stone-200 bg-white">
                   <img src={item.imageUrl} alt={item.title} className="aspect-[1/1] w-full object-cover" />
                   <div className="p-4">
-                    <span className="inline-flex rounded-full bg-rose-50 px-3 py-1 text-xs font-bold text-rose-800">{categoryLabel(item.category)}</span>
+                    <span className="inline-flex rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-700">{categoryLabel(item.category)}</span>
                     <h3 className="mt-2 font-display text-xl">{item.title}</h3>
                     <div className="mt-3 grid grid-cols-3 gap-2">
-                      <button type="button" onClick={() => void togglePortfolioFeatured(item.$id, !item.featured)} className={`flex min-h-11 items-center justify-center gap-1 rounded-xl border text-xs font-bold ${item.featured ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-stone-200'}`}><Star size={15} fill={item.featured ? 'currentColor' : 'none'} />{item.featured ? 'Featured' : 'Star'}</button>
-                      <button type="button" onClick={() => setEditingPortfolioId(editingPortfolioId === item.$id ? null : item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-stone-200 text-xs font-bold"><Pencil size={14} /> Edit</button>
+                      <button type="button" onClick={() => void togglePortfolioFeatured(item.$id, !item.featured)} className={`flex min-h-11 items-center justify-center gap-1 rounded-[10px] border text-xs font-medium transition-colors ${item.featured ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-stone-200 hover:bg-stone-50'}`}><Star size={15} fill={item.featured ? 'currentColor' : 'none'} />{item.featured ? 'Featured' : 'Star'}</button>
+                      <button type="button" onClick={() => setEditingPortfolioId(editingPortfolioId === item.$id ? null : item.$id)} className="flex min-h-11 items-center justify-center gap-1 rounded-[10px] border border-stone-200 text-xs font-medium transition-colors hover:bg-stone-50"><Pencil size={14} /> Edit</button>
                       <HoldToConfirmButton
                         onConfirm={() => deletePortfolioItem(item.$id)}
                         holdLabel="Hold"
                         fillClassName="bg-rose-700/20"
-                        className="flex min-h-11 items-center justify-center gap-1 rounded-xl border border-rose-200 text-xs font-bold text-rose-800 hover:bg-rose-50"
+                        className="flex min-h-11 items-center justify-center gap-1 rounded-[10px] border border-rose-200 text-xs font-medium text-rose-800 transition-colors hover:bg-rose-50"
                       >
                         <Trash2 size={14} /> Delete
                       </HoldToConfirmButton>
@@ -1273,12 +1288,12 @@ export default function AdminDashboardPage() {
               <h2 className="section-title">Shop & Payments</h2>
             </div>
             <form onSubmit={saveSettings} className="space-y-5">
-              <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
-                <h3 className="font-display text-2xl">Shop Info</h3>
-                <div className="mt-4 flex flex-col items-center gap-4 rounded-2xl bg-stone-50 p-5 text-center sm:flex-row sm:text-left">
-                  <ProviderAvatar provider={data.provider} className="h-28 w-28 text-4xl" />
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
+                <h3 className="font-display text-2xl">Shop info</h3>
+                <div className="mt-4 flex flex-col items-center gap-4 rounded-xl bg-stone-50 p-5 text-center sm:flex-row sm:text-start">
+                  <ProviderAvatar provider={data.provider} className="h-24 w-24 text-3xl" />
                   <div className="flex-1">
-                    <h4 className="font-display text-xl">Shop Logo / Profile Photo</h4>
+                    <h4 className="font-display text-xl">Shop logo / profile photo</h4>
                     <p className="mt-1 text-sm text-stone-500">Shows on your shop page and in the main directory.</p>
                     <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
                       <input
@@ -1289,55 +1304,54 @@ export default function AdminDashboardPage() {
                         className="sr-only"
                         aria-label="Choose shop logo photo"
                       />
-                      <button type="button" onClick={() => logoFileInput.current?.click()} className="primary-button min-h-11 bg-ink px-5">Upload Logo</button>
-                      {data.provider.logoUrl && <button type="button" onClick={() => void removeLogo()} className="min-h-11 rounded-full border border-rose-200 px-5 text-sm font-bold text-rose-800">Remove</button>}
+                      <button type="button" onClick={() => logoFileInput.current?.click()} className="primary-button min-h-11 bg-ink px-5">Upload logo</button>
+                      {data.provider.logoUrl && <button type="button" onClick={() => void removeLogo()} className="min-h-11 rounded-[10px] border border-rose-200 px-5 text-sm font-medium text-rose-800 transition-colors hover:bg-rose-50">Remove</button>}
                     </div>
                     <p className="mt-2 text-xs text-stone-500">Photos are resized and compressed before upload.</p>
                   </div>
                 </div>
                 <div className="mb-5">
-                  <p className="text-sm font-bold text-stone-800">{isAr ? 'نوع نشاطك التجاري (يظبط لغة الموقع تلقائياً)' : 'Business Type (tailors your page wording)'}</p>
+                  <p className="text-sm font-semibold text-stone-800">{isAr ? 'نوع نشاطك التجاري (يظبط لغة الموقع تلقائياً)' : 'Business type (tailors your page wording)'}</p>
                   <div className="mt-2.5 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {Object.values(BUSINESS_VERTICALS).map((preset) => (
                       <button
                         key={preset.id}
                         type="button"
                         onClick={() => setStoreType(preset.id)}
-                        className={`rounded-2xl border p-3 text-start text-xs font-bold transition ${
+                        className={`rounded-xl border p-3 text-start text-xs font-medium transition-colors ${
                           storeType === preset.id
-                            ? 'border-ink bg-ink text-white shadow-sm'
+                            ? 'border-ink bg-ink text-white'
                             : 'border-stone-200 bg-stone-50 text-stone-800 hover:bg-stone-100'
                         }`}
                       >
-                        <span className="block text-base">{preset.emoji}</span>
-                        <span className="mt-1 block">{isAr ? preset.labelAr : preset.labelEn}</span>
+                        <span>{isAr ? preset.labelAr : preset.labelEn}</span>
                       </button>
                     ))}
                   </div>
                   <button
                     type="button"
                     onClick={() => void saveCategorySequence(BUSINESS_VERTICALS[storeType].categories)}
-                    className="mt-2.5 text-xs font-bold text-[var(--accent)] underline underline-offset-2"
+                    className="mt-2.5 text-xs font-medium text-[var(--accent)] underline underline-offset-2"
                   >
                     {isAr
                       ? `تطبيق الأقسام المقترحة لـ "${BUSINESS_VERTICALS[storeType].labelAr}"`
                       : `Apply starter categories for "${BUSINESS_VERTICALS[storeType].labelEn}"`}
                   </button>
 
-                  <div className="mt-4 grid gap-4 rounded-2xl border border-stone-200 bg-stone-50/70 p-4 sm:grid-cols-2">
+                  <div className="mt-4 grid gap-4 rounded-xl border border-stone-200 bg-stone-50/70 p-4 sm:grid-cols-2">
                     <div>
-                      <label className="block text-xs font-bold text-stone-800">
-                        {isAr ? 'تصنيف مخصص لمتجرك في دليل زاهية (اختياري)' : 'Custom Storefront Category Label (optional)'}
+                      <label className="block text-xs font-semibold text-stone-800">
+                        {isAr ? 'تصنيف مخصص لمتجرك في دليل زاهية (اختياري)' : 'Custom storefront category label (optional)'}
                       </label>
                       <input
                         type="text"
                         maxLength={48}
                         value={customCategory}
                         onChange={(e) => setCustomCategory(e.target.value)}
-                        placeholder={isAr ? 'مثلاً: رسم حنة، كوشة، عبايات، ميكب عروس…' : 'e.g. Henna Artist, Bridal Boutique, Bakery…'}
+                        placeholder={isAr ? 'مثلاً: رسم حنة، كوشة، عبايات، ميكب عروس…' : 'e.g. Henna artist, bridal boutique, bakery…'}
                         className="field-input mt-1.5 bg-white"
                       />
-                      <p className="mt-1 text-[11px] text-stone-500">
+                      <p className="mt-1 text-xs text-stone-500">
                         {isAr
                           ? 'يظهر كتصنيف إضافي لمتجرك ويقدر العملاء يبحثوا عنه في سوق زاهية.'
                           : 'Appears on your marketplace card and lets customers find you by category search.'}
@@ -1345,12 +1359,12 @@ export default function AdminDashboardPage() {
                     </div>
 
                     <div>
-                      <p className="text-xs font-bold text-stone-800">
-                        {isAr ? 'أقسام خدماتك الحالية (+ إضافة قسم سريع)' : 'Service Categories (+ Quick Add)'}
+                      <p className="text-xs font-semibold text-stone-800">
+                        {isAr ? 'أقسام خدماتك الحالية (+ إضافة قسم سريع)' : 'Service categories (+ Quick add)'}
                       </p>
                       <div className="mt-1.5 flex flex-wrap gap-1.5">
                         {serviceCategories.map((cat) => (
-                          <span key={cat} className="rounded-full border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-bold text-stone-700">
+                          <span key={cat} className="rounded-md border border-stone-200 bg-white px-2.5 py-1 text-[11px] font-medium text-stone-700">
                             {categoryLabel(cat)}
                           </span>
                         ))}
@@ -1373,7 +1387,7 @@ export default function AdminDashboardPage() {
                               .then(() => setQuickServiceCategoryInput(''))
                               .catch((err) => setError(messageOf(err)));
                           }}
-                          className="rounded-xl bg-ink px-3.5 py-2 text-xs font-bold text-white"
+                          className="rounded-lg bg-ink px-3.5 py-2 text-xs font-medium text-white transition-colors hover:bg-stone-800"
                         >
                           {isAr ? '+ إضافة' : '+ Add'}
                         </button>
@@ -1381,19 +1395,20 @@ export default function AdminDashboardPage() {
                     </div>
                   </div>
 
-                  <div className="mt-4 rounded-2xl border border-rose-200/80 bg-rose-50/50 p-4">
+                  <div className="mt-4 rounded-xl border border-stone-200 bg-stone-50/70 p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-bold text-stone-900">
-                          {isAr ? '💍 أقسام منصة الزفاف (Wedding Categories)' : '💍 Wedding Marketplace Categories'}
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-900">
+                          <Heart size={14} className="text-[#8b1e2b]" strokeWidth={1.5} />
+                          {isAr ? 'أقسام منصة الزفاف (Wedding Categories)' : 'Wedding marketplace categories'}
                         </p>
-                        <p className="mt-0.5 text-[11px] text-stone-600">
+                        <p className="mt-0.5 text-xs text-stone-600">
                           {isProviderActiveOnWedding(data.provider)
                             ? isAr
-                              ? 'اختر الأقسام التي يظهر فيها متجرك في منصة الزفاف — الحفظ فوري!'
-                              : 'Choose which Wedding sections showcase your business — saves immediately!'
+                              ? 'اختر الأقسام التي يظهر فيها متجرك في منصة الزفاف — الحفظ فوري.'
+                              : 'Choose which Wedding sections showcase your business — saves immediately.'
                             : isAr
-                              ? 'احفظ أقسامك المفضلة الآن، ثم فعّل إضافة الزفاف من تبويب (Plan & Billing) للظهور للجمهور.'
+                              ? 'احفظ أقسامك المفضلة الآن، ثم فعّل إضافة الزفاف من تبويب الباقة للظهور للجمهور.'
                               : 'Pre-select your categories now, then enable the Wedding Add-on in Plan & Billing to go live.'}
                         </p>
                       </div>
@@ -1401,7 +1416,7 @@ export default function AdminDashboardPage() {
                         <button
                           type="button"
                           onClick={() => setTab('billing')}
-                          className="rounded-full bg-rose-700 px-3 py-1.5 text-[11px] font-bold text-white"
+                          className="rounded-lg bg-[#8b1e2b] px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-[#701621]"
                         >
                           {isAr ? 'تفعيل باقة الزفاف' : 'Activate Wedding Add-on'}
                         </button>
@@ -1416,13 +1431,13 @@ export default function AdminDashboardPage() {
                             type="button"
                             disabled={savingSettingsWedding}
                             onClick={() => void toggleSettingsWeddingStage(st.key)}
-                            className={`rounded-full px-3 py-1.5 text-xs font-bold transition ${
+                            className={`rounded-lg px-3 py-1.5 text-xs font-medium transition-colors ${
                               selected
-                                ? 'bg-[#271d1a] text-white shadow-sm'
+                                ? 'bg-[#271d1a] text-white'
                                 : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
                             }`}
                           >
-                            {st.emoji} {isAr ? st.labelAr : st.labelEn}
+                            {isAr ? st.labelAr : st.labelEn}
                           </button>
                         );
                       })}
@@ -1481,28 +1496,28 @@ export default function AdminDashboardPage() {
                 )}
               </section>
 
-              <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
-                <h3 className="flex items-center gap-2 font-display text-2xl"><Banknote size={22} /> {isAr ? 'حسابات استلام العربون' : 'Where Clients Send Deposits'}</h3>
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
+                <h3 className="flex items-center gap-2 font-display text-2xl"><Banknote size={22} strokeWidth={1.5} /> {isAr ? 'حسابات استلام العربون' : 'Where clients send deposits'}</h3>
                 <p className="mt-1 text-sm text-stone-500">Leave blank if you don’t use this method.</p>
                 <div className="mt-4 grid gap-4 sm:grid-cols-3">
-                  <label className="text-sm font-bold text-stone-700">InstaPay<input name="instapayHandle" maxLength={128} defaultValue={data.provider.instapayHandle ?? ''} placeholder="Your InstaPay name" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: name@instapay</span></label>
-                  <label className="text-sm font-bold text-stone-700">Vodafone Cash<input name="vodafoneCashNumber" maxLength={32} defaultValue={data.provider.vodafoneCashNumber ?? ''} placeholder="Your wallet number" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The number clients send to.</span></label>
-                  <label className="text-sm font-bold text-stone-700">Bankak<input name="bankakAccount" maxLength={128} defaultValue={data.provider.bankakAccount ?? ''} placeholder="Your account details" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Your account name or number.</span></label>
+                  <label className="text-sm font-medium text-stone-700">InstaPay<input name="instapayHandle" maxLength={128} defaultValue={data.provider.instapayHandle ?? ''} placeholder="Your InstaPay name" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Example: name@instapay</span></label>
+                  <label className="text-sm font-medium text-stone-700">Vodafone Cash<input name="vodafoneCashNumber" maxLength={32} defaultValue={data.provider.vodafoneCashNumber ?? ''} placeholder="Your wallet number" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">The number clients send to.</span></label>
+                  <label className="text-sm font-medium text-stone-700">Bankak<input name="bankakAccount" maxLength={128} defaultValue={data.provider.bankakAccount ?? ''} placeholder="Your account details" className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Your account name or number.</span></label>
                 </div>
-                <label className="mt-4 block text-sm font-bold text-stone-700">
-                  {isAr ? 'ملاحظة تحت أرقام التحويل (اختياري)' : 'Note / warning shown under payment details (optional)'}
+                <label className="mt-4 block text-sm font-medium text-stone-700">
+                  {isAr ? 'ملاحظة تحت أرقام التحويل (اختياري)' : 'Note shown under payment details (optional)'}
                   <input
                     maxLength={400}
                     value={paymentNote}
                     onChange={(e) => setPaymentNote(e.target.value)}
-                    placeholder={isAr ? 'مثال: ⚠️ رقم التحويل للدفع فقط — للاستفسارات راسلنا على واتساب' : 'e.g. ⚠️ Transfer number is for payments only — message us on WhatsApp for inquiries.'}
+                    placeholder={isAr ? 'مثال: رقم التحويل للدفع فقط — للاستفسارات راسلنا على واتساب' : 'e.g. Transfer number is for payments only — message us on WhatsApp for inquiries.'}
                     className="field-input mt-2"
                   />
                 </label>
               </section>
 
-              <section className="rounded-3xl bg-white p-5 shadow-sm sm:p-7">
-                <h3 className="font-display text-2xl">Open Days & Booking Rules</h3>
+              <section className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7">
+                <h3 className="font-display text-2xl">Open days & booking rules</h3>
                 <p className="mt-1 text-sm text-stone-500">Tap each day you are open.</p>
                 <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-7">
                   {DAYS.map(([day, shortLabel], index) => {
@@ -1513,11 +1528,11 @@ export default function AdminDashboardPage() {
                       setWorkingDays(selected
                         ? current.filter((value) => !isDaySelected([value], day, index))
                         : [...current, day]);
-                    }} className={`min-h-14 rounded-2xl text-sm font-bold ${selected ? 'bg-emerald-600 text-white' : 'bg-stone-100 text-stone-600'}`}>{shortLabel}</button>;
+                    }} className={`min-h-12 rounded-xl text-sm font-medium transition-colors ${selected ? 'bg-emerald-700 text-white' : 'bg-stone-100 text-stone-700 hover:bg-stone-200'}`}>{shortLabel}</button>;
                   })}
                 </div>
                 <div className="mt-6 border-t border-stone-100 pt-5">
-                  <p className="text-sm font-bold text-stone-700">Open Hours</p>
+                  <p className="text-sm font-semibold text-stone-800">Open hours</p>
                   <p className="mt-1 text-xs text-stone-500">Pick the times that work for your business.</p>
                   <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
                     {[
@@ -1526,44 +1541,44 @@ export default function AdminDashboardPage() {
                       { label: '24/7 (Open All Day)', onClick: () => setIs24Hours(true), active: is24Hours },
                       { label: 'Custom', onClick: () => setIs24Hours(false), active: !is24Hours && !(openTime === '09:00' && closeTime === '17:00') && !(openTime === '12:00' && closeTime === '21:00') },
                     ].map((preset) => (
-                      <button key={preset.label} type="button" aria-pressed={preset.active} onClick={preset.onClick} className={`min-h-12 rounded-2xl border px-3 text-xs font-bold sm:text-sm ${preset.active ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-200 bg-stone-50 text-stone-700'}`}>{preset.label}</button>
+                      <button key={preset.label} type="button" aria-pressed={preset.active} onClick={preset.onClick} className={`min-h-12 rounded-xl border px-3 text-xs font-medium transition-colors sm:text-sm ${preset.active ? 'border-emerald-700 bg-emerald-700 text-white' : 'border-stone-200 bg-stone-50 text-stone-700 hover:bg-stone-100'}`}>{preset.label}</button>
                     ))}
                   </div>
-                  <label className="mt-4 flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-2xl bg-emerald-50 px-4 py-3 text-sm font-bold">
+                  <label className="mt-4 flex min-h-14 cursor-pointer items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium">
                     <span>We are open 24/7</span>
-                    <input type="checkbox" checked={is24Hours} onChange={(event) => setIs24Hours(event.target.checked)} className="h-6 w-6 accent-emerald-600" />
+                    <input type="checkbox" checked={is24Hours} onChange={(event) => setIs24Hours(event.target.checked)} className="h-5 w-5 accent-emerald-700" />
                   </label>
                   {is24Hours ? (
-                    <p className="mt-3 rounded-2xl bg-emerald-100 p-4 text-sm font-semibold text-emerald-950">Open 24/7 — customers can book any time slot on your open days.</p>
+                    <p className="mt-3 rounded-xl bg-emerald-50 p-4 text-sm font-medium text-emerald-950">Open 24/7 — customers can book any time slot on your open days.</p>
                   ) : (
                     <>
                       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                        <label className="text-sm font-bold text-stone-700">Opens at
-                          <select value={openTime} onChange={(event) => setOpenTime(event.target.value)} className="field-input mt-2">
+                        <label className="text-sm font-medium text-stone-700">Opens at
+                          <select value={openTime} onChange={(event) => setOpenTime(event.target.value)} className="field-input mt-2 tabular-nums">
                             {!CLOCK_TIMES.includes(openTime) && <option value={openTime}>{formatClockTime(openTime)}</option>}
                             {CLOCK_TIMES.map((time) => <option key={time} value={time}>{formatClockTime(time)}</option>)}
                           </select>
                         </label>
-                        <label className="text-sm font-bold text-stone-700">Closes at
-                          <select value={closeTime} onChange={(event) => setCloseTime(event.target.value)} className="field-input mt-2">
+                        <label className="text-sm font-medium text-stone-700">Closes at
+                          <select value={closeTime} onChange={(event) => setCloseTime(event.target.value)} className="field-input mt-2 tabular-nums">
                             {!CLOCK_TIMES.includes(closeTime) && <option value={closeTime}>{formatClockTime(closeTime)}</option>}
                             {CLOCK_TIMES.map((time) => <option key={time} value={time}>{formatClockTime(time)}</option>)}
                           </select>
                         </label>
                       </div>
-                      <p className="mt-3 rounded-2xl bg-stone-50 p-4 text-sm text-stone-700">
+                      <p className="mt-3 rounded-xl bg-stone-50 p-4 text-sm text-stone-700 tabular-nums">
                         Open {formatClockTime(openTime)} to {formatClockTime(closeTime)} on selected days.
                       </p>
                     </>
                   )}
                 </div>
                 <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                  <label className="text-sm font-bold text-stone-700">Time slot spacing<select name="slotIntervalMinutes" defaultValue={[30, 60, 120].includes(data.provider.slotIntervalMinutes) ? data.provider.slotIntervalMinutes : 30} className="field-input mt-2"><option value="30">Every 30 mins</option><option value="60">Every 1 hour</option><option value="120">Every 2 hours</option></select></label>
-                  <label className="text-sm font-bold text-stone-700">Usual deposit (%)<input name="depositPercent" type="number" min="0" max="100" step="1" defaultValue={data.provider.depositPercent} className="field-input mt-2" /><span className="mt-1 block text-xs font-normal text-stone-500">Used when a service has no set deposit.</span></label>
+                  <label className="text-sm font-medium text-stone-700">Time slot spacing<select name="slotIntervalMinutes" defaultValue={[30, 60, 120].includes(data.provider.slotIntervalMinutes) ? data.provider.slotIntervalMinutes : 30} className="field-input mt-2"><option value="30">Every 30 mins</option><option value="60">Every 1 hour</option><option value="120">Every 2 hours</option></select></label>
+                  <label className="text-sm font-medium text-stone-700">Usual deposit (%)<input name="depositPercent" type="number" min="0" max="100" step="1" defaultValue={data.provider.depositPercent} className="field-input mt-2 tabular-nums" /><span className="mt-1 block text-xs font-normal text-stone-500">Used when a service has no set deposit.</span></label>
                 </div>
               </section>
               {settingsSaveState === 'error' && settingsSaveError && (
-                <p role="alert" className="rounded-2xl border border-rose-300 bg-rose-50 p-4 text-sm font-semibold text-rose-900">
+                <p role="alert" className="rounded-xl border border-rose-300 bg-rose-50 p-4 text-sm font-medium text-rose-900">
                   {settingsSaveError}
                 </p>
               )}
@@ -1572,19 +1587,19 @@ export default function AdminDashboardPage() {
                 disabled={settingsSaveState === 'saving'}
                 className={`primary-button w-full py-4 text-base transition-colors disabled:cursor-wait disabled:opacity-80 ${
                   settingsSaveState === 'saved'
-                    ? 'bg-emerald-600 hover:bg-emerald-600'
+                    ? 'bg-emerald-700 hover:bg-emerald-700'
                     : settingsSaveState === 'error'
                       ? 'bg-rose-700 hover:bg-rose-800'
-                      : 'bg-emerald-700'
+                      : 'bg-emerald-700 hover:bg-emerald-800'
                 }`}
               >
                 {settingsSaveState === 'saving' ? (
-                  <><LoaderCircle size={19} className="mr-2 animate-spin" /> SAVING...</>
+                  <><LoaderCircle size={19} className="me-2 animate-spin" /> Saving…</>
                 ) : settingsSaveState === 'saved' ? (
-                  <><Check size={19} className="mr-2" /> SAVED!</>
+                  <><Check size={19} className="me-2" /> Saved</>
                 ) : settingsSaveState === 'error' ? (
-                  <><AlertCircle size={19} className="mr-2" /> FAILED TO SAVE — RETRY</>
-                ) : 'SAVE ALL CHANGES'}
+                  <><AlertCircle size={19} className="me-2" /> Failed to save — retry</>
+                ) : 'Save all changes'}
               </button>
             </form>
             <div className="mt-6 space-y-6">
@@ -1601,7 +1616,7 @@ export default function AdminDashboardPage() {
 
       {serviceEditorOpen && (
         <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/60 p-4">
-          <section role="dialog" aria-modal="true" aria-labelledby="service-editor-title" className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-3xl bg-paper p-5 shadow-2xl sm:p-7">
+          <section role="dialog" aria-modal="true" aria-labelledby="service-editor-title" className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-stone-200 bg-paper p-5 shadow-[0_20px_50px_rgba(33,28,26,0.16)] sm:p-7">
             <header className="mb-5 flex items-center justify-between">
               <div><p className="eyebrow">A few simple details</p><h2 id="service-editor-title" className="font-display text-3xl">{editingService ? 'Edit service' : 'Add something new'}</h2></div>
               <button type="button" aria-label="Close" onClick={() => { setServiceEditorOpen(false); setEditingService(null); }} className="icon-button"><X size={18} /></button>
@@ -1722,7 +1737,7 @@ function PortfolioUploadForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="mb-6 grid gap-4 rounded-3xl border-2 border-dashed border-rose-200 bg-white p-5 sm:grid-cols-2">
+    <form onSubmit={handleSubmit} className="mb-6 grid gap-4 rounded-2xl border border-dashed border-stone-300 bg-white p-5 sm:grid-cols-2">
       <input
         ref={fileInput}
         type="file"
@@ -1747,20 +1762,20 @@ function PortfolioUploadForm({
           if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false);
         }}
         onDrop={handleDrop}
-        className={`relative grid min-h-44 cursor-pointer place-items-center overflow-hidden rounded-2xl p-5 text-center sm:col-span-2 ${dragging ? 'bg-rose-100 ring-2 ring-rose-400' : 'bg-rose-50'}`}
+        className={`relative grid min-h-44 cursor-pointer place-items-center overflow-hidden rounded-xl border border-stone-200 p-5 text-center transition-colors sm:col-span-2 ${dragging ? 'bg-stone-100 ring-2 ring-stone-400' : 'bg-stone-50 hover:bg-stone-100/70'}`}
       >
         {previewUrl ? (
           <img src={previewUrl} alt="Selected lookbook photo preview" className="absolute inset-0 h-full w-full object-contain" />
         ) : (
-          <span><Upload size={30} className="mx-auto text-rose-700" /><strong className="mt-2 block text-lg">Upload Photo</strong><span className="mt-1 block text-xs text-stone-500">Click here or drop a photo</span></span>
+          <span><Upload size={26} strokeWidth={1.5} className="mx-auto text-stone-600" /><strong className="mt-2 block text-base font-semibold">Upload photo</strong><span className="mt-1 block text-xs text-stone-500">Click here or drop a photo</span></span>
         )}
         {uploading && (
-          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-ink/80 px-4 py-3 text-sm font-semibold text-white">
+          <span className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-2 bg-ink/80 px-4 py-3 text-sm font-medium text-white">
             <LoaderCircle size={18} className="animate-spin" /> Uploading photo…
           </span>
         )}
       </div>
-      {previewUrl && <button type="button" onClick={() => { setPreviewUrl(''); setUploadedImageUrl(''); setError(''); }} className="min-h-11 rounded-xl border border-rose-200 px-4 text-sm font-bold text-rose-800 sm:col-span-2">Remove Photo</button>}
+      {previewUrl && <button type="button" onClick={() => { setPreviewUrl(''); setUploadedImageUrl(''); setError(''); }} className="min-h-11 rounded-[10px] border border-rose-200 px-4 text-sm font-medium text-rose-800 sm:col-span-2">Remove photo</button>}
       <button type="button" onClick={() => setShowImageLink((value) => !value)} className="text-sm font-semibold text-rose-800 underline underline-offset-2 sm:col-span-2">
         {showImageLink ? 'Hide image link' : 'Or paste image link'}
       </button>
@@ -1853,7 +1868,7 @@ function CategorySequenceManager({
   }
 
   return (
-    <section className="mb-6 rounded-3xl bg-white p-5 shadow-sm sm:p-6">
+    <section className="mb-6 rounded-2xl border border-stone-200 bg-white p-5 sm:p-6">
       <div>
         <p className="eyebrow">Set up your shop</p>
         <h3 className="font-display text-2xl">Your Categories &amp; Order</h3>
@@ -1861,21 +1876,21 @@ function CategorySequenceManager({
       </div>
       <ol className="mt-4 space-y-2">
         {categories.map((category, index) => (
-          <li key={category} className="flex flex-wrap items-center gap-2 rounded-2xl bg-stone-50 p-2">
-            <span className="grid h-9 min-w-9 place-items-center rounded-full bg-rose-100 px-2 text-sm font-bold text-rose-900">{index + 1}</span>
+          <li key={category} className="flex flex-wrap items-center gap-2 rounded-xl bg-stone-50 p-2">
+            <span className="grid h-8 min-w-8 place-items-center rounded-lg bg-stone-200/70 px-2 text-xs font-medium text-stone-800 tabular-nums">{index + 1}</span>
             {renamingCategory === category ? (
               <>
                 <input aria-label="New category name" value={renameValue} maxLength={64} onChange={(event) => setRenameValue(event.target.value)} className="field-input min-w-0 flex-1 py-2" />
-                <button type="button" disabled={busy} onClick={() => renameCategory(category)} className="min-h-10 rounded-xl bg-emerald-700 px-3 text-xs font-bold text-white disabled:opacity-50">Save name</button>
-                <button type="button" onClick={() => setRenamingCategory(null)} className="min-h-10 rounded-xl border border-stone-200 px-3 text-xs font-bold">Cancel</button>
+                <button type="button" disabled={busy} onClick={() => renameCategory(category)} className="min-h-10 rounded-lg bg-emerald-700 px-3 text-xs font-medium text-white disabled:opacity-50">Save name</button>
+                <button type="button" onClick={() => setRenamingCategory(null)} className="min-h-10 rounded-lg border border-stone-200 px-3 text-xs font-medium">Cancel</button>
               </>
             ) : (
               <>
-                <span className="min-w-0 flex-1 font-semibold">{categoryLabel(category)}</span>
-                <button type="button" title="Move up" aria-label={`Move ${categoryLabel(category)} up`} disabled={busy || index === 0} onClick={() => moveCategory(index, -1)} className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 disabled:opacity-40"><ArrowUp size={16} /></button>
-                <button type="button" title="Move down" aria-label={`Move ${categoryLabel(category)} down`} disabled={busy || index === categories.length - 1} onClick={() => moveCategory(index, 1)} className="grid h-10 w-10 place-items-center rounded-xl border border-stone-200 disabled:opacity-40"><ArrowDown size={16} /></button>
-                <button type="button" disabled={busy} onClick={() => { setRenamingCategory(category); setRenameValue(categoryLabel(category)); setError(''); }} className="min-h-10 rounded-xl border border-stone-200 px-3 text-xs font-bold disabled:opacity-50">Rename</button>
-                <button type="button" disabled={busy || categories.length <= 1} onClick={() => deleteCategory(category)} className="min-h-10 rounded-xl border border-rose-200 px-3 text-xs font-bold text-rose-800 disabled:opacity-50">Delete</button>
+                <span className="min-w-0 flex-1 font-medium">{categoryLabel(category)}</span>
+                <button type="button" title="Move up" aria-label={`Move ${categoryLabel(category)} up`} disabled={busy || index === 0} onClick={() => moveCategory(index, -1)} className="grid h-10 w-10 place-items-center rounded-lg border border-stone-200 disabled:opacity-40"><ArrowUp size={16} /></button>
+                <button type="button" title="Move down" aria-label={`Move ${categoryLabel(category)} down`} disabled={busy || index === categories.length - 1} onClick={() => moveCategory(index, 1)} className="grid h-10 w-10 place-items-center rounded-lg border border-stone-200 disabled:opacity-40"><ArrowDown size={16} /></button>
+                <button type="button" disabled={busy} onClick={() => { setRenamingCategory(category); setRenameValue(categoryLabel(category)); setError(''); }} className="min-h-10 rounded-lg border border-stone-200 px-3 text-xs font-medium disabled:opacity-50">Rename</button>
+                <button type="button" disabled={busy || categories.length <= 1} onClick={() => deleteCategory(category)} className="min-h-10 rounded-lg border border-rose-200 px-3 text-xs font-medium text-rose-800 disabled:opacity-50">Delete</button>
               </>
             )}
           </li>
@@ -1885,7 +1900,7 @@ function CategorySequenceManager({
         <input aria-label="Add new category" value={newCategory} maxLength={64} onChange={(event) => setNewCategory(event.target.value)} placeholder="Add new category" className="field-input min-w-0 flex-1" />
         <button type="submit" disabled={busy} className="primary-button flex min-h-11 items-center gap-2 bg-ink disabled:opacity-50"><Plus size={16} /> Add</button>
       </form>
-      {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-semibold text-rose-800">{error}</p>}
+      {error && <p role="alert" className="mt-3 rounded-xl bg-rose-50 p-3 text-sm font-medium text-rose-800">{error}</p>}
     </section>
   );
 }
@@ -1893,7 +1908,7 @@ function CategorySequenceManager({
 function ProviderAvatar({ provider, className }: { provider: Provider; className: string }) {
   return (
     <span
-      className={`grid shrink-0 place-items-center overflow-hidden rounded-full font-display font-semibold text-white ${className}`}
+      className={`grid shrink-0 place-items-center overflow-hidden rounded-xl font-display font-semibold text-white ${className}`}
       style={{ backgroundColor: provider.accentColor || '#8b5e68' }}
     >
       {provider.logoUrl
@@ -1971,13 +1986,13 @@ function BookingCalendar({
             return (
               <SwipeActionRow key={booking.$id} dir={dir} actions={quickActions} className="rounded-xl">
                 <button type="button" onClick={() => onSelect(booking)}
-                  className={`block w-full rounded-xl border p-3 text-left transition ${bookingColors(booking)}`}>
-                  <span className="flex items-center justify-between gap-2 text-[11px] font-bold">
+                  className={`block w-full rounded-xl border p-3 text-start transition-colors ${bookingColors(booking)}`}>
+                  <span className="flex items-center justify-between gap-2 text-[11px] font-medium tabular-nums">
                     <span className="inline-flex items-center gap-1">
-                      <Clock3 size={12} />{booking.startTime}–{booking.endTime}
+                      <Clock3 size={12} /><bdi dir="ltr">{booking.startTime}–{booking.endTime}</bdi>
                       {details.totalDurationMinutes ? <span className="font-normal opacity-80">({formatDurationLabel(details.totalDurationMinutes)})</span> : null}
                     </span>
-                    <span className={`rounded-full px-2 py-0.5 text-[9px] font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
+                    <span className={`rounded-md px-2 py-0.5 text-[10px] font-medium ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
                       {booking.locationMode === 'home' ? 'Home' : 'Studio'}
                     </span>
                   </span>
@@ -1985,7 +2000,7 @@ function BookingCalendar({
                   <span className="mt-0.5 flex flex-wrap items-center gap-1.5 text-[11px] opacity-85">
                     <span className="truncate">{primaryTitle}</span>
                     {extraCount > 0 && (
-                      <span className="shrink-0 rounded-full bg-white/80 px-1.5 py-0.5 text-[9px] font-bold text-stone-800">
+                      <span className="shrink-0 rounded-md bg-white/80 px-1.5 py-0.5 text-[10px] font-medium text-stone-800 tabular-nums">
                         +{extraCount} more
                       </span>
                     )}
@@ -1995,7 +2010,7 @@ function BookingCalendar({
                       Specialist: {details.specialistName}
                     </span>
                   )}
-                  <span className="mt-2 inline-flex rounded-full bg-white/70 px-2 py-1 text-[9px] font-semibold">
+                  <span className="mt-2 inline-flex rounded-md bg-white/75 px-2 py-0.5 text-[10px] font-medium">
                     {bookingStatusLabel(booking)}
                   </span>
                 </button>
@@ -2010,11 +2025,11 @@ function BookingCalendar({
   return (
     <div>
       {visibleBookings.length === 0 && view === 'week' && (
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 text-sm text-stone-600">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-200 bg-white p-4 text-sm text-stone-600">
           <p>No appointments in this week yet.</p>
           {nextBooking && (
-            <button type="button" onClick={() => onJumpToNextBooking(nextBooking.bookingDate)} className="rounded-full bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800">
-              Jump to Next Booking ({dateLabel(nextBooking.bookingDate, { month: 'short', day: 'numeric' })})
+            <button type="button" onClick={() => onJumpToNextBooking(nextBooking.bookingDate)} className="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-800 tabular-nums">
+              Jump to next booking ({dateLabel(nextBooking.bookingDate, { month: 'short', day: 'numeric' })})
             </button>
           )}
         </div>
@@ -2023,12 +2038,12 @@ function BookingCalendar({
         <section className="rounded-2xl bg-stone-100 p-4 sm:p-5">
           <header className="mb-4 flex items-baseline justify-between gap-3">
             <h3 className="font-display text-xl">{dateLabel(date, { weekday: 'long' })}</h3>
-            <time className="text-xs text-stone-500">{dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' })}</time>
+            <time className="text-xs text-stone-500 tabular-nums">{dateLabel(date, { month: 'long', day: 'numeric', year: 'numeric' })}</time>
           </header>
           {dayContent(date)}
           {visibleBookings.length === 0 && nextBooking && (
-            <button type="button" onClick={() => onJumpToNextBooking(nextBooking.bookingDate)} className="mt-4 rounded-full bg-emerald-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-800">
-              Jump to Next Booking ({dateLabel(nextBooking.bookingDate, { month: 'short', day: 'numeric' })})
+            <button type="button" onClick={() => onJumpToNextBooking(nextBooking.bookingDate)} className="mt-4 rounded-lg bg-emerald-700 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-emerald-800 tabular-nums">
+              Jump to next booking ({dateLabel(nextBooking.bookingDate, { month: 'short', day: 'numeric' })})
             </button>
           )}
         </section>
@@ -2037,11 +2052,11 @@ function BookingCalendar({
           <div className="hidden overflow-x-auto rounded-2xl bg-stone-100 p-3 md:block">
             <div className="grid min-w-[980px] grid-cols-7 gap-2">
               {dates.map((day) => (
-                <section key={day} className="min-h-48 rounded-xl bg-white/60 p-2">
+                <section key={day} className="min-h-48 rounded-xl bg-white/75 p-2">
                   <header className="mb-2 border-b border-stone-200 pb-2">
-                    <button type="button" onClick={() => onSelectDay(day)} className="w-full rounded-lg px-1 py-1 text-left transition hover:bg-rose-50" aria-label={`Open ${dateLabel(day, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
-                      <h3 className="text-xs font-bold">{dateLabel(day, { weekday: 'short' })}</h3>
-                      <time className="text-[10px] text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                    <button type="button" onClick={() => onSelectDay(day)} className="w-full rounded-lg px-1 py-1 text-start transition-colors hover:bg-stone-100" aria-label={`Open ${dateLabel(day, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+                      <h3 className="text-xs font-semibold">{dateLabel(day, { weekday: 'short' })}</h3>
+                      <time className="text-[11px] text-stone-500 tabular-nums">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
                     </button>
                   </header>
                   {dayContent(day)}
@@ -2051,11 +2066,11 @@ function BookingCalendar({
           </div>
           <div className="space-y-3 md:hidden">
             {dates.map((day) => (
-              <section key={day} className="rounded-2xl bg-stone-100 p-3">
+              <section key={day} className="rounded-xl bg-stone-100 p-3">
                 <header className="mb-2">
-                  <button type="button" onClick={() => onSelectDay(day)} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left transition hover:bg-white/70" aria-label={`Open ${dateLabel(day, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
-                    <h3 className="text-sm font-bold">{dateLabel(day, { weekday: 'long' })}</h3>
-                    <time className="text-xs text-stone-500">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
+                  <button type="button" onClick={() => onSelectDay(day)} className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-start transition-colors hover:bg-white/70" aria-label={`Open ${dateLabel(day, { weekday: 'long', month: 'long', day: 'numeric' })}`}>
+                    <h3 className="text-sm font-semibold">{dateLabel(day, { weekday: 'long' })}</h3>
+                    <time className="text-xs text-stone-500 tabular-nums">{dateLabel(day, { month: 'short', day: 'numeric' })}</time>
                   </button>
                 </header>
                 {dayContent(day)}
@@ -2164,7 +2179,7 @@ function BookingDetails({
     <div className="fixed inset-0 z-50">
       <ParticleBurstLayer bursts={bursts} />
       <button type="button" onClick={onClose} aria-label="Close booking details" className="absolute inset-0 bg-ink/50 backdrop-blur-[2px]" />
-      <aside role="dialog" aria-modal="true" aria-labelledby="booking-detail-title" className="absolute bottom-0 right-0 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-paper shadow-2xl sm:top-0 sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-none">
+      <aside role="dialog" aria-modal="true" aria-labelledby="booking-detail-title" className="absolute bottom-0 end-0 flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-2xl border-s border-stone-200 bg-paper shadow-[0_20px_50px_rgba(33,28,26,0.16)] sm:top-0 sm:h-full sm:max-h-none sm:max-w-lg sm:rounded-none">
         <ElasticScrollContainer className="flex-1 overflow-y-auto p-5 sm:p-7">
         <header className="mb-5 flex items-start justify-between gap-4">
           <div>
@@ -2172,15 +2187,15 @@ function BookingDetails({
             <h2 id="booking-detail-title" className="mt-1 font-display text-3xl">{booking.clientName}</h2>
             <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-stone-600">
               <Phone size={15} aria-hidden="true" />
-              <span>{booking.clientWhatsapp}</span>
+              <bdi dir="ltr" className="tabular-nums">{booking.clientWhatsapp}</bdi>
               <button
                 type="button"
                 onClick={() => void copyPhoneNumber()}
                 aria-live="polite"
-                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-stone-300 bg-white px-2.5 text-xs font-semibold text-ink transition hover:bg-stone-50"
+                className="inline-flex min-h-8 items-center gap-1 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-medium text-ink transition-colors hover:bg-stone-50"
               >
                 {phoneCopied ? <Check size={13} /> : <Copy size={13} />}
-                {phoneCopied ? 'Copied!' : 'Copy'}
+                {phoneCopied ? 'Copied' : 'Copy'}
               </button>
             </div>
             {phoneCopyError && <p role="status" className="mt-1 text-xs text-rose-700">{phoneCopyError}</p>}
@@ -2189,20 +2204,20 @@ function BookingDetails({
         </header>
 
         <div className={`rounded-2xl border p-4 ${bookingColors(booking)}`}>
-          <p className="eyebrow mb-3">Who & When</p>
+          <p className="eyebrow mb-3">Who & when</p>
           {parsedDetails.serviceNames.length > 1 ? (
             <div className="mb-3">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="font-display text-xl">{parsedDetails.serviceNames.length} Services</p>
+                <p className="font-display text-xl tabular-nums">{parsedDetails.serviceNames.length} services</p>
                 {parsedDetails.totalDurationMinutes ? (
-                  <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-bold text-stone-800">
+                  <span className="rounded-md bg-white/80 px-2.5 py-0.5 text-xs font-medium text-stone-800 tabular-nums">
                     {formatDurationLabel(parsedDetails.totalDurationMinutes)} total
                   </span>
                 ) : null}
               </div>
               <ul className="mt-2 flex flex-wrap gap-1.5">
                 {parsedDetails.serviceNames.map((title, idx) => (
-                  <li key={`${title}-${idx}`} className="rounded-full bg-white/85 px-2.5 py-1 text-xs font-semibold text-stone-800">
+                  <li key={`${title}-${idx}`} className="rounded-md bg-white/85 px-2.5 py-1 text-xs font-medium text-stone-800">
                     {title}
                   </li>
                 ))}
@@ -2211,45 +2226,45 @@ function BookingDetails({
           ) : (
             <p className="font-display text-xl">{serviceSummaryTitle}</p>
           )}
-          <p className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={16} />{dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
-          <p className="mt-2 flex items-center gap-2 text-sm font-semibold">
-            <Clock3 size={16} />{booking.startTime}–{booking.endTime}
+          <p className="flex items-center gap-2 text-sm font-medium tabular-nums"><CalendarDays size={16} />{dateLabel(booking.bookingDate, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+          <p className="mt-2 flex items-center gap-2 text-sm font-medium tabular-nums">
+            <Clock3 size={16} /><bdi dir="ltr">{booking.startTime}–{booking.endTime}</bdi>
             {parsedDetails.totalDurationMinutes ? <span className="text-xs font-normal opacity-80">({formatDurationLabel(parsedDetails.totalDurationMinutes)})</span> : null}
           </p>
           {parsedDetails.specialistName && (
-            <p className="mt-2 text-xs font-semibold">Preferred specialist: <span className="rounded-full bg-white/85 px-2.5 py-0.5 text-stone-800">{parsedDetails.specialistName}</span></p>
+            <p className="mt-2 text-xs font-medium">Preferred specialist: <span className="rounded-md bg-white/85 px-2 py-0.5 text-stone-800">{parsedDetails.specialistName}</span></p>
           )}
-          <span className={`mt-3 inline-flex rounded-full px-3 py-1 text-xs font-semibold ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
+          <span className={`mt-3 inline-flex rounded-md px-2.5 py-1 text-xs font-medium ${booking.locationMode === 'home' ? 'bg-violet-100 text-violet-800' : 'bg-stone-100 text-stone-700'}`}>
             {booking.locationMode === 'home' ? 'Home' : 'Studio'}
           </span>
           <p className="mt-3 text-sm">{booking.locationMode === 'home' ? booking.clientAddress || 'Home address not provided' : provider.studioAddress || 'Studio'}</p>
         </div>
 
-        <div className="mt-4 space-y-4 rounded-2xl bg-white p-4">
-          <h3 className="font-display text-2xl">Money & Receipt</h3>
-          <div>
+        <div className="mt-4 space-y-4 rounded-2xl border border-stone-200 bg-white p-4">
+          <h3 className="font-display text-2xl">Money & receipt</h3>
+          <div className="tabular-nums">
             <p className="flex justify-between gap-3 text-sm"><span className="text-stone-500">Full price</span><strong>{formatCurrency(booking.totalPrice, bookingCurrency)}</strong></p>
             <p className="mt-2 flex justify-between gap-3 text-sm"><span className="text-stone-500">Deposit</span><strong>{formatCurrency(booking.depositRequired, bookingCurrency)}</strong></p>
-            <p className="mt-2 flex justify-between gap-3 text-base font-bold"><span>Left to pay</span><span>{formatCurrency(remainingBalance, bookingCurrency)}</span></p>
+            <p className="mt-2 flex justify-between gap-3 text-base font-semibold"><span>Left to pay</span><span>{formatCurrency(remainingBalance, bookingCurrency)}</span></p>
           </div>
           {(parsedDetails.extraDetails?.length || parsedDetails.onSiteFeeNote || parsedDetails.clientNotes) && (
             <div className="space-y-2 rounded-xl bg-stone-50 p-3 text-sm leading-6 text-stone-700">
               {parsedDetails.extraDetails && parsedDetails.extraDetails.length > 0 && (
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Selected Options & Answers</p>
-                  <ul className="mt-1 space-y-1 text-xs">
+                  <p className="text-xs font-medium text-stone-500">Selected options & answers</p>
+                  <ul className="mt-1 list-disc space-y-1 ps-4 text-xs">
                     {parsedDetails.extraDetails.map((line, i) => (
-                      <li key={i}>• {line}</li>
+                      <li key={i}>{line}</li>
                     ))}
                   </ul>
                 </div>
               )}
               {parsedDetails.onSiteFeeNote && (
-                <p className="text-xs font-semibold text-amber-900">📌 {parsedDetails.onSiteFeeNote}</p>
+                <p className="flex items-start gap-1.5 text-xs font-medium text-amber-900"><Pin size={13} className="mt-0.5 shrink-0" /> {parsedDetails.onSiteFeeNote}</p>
               )}
               {parsedDetails.clientNotes && (
                 <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wide text-stone-500">Client notes</p>
+                  <p className="text-xs font-medium text-stone-500">Client notes</p>
                   <p className="mt-1 whitespace-pre-wrap">{parsedDetails.clientNotes}</p>
                 </div>
               )}
@@ -2271,13 +2286,13 @@ function BookingDetails({
             </div>
           )}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 id="deposit-receipt-heading" className="font-display text-xl">Deposit Receipt</h3>
+            <h3 id="deposit-receipt-heading" className="font-display text-xl">Deposit receipt</h3>
             {booking.depositReceiptUrl ? (
-              <span className="rounded-full bg-blue-50 px-3 py-1 text-[10px] font-semibold uppercase tracking-wide text-blue-800">
+              <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-medium text-blue-800">
                 {booking.depositStatus === 'verified' ? 'Verified' : 'Review deposit'}
               </span>
             ) : (
-              <span className="rounded-full bg-stone-100 px-3 py-1 text-[10px] font-semibold text-stone-600">No receipt uploaded yet</span>
+              <span className="rounded-md bg-stone-100 px-2.5 py-1 text-xs font-medium text-stone-600">No receipt uploaded yet</span>
             )}
           </div>
           {(booking.aiVerificationNote || booking.depositStatus === 'verified') && (() => {
@@ -2286,20 +2301,20 @@ function BookingDetails({
             const note = rawNote.replace(/^(?:AI|MANUAL)_(?:APPROVED|REJECTED|REVIEW|UNVERIFIED):\s*/i, '');
             const badgeLabel =
               outcome === 'ai_approved'
-                ? 'AI Approved'
+                ? 'AI approved'
                 : outcome === 'manual_approved'
-                  ? 'Manually Approved'
+                  ? 'Manually approved'
                   : outcome === 'rejected'
                     ? rawNote.startsWith('MANUAL_REJECTED:')
-                      ? 'Rejected by Owner'
-                      : 'AI Rejected — Receipt Not Accepted'
+                      ? 'Rejected by owner'
+                      : 'AI rejected — receipt not accepted'
                     : rawNote.startsWith('AI_UNVERIFIED:')
-                      ? 'Not Verified — Clearer Receipt Needed'
-                      : 'Manual Review';
+                      ? 'Not verified — clearer receipt needed'
+                      : 'Manual review';
             const isWarning = outcome === 'rejected' || outcome === 'pending_review';
             return (
               <div className={`mt-3 rounded-xl border p-3 ${isWarning ? 'border-amber-200 bg-amber-50 text-amber-950' : 'border-emerald-200 bg-emerald-50 text-emerald-950'}`}>
-                <span className={`inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${isWarning ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
+                <span className={`inline-flex rounded-md px-2.5 py-0.5 text-xs font-medium ${isWarning ? 'bg-amber-200 text-amber-950' : 'bg-emerald-200 text-emerald-950'}`}>
                   {badgeLabel}
                 </span>
                 {note && <p className="mt-2 whitespace-pre-wrap text-sm leading-6">{note}</p>}
@@ -2344,16 +2359,16 @@ function BookingDetails({
                     href={receiptPreview.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex min-h-10 items-center justify-center rounded-full border border-stone-300 px-4 text-xs font-semibold transition hover:bg-stone-50"
+                    className="inline-flex min-h-10 items-center justify-center rounded-lg border border-stone-300 px-4 text-xs font-medium transition-colors hover:bg-stone-50"
                   >
-                    View Full Size
+                    View full size
                   </a>
                   <a
                     href={receiptPreview.url}
                     download={`zahya-receipt-${booking.bookingDate}-${booking.depositTransactionRef || booking.$id}.${receiptPreview.isImage ? 'jpg' : 'pdf'}`}
-                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full bg-ink px-4 text-xs font-semibold text-white transition hover:bg-stone-800"
+                    className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-ink px-4 text-xs font-medium text-white transition-colors hover:bg-stone-800"
                   >
-                    <Download size={13} /> Download Receipt
+                    <Download size={13} /> Download receipt
                   </a>
                 </div>
               )}
@@ -2364,8 +2379,8 @@ function BookingDetails({
         <div className="mt-4 grid gap-3 border-t border-stone-200 pt-4">
           <div>
             <div className="mb-1 flex items-center justify-between gap-3">
-              <label htmlFor="booking-whatsapp-message" className="text-xs font-semibold text-stone-700">
-                WhatsApp Message (you can edit before sending)
+              <label htmlFor="booking-whatsapp-message" className="text-xs font-medium text-stone-700">
+                WhatsApp message (you can edit before sending)
               </label>
               {isMessageEdited && (
                 <button
@@ -2374,7 +2389,7 @@ function BookingDetails({
                     setMessageDraft(buildBookingWhatsAppMessage(booking, actionService, provider));
                     setIsMessageEdited(false);
                   }}
-                  className="text-xs font-semibold text-stone-600 underline underline-offset-2 hover:text-ink"
+                  className="text-xs font-medium text-stone-600 underline underline-offset-2 hover:text-ink"
                 >
                   Reset
                 </button>
@@ -2400,11 +2415,11 @@ function BookingDetails({
               }}
             />
           </div>
-          <a href={whatsapp} target="_blank" rel="noreferrer" className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 text-center text-base font-bold text-white hover:bg-emerald-700">
-            <MessageCircle size={19} /> Send WhatsApp Reminder
+          <a href={whatsapp} target="_blank" rel="noreferrer" className="flex min-h-12 items-center justify-center gap-2 rounded-[10px] bg-emerald-700 px-4 text-center text-sm font-medium text-white transition-colors hover:bg-emerald-800">
+            <MessageCircle size={18} /> Send WhatsApp reminder
           </a>
-          <div className="rounded-2xl border border-stone-200 bg-stone-50 p-4">
-            <label htmlFor="booking-manual-status" className="block text-sm font-bold text-stone-900">Appointment status</label>
+          <div className="rounded-xl border border-stone-200 bg-stone-50 p-4">
+            <label htmlFor="booking-manual-status" className="block text-sm font-semibold text-stone-900">Appointment status</label>
             <select
               id="booking-manual-status"
               value={booking.bookingStatus}
@@ -2414,7 +2429,7 @@ function BookingDetails({
                 if (nextStatus === 'cancelled' || nextStatus === 'completed') setPendingAction(nextStatus);
                 else if (nextStatus !== booking.bookingStatus) onAction({ bookingStatus: nextStatus });
               }}
-              className="field-input mt-2 min-h-12"
+              className="field-input mt-2 min-h-11"
             >
               <option value="pending">Pending</option>
               <option value="confirmed">Confirmed</option>
@@ -2428,22 +2443,22 @@ function BookingDetails({
           {booking.bookingStatus === 'pending' && (
             <button type="button" onClick={(event) => { triggerBurst(event.currentTarget, '#10b981'); onAction({ depositStatus: 'verified', bookingStatus: 'confirmed' }); }}
               disabled={busy}
-              className="flex min-h-14 items-center justify-center gap-2 rounded-2xl bg-emerald-800 px-4 text-base font-bold text-white transition hover:bg-emerald-900 disabled:opacity-50">
-              <Check size={18} /> {busy ? 'Saving…' : 'Approve Deposit & Confirm'}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-[10px] bg-emerald-800 px-4 text-sm font-medium text-white transition-colors hover:bg-emerald-900 disabled:opacity-50">
+              <Check size={17} /> {busy ? 'Saving…' : 'Approve deposit & confirm'}
             </button>
           )}
-          <button type="button" onClick={() => setPendingAction('completed')} disabled={busy} className="min-h-14 rounded-2xl border border-stone-300 bg-white px-5 text-base font-bold hover:bg-stone-50 disabled:opacity-50">
-            Finish Appointment
+          <button type="button" onClick={() => setPendingAction('completed')} disabled={busy} className="min-h-12 rounded-[10px] border border-stone-300 bg-white px-5 text-sm font-medium transition-colors hover:bg-stone-50 disabled:opacity-50">
+            Finish appointment
           </button>
-          <button type="button" onClick={() => setPendingAction('cancelled')} disabled={busy} className="min-h-14 rounded-2xl border border-rose-200 bg-rose-50 px-5 text-base font-bold text-rose-800 hover:bg-rose-100 disabled:opacity-50">
-            Cancel Booking
+          <button type="button" onClick={() => setPendingAction('cancelled')} disabled={busy} className="min-h-12 rounded-[10px] border border-rose-200 bg-rose-50 px-5 text-sm font-medium text-rose-800 transition-colors hover:bg-rose-100 disabled:opacity-50">
+            Cancel booking
           </button>
         </div>
         </ElasticScrollContainer>
       </aside>
       {pendingAction && (
         <div className="fixed inset-0 z-[70] grid place-items-center bg-ink/60 p-4" role="alertdialog" aria-modal="true" aria-labelledby="booking-action-title" aria-describedby="booking-action-description">
-          <section className="w-full max-w-md rounded-3xl bg-white p-6 shadow-2xl sm:p-7">
+          <section className="w-full max-w-md rounded-2xl border border-stone-200 bg-white p-6 shadow-[0_20px_50px_rgba(33,28,26,0.16)] sm:p-7">
             <p className={`eyebrow ${pendingAction === 'cancelled' ? 'text-rose-700' : 'text-emerald-700'}`}>
               {pendingAction === 'completed' ? 'Complete booking' : 'Cancel booking'}
             </p>
@@ -2455,10 +2470,10 @@ function BookingDetails({
                 ? 'Confirm that this appointment or rental is finished.'
                 : 'Please confirm that you want to cancel this booking.'}
             </p>
-            <div className="mt-4 rounded-2xl bg-stone-50 p-4 text-sm">
+            <div className="mt-4 rounded-xl bg-stone-50 p-4 text-sm">
               <p className="font-semibold">{booking.clientName}</p>
               <p className="mt-1 text-stone-600">{actionService}</p>
-              <p className="mt-2 text-xs text-stone-500">{actionDate} · {booking.startTime}–{booking.endTime}</p>
+              <p className="mt-2 text-xs text-stone-500 tabular-nums">{actionDate} · <bdi dir="ltr">{booking.startTime}–{booking.endTime}</bdi></p>
             </div>
             <p className={`mt-4 text-xs leading-5 ${pendingAction === 'cancelled' ? 'text-rose-800' : 'text-stone-600'}`}>
               {pendingAction === 'completed'
@@ -2467,8 +2482,8 @@ function BookingDetails({
             </p>
             <div className="mt-6 grid gap-2 sm:grid-cols-2">
               <button type="button" onClick={() => setPendingAction(null)} disabled={busy}
-                className="min-h-11 rounded-full border border-stone-300 bg-white px-4 text-xs font-semibold uppercase tracking-wide hover:bg-stone-50 disabled:opacity-50">
-                {pendingAction === 'completed' ? 'Keep Booking' : 'Go Back'}
+                className="min-h-11 rounded-[10px] border border-stone-300 bg-white px-4 text-xs font-medium transition-colors hover:bg-stone-50 disabled:opacity-50">
+                {pendingAction === 'completed' ? 'Keep booking' : 'Go back'}
               </button>
               {pendingAction === 'cancelled' ? (
                 <HoldToConfirmButton
@@ -2476,14 +2491,14 @@ function BookingDetails({
                   disabled={busy}
                   holdLabel="Hold"
                   fillClassName="bg-black/25"
-                  className="min-h-11 rounded-full bg-rose-700 px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-rose-800 disabled:cursor-wait disabled:opacity-60"
+                  className="min-h-11 rounded-[10px] bg-rose-700 px-4 text-xs font-medium text-white transition-colors hover:bg-rose-800 disabled:cursor-wait disabled:opacity-60"
                 >
-                  {busy ? 'Please wait…' : 'Hold to Cancel Booking'}
+                  {busy ? 'Please wait…' : 'Hold to cancel booking'}
                 </HoldToConfirmButton>
               ) : (
                 <button type="button" onClick={confirmAction} disabled={busy}
-                  className="min-h-11 rounded-full bg-emerald-700 px-4 text-xs font-semibold uppercase tracking-wide text-white hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">
-                  {busy ? 'Please wait…' : 'Yes, Finish Appointment'}
+                  className="min-h-11 rounded-[10px] bg-emerald-700 px-4 text-xs font-medium text-white transition-colors hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">
+                  {busy ? 'Please wait…' : 'Finish appointment'}
                 </button>
               )}
             </div>
